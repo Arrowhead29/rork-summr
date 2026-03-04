@@ -1,0 +1,125 @@
+import { Bet } from '@/types/bet';
+
+export function calculateToWin(odds: string, stake: number): number {
+  const numOdds = parseInt(odds, 10);
+  if (isNaN(numOdds)) return 0;
+
+  if (numOdds > 0) {
+    return (stake * numOdds) / 100;
+  } else {
+    return (stake * 100) / Math.abs(numOdds);
+  }
+}
+
+export function calculateProfit(bet: Partial<Bet>): number {
+  const { odds = '0', stakeAmount = 0, result = 'pending', isFreeBet = false } = bet;
+  const toWin = calculateToWin(odds, stakeAmount);
+
+  switch (result) {
+    case 'win':
+      return toWin;
+    case 'loss':
+      return isFreeBet ? 0 : -stakeAmount;
+    case 'push':
+      return 0;
+    case 'pending':
+    default:
+      return 0;
+  }
+}
+
+export function calculateTotalProfit(bets: Bet[]): number {
+  return bets.reduce((sum, bet) => sum + bet.profit, 0);
+}
+
+export function calculateROI(bets: Bet[]): number {
+  const settledBets = bets.filter(b => b.result !== 'pending');
+  const totalRealStake = settledBets
+    .filter(b => !b.isFreeBet)
+    .reduce((sum, b) => sum + b.stakeAmount, 0);
+
+  if (totalRealStake === 0) return 0;
+
+  const totalProfit = settledBets.reduce((sum, b) => sum + b.profit, 0);
+  return (totalProfit / totalRealStake) * 100;
+}
+
+export function calculateWinRate(bets: Bet[]): number {
+  const settled = bets.filter(b => b.result !== 'pending');
+  if (settled.length === 0) return 0;
+  const wins = settled.filter(b => b.result === 'win').length;
+  return (wins / settled.length) * 100;
+}
+
+export function getProfitBySport(bets: Bet[]): { sport: string; profit: number }[] {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      map.set(b.sport, (map.get(b.sport) ?? 0) + b.profit);
+    });
+  return Array.from(map.entries())
+    .map(([sport, profit]) => ({ sport, profit }))
+    .sort((a, b) => b.profit - a.profit);
+}
+
+export function getProfitBySportsbook(bets: Bet[]): { sportsbook: string; profit: number }[] {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending' && b.sportsbook)
+    .forEach(b => {
+      map.set(b.sportsbook!, (map.get(b.sportsbook!) ?? 0) + b.profit);
+    });
+  return Array.from(map.entries())
+    .map(([sportsbook, profit]) => ({ sportsbook, profit }))
+    .sort((a, b) => b.profit - a.profit);
+}
+
+export function getBetTypeDistribution(bets: Bet[]): { type: string; count: number }[] {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      map.set(b.betType, (map.get(b.betType) ?? 0) + 1);
+    });
+  return Array.from(map.entries())
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: number }[] {
+  const sorted = bets
+    .filter(b => b.result !== 'pending')
+    .sort((a, b) => new Date(a.placedAt).getTime() - new Date(b.placedAt).getTime());
+
+  let cumProfit = 0;
+  return sorted.map(b => {
+    cumProfit += b.profit;
+    return {
+      date: b.placedAt.split('T')[0],
+      cumProfit,
+    };
+  });
+}
+
+export function generateId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
+}
+
+export function formatCurrency(amount: number): string {
+  const sign = amount >= 0 ? '+' : '';
+  return `${sign}$${Math.abs(amount).toFixed(2)}`;
+}
+
+export function formatUnits(amount: number, unitSize: number): string {
+  if (unitSize === 0) return '0u';
+  const units = amount / unitSize;
+  const sign = units >= 0 ? '+' : '';
+  return `${sign}${units.toFixed(2)}u`;
+}
+
+export function formatOdds(odds: string): string {
+  const num = parseInt(odds, 10);
+  if (isNaN(num)) return odds;
+  return num > 0 ? `+${num}` : `${num}`;
+}

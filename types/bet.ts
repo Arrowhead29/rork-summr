@@ -1,0 +1,50 @@
+export type BetResult = 'pending' | 'win' | 'loss' | 'push';
+
+export type TrackingMode = 'dollars' | 'units';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export interface ParlayLeg {
+  id: string;
+  team: string;
+  betType: string;
+  status: BetResult;
+}
+
+export interface Bet {
+  id: string;
+  sport: string;
+  league: string | null;
+  team: string | null;
+  betType: string;
+  odds: string;
+  stakeAmount: number;
+  profit: number;
+  result: BetResult;
+  sportsbook: string | null;
+  isParlay: boolean;
+  parlayLegs: ParlayLeg[] | null;
+  note: string | null;
+  isFreeBet: boolean;
+  placedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppSettings {
+  trackingMode: TrackingMode;
+  unitSize: number;
+  themePreference: ThemePreference;
+  hasLifetimeUnlock: boolean;
+  subscriptionActive: boolean;
+  onboardingComplete: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  trackingMode: 'dollars',
+  unitSize: 25,
+  themePreference: 'dark',
+  hasLifetimeUnlock: false,
+  subscriptionActive: false,
+  onboardingComplete: false,
+};
