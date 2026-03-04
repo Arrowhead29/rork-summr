@@ -77,6 +77,13 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="(dashboard)"
+        options={{
+          title: 'Dashboard',
+          tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="history"
         options={{
           title: '',
