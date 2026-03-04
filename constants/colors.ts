@@ -1,8 +1,8 @@
 export const Colors = {
-  background: '#0C1E31',
-  backgroundLight: '#143252',
-  card: '#1C4673',
-  cardLight: '#245A94',
+  background: '#0A0E1A',
+  backgroundLight: '#111627',
+  card: '#161B2E',
+  cardLight: '#1C2240',
   border: '#232847',
 
   gradientPink: '#FF6B9D',
