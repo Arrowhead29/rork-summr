@@ -1,15 +1,15 @@
 export const Colors = {
-  background: '#0A0E1A',
-  backgroundLight: '#111627',
-  card: '#161B2E',
-  cardLight: '#1C2240',
+  background: '#0C1E31',
+  backgroundLight: '#143252',
+  card: '#1C4673',
+  cardLight: '#245A94',
   border: '#232847',
 
   gradientPink: '#FF6B9D',
   gradientOrange: '#FF8A50',
   gradientYellow: '#FFD93D',
 
-  win: '#4ADE80',
+  win: '#3FE997',
   winBg: 'rgba(74, 222, 128, 0.12)',
   loss: '#FF6B6B',
   lossBg: 'rgba(255, 107, 107, 0.12)',
