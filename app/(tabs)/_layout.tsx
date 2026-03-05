@@ -7,14 +7,9 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 
 function AddButton() {
-  const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push('/add-bet');
-  };
-
   return (
     <View style={fabStyles.wrapper}>
-      <Pressable onPress={handlePress} testID="add-bet-fab">
+      <Pressable testID="add-bet-fab">
         <LinearGradient
           colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
           start={{ x: 0, y: 0 }}
@@ -33,6 +28,11 @@ const fabStyles = StyleSheet.create({
     position: 'absolute',
     top: -22,
     alignSelf: 'center',
+  },
+  tabTarget: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   button: {
     width: 56,
@@ -82,13 +82,16 @@ export default function TabLayout() {
           title: '',
           tabBarIcon: () => <AddButton />,
           tabBarLabel: () => null,
-        }}
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.push('/add-bet');
-          },
+          tabBarButton: () => (
+            <Pressable
+              style={fabStyles.tabTarget}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push('/add-bet' as never);
+              }}
+              testID="add-bet-tab"
+            />
+          ),
         }}
       />
       <Tabs.Screen

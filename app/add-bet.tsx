@@ -130,6 +130,7 @@ export default function AddBetScreen() {
       <Stack.Screen
         options={{
           title: 'Add Bet',
+          headerShown: true,
           headerStyle: { backgroundColor: Colors.background },
           headerTintColor: Colors.textPrimary,
           headerShadowVisible: false,
@@ -138,7 +139,6 @@ export default function AddBetScreen() {
               <X size={22} color={Colors.textPrimary} />
             </Pressable>
           ),
-          presentation: 'modal',
         }}
       />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

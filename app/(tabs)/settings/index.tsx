@@ -1,18 +1,25 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal } from 'react-native';
 import { Stack } from 'expo-router';
-import { DollarSign, Hash, Download, Crown, ChevronRight } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
+import { generateSampleCSV } from '@/utils/csvImport';
+
+type ImportMode = 'csv' | 'json';
 
 export default function SettingsScreen() {
-  const { settings, updateSettings, isPro, exportData, betCount, freeBetLimit } = useApp();
+  const { settings, updateSettings, isPro, exportData, importCSV, importJSON, betCount, freeBetLimit } = useApp();
   const [showPremium, setShowPremium] = useState(false);
   const [editingUnit, setEditingUnit] = useState(false);
   const [unitValue, setUnitValue] = useState(String(settings.unitSize));
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importMode, setImportMode] = useState<ImportMode>('csv');
+  const [importText, setImportText] = useState('');
+  const [showSampleCSV, setShowSampleCSV] = useState(false);
 
   const handleTrackingMode = useCallback((mode: TrackingMode) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -44,6 +51,45 @@ export default function SettingsScreen() {
       }
     }
   }, [exportData]);
+
+  const handleImport = useCallback(() => {
+    if (!importText.trim()) {
+      Alert.alert('Empty', 'Please paste your data first');
+      return;
+    }
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const result = importMode === 'csv'
+      ? importCSV(importText)
+      : importJSON(importText);
+
+    if (result.imported > 0) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const errorMsg = result.errors.length > 0
+        ? `\n\n${result.errors.length} row(s) skipped:\n${result.errors.slice(0, 3).join('\n')}`
+        : '';
+      Alert.alert(
+        'Import Complete',
+        `Successfully imported ${result.imported} bet(s).${errorMsg}`
+      );
+      setShowImportModal(false);
+      setImportText('');
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert(
+        'Import Failed',
+        result.errors.join('\n')
+      );
+    }
+  }, [importText, importMode, importCSV, importJSON]);
+
+  const openImportModal = useCallback(() => {
+    setImportText('');
+    setImportMode('csv');
+    setShowSampleCSV(false);
+    setShowImportModal(true);
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -122,6 +168,16 @@ export default function SettingsScreen() {
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
+            <View style={styles.menuLeft}>
+              <Upload size={18} color={Colors.win} />
+              <Text style={styles.menuText}>Import Bets (CSV / JSON)</Text>
+            </View>
+            <ChevronRight size={16} color={Colors.textMuted} />
+          </Pressable>
         </View>
 
         {isPro && (
@@ -133,6 +189,109 @@ export default function SettingsScreen() {
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
+
+      <Modal
+        visible={showImportModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowImportModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Import Bets</Text>
+              <Pressable
+                onPress={() => setShowImportModal(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={12}
+              >
+                <X size={20} color={Colors.textMuted} />
+              </Pressable>
+            </View>
+
+            <View style={styles.importModeTabs}>
+              <Pressable
+                style={[styles.importModeTab, importMode === 'csv' && styles.importModeTabActive]}
+                onPress={() => { setImportMode('csv'); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+              >
+                <FileText size={14} color={importMode === 'csv' ? Colors.white : Colors.textMuted} />
+                <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>
+                  CSV
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.importModeTab, importMode === 'json' && styles.importModeTabActive]}
+                onPress={() => { setImportMode('json'); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+              >
+                <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>
+                  {'{ }'} JSON
+                </Text>
+              </Pressable>
+            </View>
+
+            {importMode === 'csv' && (
+              <Pressable
+                style={styles.sampleRow}
+                onPress={() => setShowSampleCSV(!showSampleCSV)}
+              >
+                <Info size={14} color={Colors.gradientOrange} />
+                <Text style={styles.sampleRowText}>
+                  {showSampleCSV ? 'Hide' : 'View'} sample CSV format
+                </Text>
+              </Pressable>
+            )}
+
+            {showSampleCSV && importMode === 'csv' && (
+              <View style={styles.sampleBox}>
+                <Text style={styles.sampleText} selectable>{generateSampleCSV()}</Text>
+                <Pressable
+                  style={styles.useSampleBtn}
+                  onPress={() => {
+                    setImportText(generateSampleCSV());
+                    setShowSampleCSV(false);
+                  }}
+                >
+                  <Text style={styles.useSampleBtnText}>Use Sample</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Text style={styles.importHint}>
+              {importMode === 'csv'
+                ? 'Paste CSV with headers: sport, betType, odds, stake, result, team, league, sportsbook, note, isFreeBet, date'
+                : 'Paste JSON exported from Summr or an array of bet objects'}
+            </Text>
+
+            <TextInput
+              style={styles.importInput}
+              value={importText}
+              onChangeText={setImportText}
+              placeholder={importMode === 'csv'
+                ? 'sport,betType,odds,stake,result\nFootball,Spread,-110,50,win'
+                : '{"bets": [...]}'
+              }
+              placeholderTextColor={Colors.placeholder}
+              multiline
+              textAlignVertical="top"
+              autoCapitalize="none"
+              autoCorrect={false}
+              testID="import-text-input"
+            />
+
+            <Pressable
+              style={[styles.importBtn, !importText.trim() && styles.importBtnDisabled]}
+              onPress={handleImport}
+              disabled={!importText.trim()}
+              testID="import-submit-btn"
+            >
+              <Upload size={18} color={Colors.white} />
+              <Text style={styles.importBtnText}>
+                Import {importMode === 'csv' ? 'CSV' : 'JSON'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
     </View>
@@ -256,6 +415,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600' as const,
   },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+  },
   menuRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -285,5 +448,134 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 40,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+    maxHeight: '90%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    color: Colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '700' as const,
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  importModeTabs: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  importModeTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.cardLight,
+  },
+  importModeTabActive: {
+    backgroundColor: Colors.gradientOrange,
+  },
+  importModeTabText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  importModeTabTextActive: {
+    color: Colors.white,
+  },
+  sampleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  sampleRowText: {
+    color: Colors.gradientOrange,
+    fontSize: 13,
+    fontWeight: '500' as const,
+  },
+  sampleBox: {
+    backgroundColor: Colors.card,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  sampleText: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    lineHeight: 16,
+  },
+  useSampleBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 8,
+    backgroundColor: Colors.cardLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  useSampleBtnText: {
+    color: Colors.gradientOrange,
+    fontSize: 12,
+    fontWeight: '600' as const,
+  },
+  importHint: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 10,
+  },
+  importInput: {
+    backgroundColor: Colors.card,
+    color: Colors.inputText,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 13,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    minHeight: 140,
+    maxHeight: 220,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    marginBottom: 16,
+    textAlignVertical: 'top',
+  },
+  importBtn: {
+    backgroundColor: Colors.win,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+    borderRadius: 14,
+  },
+  importBtnDisabled: {
+    opacity: 0.4,
+  },
+  importBtnText: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700' as const,
   },
 });
