@@ -148,11 +148,20 @@ export default function BetDetailScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
 
           <View style={styles.statusRow}>
-            <View style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}>
+            <Pressable
+              onPress={() => {
+                const order: BetResult[] = ['pending', 'win', 'loss', 'push'];
+                const nextIndex = (order.indexOf(bet.result) + 1) % order.length;
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateBet(bet.id, { result: order[nextIndex] });
+              }}
+              style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
+              testID="toggle-bet-status"
+            >
               <Text style={[styles.resultBadgeText, { color: resultColor }]}>
                 {resultLabel}
               </Text>
-            </View>
+            </Pressable>
           </View>
 
           {bet.result !== 'pending' && (
@@ -182,13 +191,27 @@ export default function BetDetailScreen() {
                   <Text style={styles.legTeamText} numberOfLines={1}>
                     {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
                   </Text>
-                  <View style={[
-                    styles.legStatusDot,
-                    leg.status === 'win' ? styles.dotWin
-                      : leg.status === 'loss' ? styles.dotLoss
-                      : leg.status === 'push' ? styles.dotPush
-                      : styles.dotOpen,
-                  ]} />
+                  <Pressable
+                    onPress={() => {
+                      const order: BetResult[] = ['pending', 'win', 'loss', 'push'];
+                      const nextIndex = (order.indexOf(leg.status) + 1) % order.length;
+                      const updatedLegs = bet.parlayLegs!.map(l =>
+                        l.id === leg.id ? { ...l, status: order[nextIndex] } : l
+                      );
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      updateBet(bet.id, { parlayLegs: updatedLegs });
+                    }}
+                    hitSlop={8}
+                    testID={`toggle-leg-${leg.id}`}
+                  >
+                    <View style={[
+                      styles.legStatusDot,
+                      leg.status === 'win' ? styles.dotWin
+                        : leg.status === 'loss' ? styles.dotLoss
+                        : leg.status === 'push' ? styles.dotPush
+                        : styles.dotOpen,
+                    ]} />
+                  </Pressable>
                 </View>
               ))
             ) : (
