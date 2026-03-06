@@ -37,7 +37,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
   const d = new Date(bet.placedAt);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
-  const statusLabel = bet.result === 'pending' ? 'Pending' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Push';
+  const statusLabel = bet.result === 'pending' ? 'Open' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Pushed';
 
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
@@ -176,9 +176,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between' as const,
   },
   legStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     marginLeft: 8,
   },
   dotWin: {

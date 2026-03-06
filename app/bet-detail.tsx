@@ -1,17 +1,17 @@
-import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Trash2, Save } from 'lucide-react-native';
+import { Trash2, Save, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { SPORT_EMOJIS } from '@/constants/sports';
 import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
 
 const RESULTS: { label: string; value: BetResult }[] = [
-  { label: 'Pending', value: 'pending' },
+  { label: 'Open', value: 'pending' },
   { label: 'Win', value: 'win' },
   { label: 'Loss', value: 'loss' },
   { label: 'Push', value: 'push' },
@@ -20,6 +20,11 @@ const RESULTS: { label: string; value: BetResult }[] = [
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, settings } = useApp();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+
+  const slideAnim = useRef(new Animated.Value(screenHeight)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
 
@@ -28,13 +33,34 @@ export default function BetDetailScreen() {
   const [editOdds, setEditOdds] = useState('');
   const [isEditing, setIsEditing] = useState(false);
 
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+      Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+    ]).start();
+  }, [slideAnim, backdropAnim]);
+
+  const handleClose = () => {
+    Animated.parallel([
+      Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
+      Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+    ]).start(() => {
+      router.back();
+    });
+  };
+
   if (!bet) {
     return (
-      <View style={styles.container}>
-        <Stack.Screen options={{ title: 'Bet Detail', headerStyle: { backgroundColor: Colors.background }, headerTintColor: Colors.textPrimary, headerShadowVisible: false }} />
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>Bet not found</Text>
-        </View>
+      <View style={styles.overlay}>
+        <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+          <Pressable style={styles.backdropPress} onPress={handleClose} />
+        </Animated.View>
+        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+          <View style={styles.handleBar} />
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>Bet not found</Text>
+          </View>
+        </Animated.View>
       </View>
     );
   }
@@ -47,7 +73,7 @@ export default function BetDetailScreen() {
   };
 
   const handleSave = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     updateBet(bet.id, {
       result: editResult ?? bet.result,
       stakeAmount: parseFloat(editStake) || bet.stakeAmount,
@@ -63,7 +89,7 @@ export default function BetDetailScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           deleteBet(bet.id);
           router.back();
         },
@@ -85,142 +111,141 @@ export default function BetDetailScreen() {
     push: Colors.pushBg,
   }[bet.result];
 
+  const resultLabel = {
+    pending: 'OPEN',
+    win: 'WON',
+    loss: 'LOST',
+    push: 'PUSHED',
+  }[bet.result];
+
   const profitDisplay = settings.trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, settings.unitSize);
 
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
-  const dateStr = new Date(bet.placedAt).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const d = new Date(bet.placedAt);
+  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: 'Bet Detail',
-          headerStyle: { backgroundColor: Colors.background },
-          headerTintColor: Colors.textPrimary,
-          headerShadowVisible: false,
-          headerRight: () => (
-            <Pressable onPress={handleDelete} style={styles.deleteBtn}>
-              <Trash2 size={20} color={Colors.loss} />
-            </Pressable>
-          ),
-        }}
-      />
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.heroSection}>
-          <View style={styles.sportRow}>
-            <Text style={styles.sportEmoji}>{SPORT_EMOJIS[bet.sport] ?? '🎯'}</Text>
-            <View>
-              <Text style={styles.sportName}>{bet.sport}</Text>
-              {bet.league && <Text style={styles.leagueText}>{bet.league}</Text>}
+    <View style={styles.overlay}>
+      <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+        <Pressable style={styles.backdropPress} onPress={handleClose} />
+      </Animated.View>
+
+      <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+        <View style={styles.handleBar} />
+
+        <View style={styles.sheetHeader}>
+          <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
+            <Trash2 size={20} color={Colors.loss} />
+          </Pressable>
+          <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
+            <X size={20} color={Colors.textMuted} />
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
+
+          <View style={styles.statusRow}>
+            <View style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}>
+              <Text style={[styles.resultBadgeText, { color: resultColor }]}>
+                {resultLabel}
+              </Text>
             </View>
           </View>
 
-          <View style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}>
-            <Text style={[styles.resultBadgeText, { color: resultColor }]}>
-              {bet.result.toUpperCase()}
-            </Text>
+          {bet.result !== 'pending' && (
+            <View style={styles.profitCard}>
+              <Text style={styles.profitLabel}>Profit / Loss</Text>
+              <Text style={[styles.profitValue, { color: bet.profit >= 0 ? Colors.win : Colors.loss }]}>
+                {profitDisplay}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.detailsCard}>
+            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
+            <DetailRow label="Stake" value={`$${bet.stakeAmount.toFixed(2)}`} />
+            <DetailRow label="To Win" value={`$${toWin.toFixed(2)}`} />
+            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
+            {bet.league && <DetailRow label="League" value={bet.league} />}
+            <DetailRow label="Date" value={dateStr} />
+            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientYellow} />}
           </View>
-        </View>
 
-        {bet.result !== 'pending' && (
-          <View style={styles.profitCard}>
-            <Text style={styles.profitLabel}>Profit / Loss</Text>
-            <Text style={[styles.profitValue, { color: bet.profit >= 0 ? Colors.win : Colors.loss }]}>
-              {profitDisplay}
-            </Text>
-          </View>
-        )}
+          {bet.note && (
+            <View style={styles.noteCard}>
+              <Text style={styles.noteLabel}>Notes</Text>
+              <Text style={styles.noteText}>{bet.note}</Text>
+            </View>
+          )}
 
-        <View style={styles.detailsCard}>
-          <DetailRow label="Bet Type" value={bet.betType} />
-          {bet.team && <DetailRow label="Team" value={bet.team} />}
-          <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-          <DetailRow label="Stake" value={`$${bet.stakeAmount.toFixed(2)}`} />
-          <DetailRow label="To Win" value={`$${toWin.toFixed(2)}`} />
-          {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
-          <DetailRow label="Date" value={dateStr} />
-          {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientYellow} />}
-        </View>
-
-        {bet.note && (
-          <View style={styles.noteCard}>
-            <Text style={styles.noteLabel}>Notes</Text>
-            <Text style={styles.noteText}>{bet.note}</Text>
-          </View>
-        )}
-
-        {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 && (
-          <View style={styles.parlayCard}>
-            <Text style={styles.parlayTitle}>Parlay Legs</Text>
-            {bet.parlayLegs.map((leg, i) => (
-              <View key={leg.id} style={styles.parlayLeg}>
-                <Text style={styles.parlayLegNum}>Leg {i + 1}</Text>
-                <Text style={styles.parlayLegTeam}>{leg.team || 'No team'}</Text>
-                <Text style={styles.parlayLegType}>{leg.betType || 'No type'}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {isEditing ? (
-          <View style={styles.editSection}>
-            <Text style={styles.editTitle}>Edit Bet</Text>
-
-            <Text style={styles.editLabel}>Result</Text>
-            <View style={styles.resultChips}>
-              {RESULTS.map(r => (
-                <Pressable
-                  key={r.value}
-                  style={[
-                    styles.resultChip,
-                    editResult === r.value && {
-                      borderColor: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value],
-                      backgroundColor: { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[r.value],
-                    },
-                  ]}
-                  onPress={() => setEditResult(r.value)}
-                >
-                  <Text style={[styles.resultChipText, editResult === r.value && { color: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value] }]}>
-                    {r.label}
-                  </Text>
-                </Pressable>
+          {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 && (
+            <View style={styles.parlayCard}>
+              <Text style={styles.parlayTitle}>Parlay Legs</Text>
+              {bet.parlayLegs.map((leg, i) => (
+                <View key={leg.id} style={styles.parlayLeg}>
+                  <Text style={styles.parlayLegNum}>Leg {i + 1}</Text>
+                  <Text style={styles.parlayLegTeam}>{leg.team || 'No team'}</Text>
+                  <Text style={styles.parlayLegType}>{leg.betType || 'No type'}</Text>
+                </View>
               ))}
             </View>
+          )}
 
-            <View style={styles.editRow}>
-              <View style={styles.editField}>
-                <Text style={styles.editLabel}>Odds</Text>
-                <TextInput style={styles.editInput} value={editOdds} onChangeText={setEditOdds} keyboardType="numbers-and-punctuation" />
+          {isEditing ? (
+            <View style={styles.editSection}>
+              <Text style={styles.editTitle}>Edit Bet</Text>
+
+              <Text style={styles.editLabel}>Result</Text>
+              <View style={styles.resultChips}>
+                {RESULTS.map(r => (
+                  <Pressable
+                    key={r.value}
+                    style={[
+                      styles.resultChip,
+                      editResult === r.value && {
+                        borderColor: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value],
+                        backgroundColor: { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[r.value],
+                      },
+                    ]}
+                    onPress={() => setEditResult(r.value)}
+                  >
+                    <Text style={[styles.resultChipText, editResult === r.value && { color: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value] }]}>
+                      {r.label}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
-              <View style={styles.editField}>
-                <Text style={styles.editLabel}>Stake ($)</Text>
-                <TextInput style={styles.editInput} value={editStake} onChangeText={setEditStake} keyboardType="numeric" />
+
+              <View style={styles.editRow}>
+                <View style={styles.editField}>
+                  <Text style={styles.editLabel}>Odds</Text>
+                  <TextInput style={styles.editInput} value={editOdds} onChangeText={setEditOdds} keyboardType="numbers-and-punctuation" />
+                </View>
+                <View style={styles.editField}>
+                  <Text style={styles.editLabel}>Stake ($)</Text>
+                  <TextInput style={styles.editInput} value={editStake} onChangeText={setEditStake} keyboardType="numeric" />
+                </View>
               </View>
+
+              <Pressable onPress={handleSave} testID="save-edit">
+                <LinearGradient colors={[Colors.gradientPink, Colors.gradientOrange]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                  <Save size={18} color={Colors.white} />
+                  <Text style={styles.saveBtnText}>Save Changes</Text>
+                </LinearGradient>
+              </Pressable>
             </View>
-
-            <Pressable onPress={handleSave} testID="save-edit">
-              <LinearGradient colors={[Colors.gradientPink, Colors.gradientOrange]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                <Save size={18} color={Colors.white} />
-                <Text style={styles.saveBtnText}>Save Changes</Text>
-              </LinearGradient>
+          ) : (
+            <Pressable style={styles.editBtn} onPress={startEditing}>
+              <Text style={styles.editBtnText}>Edit Bet</Text>
             </Pressable>
-          </View>
-        ) : (
-          <Pressable style={styles.editBtn} onPress={startEditing}>
-            <Text style={styles.editBtnText}>Edit Bet</Text>
-          </Pressable>
-        )}
+          )}
 
-        <View style={styles.bottomSpacer} />
-      </ScrollView>
+          <View style={styles.bottomSpacer} />
+        </ScrollView>
+      </Animated.View>
     </View>
   );
 }
@@ -255,47 +280,65 @@ const detailStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  container: {
+  overlay: {
     flex: 1,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  backdropPress: {
+    flex: 1,
+  },
+  sheetContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    maxHeight: '90%',
     backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  handleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
   },
   deleteBtn: {
+    padding: 4,
+  },
+  closeBtn: {
     padding: 4,
   },
   scrollContent: {
     padding: 16,
   },
-  heroSection: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  statusRow: {
     alignItems: 'center',
     marginBottom: 16,
   },
-  sportRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  sportEmoji: {
-    fontSize: 36,
-  },
-  sportName: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700' as const,
-  },
-  leagueText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    marginTop: 2,
-  },
   resultBadgeLarge: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 8,
     borderRadius: 10,
   },
   resultBadgeText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800' as const,
   },
   profitCard: {
@@ -450,12 +493,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 40,
   },
   emptyText: {
     color: Colors.textMuted,
     fontSize: 16,
   },
   bottomSpacer: {
-    height: 40,
+    height: 20,
   },
 });

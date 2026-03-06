@@ -10,10 +10,10 @@ import BetCard from '@/components/BetCard';
 
 const FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
-  { label: 'Pending', value: 'pending' },
+  { label: 'Open', value: 'pending' },
   { label: 'Won', value: 'win' },
   { label: 'Lost', value: 'loss' },
-  { label: 'Push', value: 'push' },
+  { label: 'Pushed', value: 'push' },
 ];
 
 export default function HistoryScreen() {

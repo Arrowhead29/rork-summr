@@ -36,7 +36,7 @@ export default function DashboardScreen() {
   const roi = useMemo(() => calculateROI(bets), [bets]);
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
   const settledCount = useMemo(() => bets.filter(b => b.result !== 'pending').length, [bets]);
-  const pendingCount = useMemo(() => bets.filter(b => b.result === 'pending').length, [bets]);
+  const openCount = useMemo(() => bets.filter(b => b.result === 'pending').length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
   const profitBySport = useMemo(() => getProfitBySport(bets), [bets]);
   const betTypeDistribution = useMemo(() => getBetTypeDistribution(bets), [bets]);
@@ -82,7 +82,7 @@ export default function DashboardScreen() {
             </View>
             <View style={styles.heroSubRow}>
               <Text style={styles.heroSubText}>
-                {settledCount} settled • {pendingCount} pending
+                {settledCount} settled • {openCount} open
               </Text>
             </View>
           </LinearGradient>
