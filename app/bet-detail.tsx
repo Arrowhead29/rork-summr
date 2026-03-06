@@ -210,31 +210,35 @@ export default function BetDetailScreen() {
             <Text style={styles.legsTitle}>Selections</Text>
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
               bet.parlayLegs.map((leg) => (
-                <View key={leg.id} style={styles.legRow}>
+                <View key={leg.id} style={styles.legItem}>
                   <Text style={styles.legTeamText} numberOfLines={1}>
                     {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
                   </Text>
-                  <Pressable
-                    onPress={() => {
-                      const order: BetResult[] = ['pending', 'win', 'loss', 'push'];
-                      const nextIndex = (order.indexOf(leg.status) + 1) % order.length;
-                      const updatedLegs = bet.parlayLegs!.map(l =>
-                        l.id === leg.id ? { ...l, status: order[nextIndex] } : l
-                      );
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      updateBet(bet.id, { parlayLegs: updatedLegs });
-                    }}
-                    hitSlop={8}
-                    testID={`toggle-leg-${leg.id}`}
-                  >
-                    <View style={[
-                      styles.legStatusDot,
-                      leg.status === 'win' ? styles.dotWin
-                        : leg.status === 'loss' ? styles.dotLoss
-                        : leg.status === 'push' ? styles.dotPush
-                        : styles.dotOpen,
-                    ]} />
-                  </Pressable>
+                  <View style={styles.legStatusRow}>
+                    {(['pending', 'win', 'loss', 'push'] as BetResult[]).map((status) => (
+                      <Pressable
+                        key={status}
+                        onPress={() => {
+                          const updatedLegs = bet.parlayLegs!.map(l =>
+                            l.id === leg.id ? { ...l, status } : l
+                          );
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          updateBet(bet.id, { parlayLegs: updatedLegs });
+                        }}
+                        hitSlop={4}
+                        testID={`leg-${leg.id}-${status}`}
+                      >
+                        <View style={[
+                          styles.legStatusCircle,
+                          status === 'win' ? styles.circleWin
+                            : status === 'loss' ? styles.circleLoss
+                            : status === 'push' ? styles.circlePush
+                            : styles.circleOpen,
+                          leg.status !== status && styles.circleDimmed,
+                        ]} />
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
               ))
             ) : (
@@ -463,25 +467,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flex: 1,
   },
-  legStatusDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginLeft: 8,
+  legItem: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingVertical: 6,
   },
-  dotWin: {
+  legStatusRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+  },
+  legStatusCircle: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+  },
+  circleWin: {
     backgroundColor: Colors.win,
   },
-  dotLoss: {
+  circleLoss: {
     backgroundColor: Colors.loss,
   },
-  dotPush: {
+  circlePush: {
     backgroundColor: '#FBBF24',
   },
-  dotOpen: {
+  circleOpen: {
     backgroundColor: 'transparent',
     borderWidth: 1.5,
     borderColor: Colors.textMuted,
+  },
+  circleDimmed: {
+    opacity: 0.2,
   },
   editBtn: {
     backgroundColor: Colors.card,
