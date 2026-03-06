@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -15,6 +15,7 @@ interface BetLeg {
   id: string;
   team: string;
   betType: string;
+  saved: boolean;
 }
 
 type PickerMode = 'sport' | 'sportsbook' | 'league' | null;
@@ -44,7 +45,8 @@ export default function AddBetScreen() {
   const [sports, setSports] = useState<string[]>([]);
   const [leagues, setLeagues] = useState<string[]>([]);
   const [isFreeBet, setIsFreeBet] = useState(false);
-  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '' }]);
+  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false }]);
+  const [editingLegId, setEditingLegId] = useState<string | null>(null);
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
@@ -113,7 +115,26 @@ export default function AddBetScreen() {
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLegs(prev => [...prev, { id: generateId(), team: '', betType: '' }]);
+    const newId = generateId();
+    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false }]);
+    setEditingLegId(newId);
+  }, []);
+
+  const saveLeg = useCallback((id: string) => {
+    const leg = legs.find(l => l.id === id);
+    if (!leg?.team && !leg?.betType) {
+      Alert.alert('Required', 'Please enter player/team or bet type');
+      return;
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true } : l));
+    setEditingLegId(null);
+  }, [legs]);
+
+  const startEditLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEditingLegId(id);
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: false } : l));
   }, []);
 
   const updateLeg = useCallback((id: string, field: keyof BetLeg, value: string) => {
@@ -122,8 +143,12 @@ export default function AddBetScreen() {
 
   const removeLeg = useCallback((id: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLegs(prev => prev.length > 1 ? prev.filter(l => l.id !== id) : prev);
-  }, []);
+    setLegs(prev => {
+      const filtered = prev.filter(l => l.id !== id);
+      return filtered.length > 0 ? filtered : prev;
+    });
+    if (editingLegId === id) setEditingLegId(null);
+  }, [editingLegId]);
 
   const openPicker = useCallback((type: PickerMode) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -283,38 +308,56 @@ export default function AddBetScreen() {
           </View>
 
           <View style={[styles.legsContainer, styles.fieldGap]}>
-            {legs.map((leg, i) => (
-              <View key={leg.id} style={styles.legCard}>
-                {legs.length > 1 && (
-                  <View style={styles.legHeader}>
-                    <View />
-                    <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8}>
-                      <Trash2 size={16} color={Colors.loss} />
+            {legs.map((leg, i) => {
+              const isEditing = !leg.saved || editingLegId === leg.id;
+              if (isEditing) {
+                return (
+                  <View key={leg.id} style={styles.legCard}>
+                    <TextInput
+                      style={styles.legInput}
+                      value={leg.team}
+                      onChangeText={v => updateLeg(leg.id, 'team', v)}
+                      placeholder="Player(s) / Team(s)"
+                      placeholderTextColor={Colors.placeholder}
+                      testID={`leg-team-${i}`}
+                    />
+                    <TextInput
+                      style={styles.legInput}
+                      value={leg.betType}
+                      onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                      placeholder="Bet Type"
+                      placeholderTextColor={Colors.placeholder}
+                      testID={`leg-bettype-${i}`}
+                    />
+                    <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
+                      <Text style={styles.saveLegText}>Save Leg</Text>
                     </Pressable>
                   </View>
-                )}
-                <TextInput
-                  style={styles.legInput}
-                  value={leg.team}
-                  onChangeText={v => updateLeg(leg.id, 'team', v)}
-                  placeholder="Player(s) / Team(s)"
-                  placeholderTextColor={Colors.placeholder}
-                  testID={`leg-team-${i}`}
-                />
-                <TextInput
-                  style={styles.legInput}
-                  value={leg.betType}
-                  onChangeText={v => updateLeg(leg.id, 'betType', v)}
-                  placeholder="Bet Type"
-                  placeholderTextColor={Colors.placeholder}
-                  testID={`leg-bettype-${i}`}
-                />
-              </View>
-            ))}
-            <Pressable style={styles.addLegBtn} onPress={addLeg}>
-              <Plus size={16} color={Colors.gradientOrange} />
-              <Text style={styles.addLegText}>Add Leg</Text>
-            </Pressable>
+                );
+              }
+              return (
+                <View key={leg.id} style={styles.savedLegRow}>
+                  <View style={styles.savedLegInfo}>
+                    <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
+                    <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                  </View>
+                  <View style={styles.savedLegActions}>
+                    <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                      <Pencil size={15} color={Colors.gradientYellow} />
+                    </Pressable>
+                    <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                      <Trash2 size={15} color={Colors.loss} />
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+            {legs.every(l => l.saved) && (
+              <Pressable style={styles.addLegBtn} onPress={addLeg}>
+                <Plus size={16} color={Colors.gradientOrange} />
+                <Text style={styles.addLegText}>Add Leg</Text>
+              </Pressable>
+            )}
           </View>
 
           <View style={[styles.row, styles.fieldGap]}>
@@ -596,15 +639,47 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
-  legHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  saveLegBtn: {
+    backgroundColor: Colors.gradientOrange + '20',
+    borderRadius: 8,
+    paddingVertical: 10,
     alignItems: 'center',
+    marginTop: 2,
   },
-  legTitle: {
-    color: Colors.textSecondary,
-    fontSize: 13,
+  saveLegText: {
+    color: Colors.gradientOrange,
+    fontSize: 14,
     fontWeight: '600' as const,
+  },
+  savedLegRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.cardLight,
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  savedLegInfo: {
+    flex: 1,
+    marginRight: 10,
+  },
+  savedLegTeam: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600' as const,
+  },
+  savedLegType: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  savedLegActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  legActionBtn: {
+    padding: 4,
   },
   legInput: {
     backgroundColor: Colors.inputBg,
