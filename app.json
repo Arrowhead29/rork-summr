@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Summr - Sports Bet Tracker",
-    "slug": "summr-sports-bet-tracker",
+    "name": "Summr - Bet Tracker",
+    "slug": "summr-bet-tracker",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -15,14 +15,14 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.rork.summr-sports-bet-tracker"
+      "bundleIdentifier": "app.summr-bet-tracker"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "app.rork.summr_sports_bet_tracker"
+      "package": "app.summr_bet_tracker"
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
