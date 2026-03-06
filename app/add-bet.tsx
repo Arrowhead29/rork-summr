@@ -206,7 +206,7 @@ export default function AddBetScreen() {
     }
   };
 
-  const sportsDisplay = sports.length > 0 ? sports.join(', ') : '';
+  const _sportsDisplay = sports.length > 0 ? sports.join(', ') : '';
   const leaguesDisplay = leagues.length > 0 ? leagues.join(', ') : '';
 
   const datePickerYears = useMemo(() => {
@@ -287,19 +287,12 @@ export default function AddBetScreen() {
             <ChevronDown size={18} color={Colors.textMuted} />
           </Pressable>
 
-          <View style={[styles.row, styles.fieldGap]}>
-            <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
-              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-                {leaguesDisplay || 'League'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
-            <View style={[styles.halfInput, styles.sportDisplay]}>
-              <Text style={sportsDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-                {sportsDisplay || 'Sport'}
-              </Text>
-            </View>
-          </View>
+          <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('league')}>
+            <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+              {leaguesDisplay || 'League'}
+            </Text>
+            <ChevronDown size={18} color={Colors.textMuted} />
+          </Pressable>
 
           <View style={[styles.legsContainer, styles.fieldGap]}>
             {legs.map((leg, i) => {
@@ -399,7 +392,7 @@ export default function AddBetScreen() {
             style={[styles.input, styles.noteInput, styles.fieldGap]}
             value={note}
             onChangeText={setNote}
-            placeholder="Notes..."
+            placeholder="Notes (Optional)"
             placeholderTextColor={Colors.placeholder}
             multiline
             testID="note-input"
@@ -743,7 +736,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   noteInput: {
-    minHeight: 70,
     textAlignVertical: 'top' as const,
   },
   saveSection: {
