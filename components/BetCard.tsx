@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet } from '@/types/bet';
 
-import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
+import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
 
 interface BetCardProps {
   bet: Bet;
@@ -48,24 +48,24 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, unitSize);
 
-  const dateStr = new Date(bet.placedAt).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
+  const d = new Date(bet.placedAt);
+  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
   const statusLabel = bet.result === 'pending' ? 'Pending' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Push';
+  const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
   return (
     <Pressable onPress={handlePress} onPressIn={handlePressIn} onPressOut={handlePressOut} testID={`bet-card-${bet.id}`}>
       <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
         <View style={styles.infoRow}>
-          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'} - {statusLabel}</Text>
+          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}</Text>
+          <Text style={styles.infoText}>{statusLabel}</Text>
         </View>
         <View style={styles.mainRow}>
         <View style={styles.leftSection}>
           <View style={styles.betInfo}>
             <View style={styles.topRow}>
-              <Text style={styles.betType} numberOfLines={1}>{bet.betType}</Text>
+              <Text style={styles.betType} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)}</Text>
               {bet.isFreeBet && (
                 <View style={styles.freeBadge}>
                   <Text style={styles.freeBadgeText}>FREE</Text>
@@ -78,7 +78,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
               )}
             </View>
             <Text style={styles.teamText} numberOfLines={1}>
-              {bet.team ?? bet.sport} {bet.league ? `• ${bet.league}` : ''}
+              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
             </Text>
             <View style={styles.metaRow}>
               <Text style={styles.metaText}>{formatOdds(bet.odds)}</Text>
@@ -115,6 +115,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
   },
   infoText: {
