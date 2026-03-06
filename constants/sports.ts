@@ -49,6 +49,30 @@ export const LEAGUES = [
   'Other',
 ] as const;
 
+export const LEAGUE_TO_SPORT: Record<string, string> = {
+  'NFL': 'Football',
+  'NCAA Football': 'Football',
+  'CFL': 'Football',
+  'XFL': 'Football',
+  'NBA': 'Basketball',
+  'NCAA Basketball': 'Basketball',
+  'WNBA': 'Basketball',
+  'MLB': 'Baseball',
+  'NHL': 'Hockey',
+  'MLS': 'Soccer',
+  'Premier League': 'Soccer',
+  'La Liga': 'Soccer',
+  'Serie A': 'Soccer',
+  'Bundesliga': 'Soccer',
+  'Ligue 1': 'Soccer',
+  'Champions League': 'Soccer',
+  'UFC': 'MMA',
+  'PGA Tour': 'Golf',
+  'ATP': 'Tennis',
+  'WTA': 'Tennis',
+  'Other': 'Other',
+};
+
 export const SPORTSBOOKS = [
   'DraftKings',
   'FanDuel',

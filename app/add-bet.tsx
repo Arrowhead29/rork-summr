@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { ParlayLeg } from '@/types/bet';
-import { SPORTS, LEAGUES, SPORTSBOOKS } from '@/constants/sports';
+import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
 
@@ -18,7 +18,7 @@ interface BetLeg {
   saved: boolean;
 }
 
-type PickerMode = 'sport' | 'sportsbook' | 'league' | null;
+type PickerMode = 'sportsbook' | 'league' | null;
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
 
@@ -157,7 +157,6 @@ export default function AddBetScreen() {
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
-      case 'sport': return SPORTS;
       case 'sportsbook': return SPORTSBOOKS;
       case 'league': return LEAGUES;
       default: return [];
@@ -166,18 +165,16 @@ export default function AddBetScreen() {
 
   const getModalTitle = (): string => {
     switch (activeModal) {
-      case 'sport': return 'Select Sports';
       case 'sportsbook': return 'Select Sportsbook';
       case 'league': return 'Select Leagues';
       default: return '';
     }
   };
 
-  const isMultiSelect = activeModal === 'sport' || activeModal === 'league';
+  const isMultiSelect = activeModal === 'league';
 
   const isItemSelected = (item: string): boolean => {
     switch (activeModal) {
-      case 'sport': return sports.includes(item);
       case 'sportsbook': return sportsbook === item;
       case 'league': return leagues.includes(item);
       default: return false;
@@ -187,12 +184,21 @@ export default function AddBetScreen() {
   const handleModalSelect = (value: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     switch (activeModal) {
-      case 'sport':
-        setSports(prev => prev.includes(value) ? prev.filter(s => s !== value) : [...prev, value]);
+      case 'league': {
+        const alreadySelected = leagues.includes(value);
+        if (alreadySelected) {
+          const updatedLeagues = leagues.filter(l => l !== value);
+          setLeagues(updatedLeagues);
+          const derivedSports = Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean)));
+          setSports(derivedSports);
+        } else {
+          const updatedLeagues = [...leagues, value];
+          setLeagues(updatedLeagues);
+          const derivedSports = Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean)));
+          setSports(derivedSports);
+        }
         return;
-      case 'league':
-        setLeagues(prev => prev.includes(value) ? prev.filter(l => l !== value) : [...prev, value]);
-        return;
+      }
       case 'sportsbook':
         setSportsbook(value);
         setActiveModal(null);
@@ -282,18 +288,17 @@ export default function AddBetScreen() {
           </Pressable>
 
           <View style={[styles.row, styles.fieldGap]}>
-            <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sport')}>
-              <Text style={sportsDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-                {sportsDisplay || 'Sport'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
             <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
               <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
                 {leaguesDisplay || 'League'}
               </Text>
               <ChevronDown size={18} color={Colors.textMuted} />
             </Pressable>
+            <View style={[styles.halfInput, styles.sportDisplay]}>
+              <Text style={sportsDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                {sportsDisplay || 'Sport'}
+              </Text>
+            </View>
           </View>
 
           <View style={[styles.freeBetRow, styles.fieldGap]}>
@@ -305,6 +310,36 @@ export default function AddBetScreen() {
               <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
               <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
             </Pressable>
+          </View>
+
+          <View style={[styles.row, styles.fieldGap]}>
+            <View style={styles.halfInput}>
+              <TextInput
+                style={styles.input}
+                value={stake}
+                onChangeText={setStake}
+                placeholder="Risk ($)"
+                placeholderTextColor={Colors.placeholder}
+                keyboardType="numeric"
+                testID="stake-input"
+              />
+            </View>
+            <View style={styles.halfInput}>
+              <TextInput
+                style={styles.input}
+                value={toWinInput}
+                onChangeText={setToWinInput}
+                placeholder="To Win ($)"
+                placeholderTextColor={Colors.placeholder}
+                keyboardType="numeric"
+                testID="towin-input"
+              />
+            </View>
+          </View>
+
+          <View style={[styles.oddsDisplay, styles.fieldGap]}>
+            <Text style={styles.oddsLabel}>Odds</Text>
+            <Text style={styles.oddsValue}>{calculatedOdds || '—'}</Text>
           </View>
 
           <View style={[styles.legsContainer, styles.fieldGap]}>
@@ -358,36 +393,6 @@ export default function AddBetScreen() {
                 <Text style={styles.addLegText}>Add Leg</Text>
               </Pressable>
             )}
-          </View>
-
-          <View style={[styles.row, styles.fieldGap]}>
-            <View style={styles.halfInput}>
-              <TextInput
-                style={styles.input}
-                value={stake}
-                onChangeText={setStake}
-                placeholder="Risk ($)"
-                placeholderTextColor={Colors.placeholder}
-                keyboardType="numeric"
-                testID="stake-input"
-              />
-            </View>
-            <View style={styles.halfInput}>
-              <TextInput
-                style={styles.input}
-                value={toWinInput}
-                onChangeText={setToWinInput}
-                placeholder="To Win ($)"
-                placeholderTextColor={Colors.placeholder}
-                keyboardType="numeric"
-                testID="towin-input"
-              />
-            </View>
-          </View>
-
-          <View style={[styles.oddsDisplay, styles.fieldGap]}>
-            <Text style={styles.oddsLabel}>Odds</Text>
-            <Text style={styles.oddsValue}>{calculatedOdds || '—'}</Text>
           </View>
 
           <TextInput
@@ -602,13 +607,15 @@ const styles = StyleSheet.create({
   halfInput: {
     flex: 1,
   },
-  freeBetRow: {},
+  freeBetRow: {
+    alignItems: 'center',
+  },
   freeBetToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: Colors.cardLight,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
@@ -626,6 +633,15 @@ const styles = StyleSheet.create({
   },
   freeBetTextActive: {
     color: Colors.gradientYellow,
+  },
+  sportDisplay: {
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    justifyContent: 'center' as const,
   },
   legsContainer: {
     backgroundColor: Colors.card,
