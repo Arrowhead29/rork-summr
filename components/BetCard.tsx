@@ -60,15 +60,24 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
               )}
               {bet.note ? (
                 <View style={styles.noteBadge}>
-                  <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note}</Text>
+                  <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
                 </View>
               ) : null}
             </View>
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
               bet.parlayLegs.map((leg) => (
-                <Text key={leg.id} style={styles.teamText} numberOfLines={1}>
-                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                </Text>
+                <View key={leg.id} style={styles.legRow}>
+                  <Text style={styles.teamText} numberOfLines={1}>
+                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                  </Text>
+                  <View style={[
+                    styles.legStatusDot,
+                    leg.status === 'win' ? styles.dotWin
+                      : leg.status === 'loss' ? styles.dotLoss
+                      : leg.status === 'push' ? styles.dotPush
+                      : styles.dotOpen,
+                  ]} />
+                </View>
               ))
             ) : (
               <Text style={styles.teamText} numberOfLines={1}>
@@ -145,20 +154,46 @@ const styles = StyleSheet.create({
     fontWeight: '700' as const,
   },
   noteBadge: {
-    backgroundColor: Colors.textMuted,
+    backgroundColor: Colors.gradientPink,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
     maxWidth: 120,
   },
   noteBadgeText: {
-    color: Colors.white,
+    color: Colors.black,
     fontSize: 9,
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
   },
   teamText: {
     color: Colors.white,
     fontSize: 13,
+    flex: 1,
+  },
+  legRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+  },
+  legStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 8,
+  },
+  dotWin: {
+    backgroundColor: Colors.win,
+  },
+  dotLoss: {
+    backgroundColor: Colors.loss,
+  },
+  dotPush: {
+    backgroundColor: '#FBBF24',
+  },
+  dotOpen: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: Colors.textMuted,
   },
 
   rightSection: {
