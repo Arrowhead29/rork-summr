@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet } from '@/types/bet';
@@ -30,20 +30,6 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
     onPress();
   };
 
-  const resultColor = {
-    win: Colors.win,
-    loss: Colors.loss,
-    push: Colors.push,
-    pending: Colors.pending,
-  }[bet.result];
-
-  const resultBg = {
-    win: Colors.winBg,
-    loss: Colors.lossBg,
-    push: Colors.pushBg,
-    pending: Colors.pendingBg,
-  }[bet.result];
-
   const profitDisplay = trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, unitSize);
@@ -52,6 +38,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
   const statusLabel = bet.result === 'pending' ? 'Pending' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Push';
+
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
   return (
@@ -65,7 +52,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
         <View style={styles.leftSection}>
           <View style={styles.betInfo}>
             <View style={styles.topRow}>
-              <Text style={styles.betType} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)}</Text>
+              <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)}</Text>
               {bet.isFreeBet && (
                 <View style={styles.freeBadge}>
                   <Text style={styles.freeBadgeText}>FREE</Text>
@@ -89,17 +76,11 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
         </View>
 
         <View style={styles.rightSection}>
-          <View style={[styles.resultBadge, { backgroundColor: resultBg }]}>
-            <Text style={[styles.resultText, { color: resultColor }]}>
-              {bet.result === 'pending' ? 'PEND' : bet.result.toUpperCase()}
-            </Text>
-          </View>
           {bet.result !== 'pending' && (
             <Text style={[styles.profitText, { color: bet.profit >= 0 ? Colors.win : Colors.loss }]}>
               {profitDisplay}
             </Text>
           )}
-          <ChevronRight size={16} color={Colors.textMuted} />
         </View>
         </View>
       </Animated.View>
@@ -145,10 +126,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  betType: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600' as const,
+  stakeText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
   },
   freeBadge: {
     backgroundColor: Colors.gradientYellow,
@@ -173,7 +153,7 @@ const styles = StyleSheet.create({
     fontWeight: '700' as const,
   },
   teamText: {
-    color: Colors.textSecondary,
+    color: Colors.white,
     fontSize: 13,
   },
   metaRow: {
@@ -190,15 +170,7 @@ const styles = StyleSheet.create({
     gap: 4,
     marginLeft: 8,
   },
-  resultBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  resultText: {
-    fontSize: 10,
-    fontWeight: '700' as const,
-  },
+
   profitText: {
     fontSize: 15,
     fontWeight: '700' as const,
