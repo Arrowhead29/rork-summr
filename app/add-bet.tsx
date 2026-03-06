@@ -301,47 +301,6 @@ export default function AddBetScreen() {
             </View>
           </View>
 
-          <View style={[styles.freeBetRow, styles.fieldGap]}>
-            <Pressable
-              style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
-              onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
-              testID="free-bet-toggle"
-            >
-              <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
-              <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.row, styles.fieldGap]}>
-            <View style={styles.halfInput}>
-              <TextInput
-                style={styles.input}
-                value={stake}
-                onChangeText={setStake}
-                placeholder="Risk ($)"
-                placeholderTextColor={Colors.placeholder}
-                keyboardType="numeric"
-                testID="stake-input"
-              />
-            </View>
-            <View style={styles.halfInput}>
-              <TextInput
-                style={styles.input}
-                value={toWinInput}
-                onChangeText={setToWinInput}
-                placeholder="To Win ($)"
-                placeholderTextColor={Colors.placeholder}
-                keyboardType="numeric"
-                testID="towin-input"
-              />
-            </View>
-          </View>
-
-          <View style={[styles.oddsDisplay, styles.fieldGap]}>
-            <Text style={styles.oddsLabel}>Odds</Text>
-            <Text style={styles.oddsValue}>{calculatedOdds || '—'}</Text>
-          </View>
-
           <View style={[styles.legsContainer, styles.fieldGap]}>
             {legs.map((leg, i) => {
               const isEditing = !leg.saved || editingLegId === leg.id;
@@ -393,6 +352,47 @@ export default function AddBetScreen() {
                 <Text style={styles.addLegText}>Add Leg</Text>
               </Pressable>
             )}
+          </View>
+
+          <View style={[styles.freeBetRow, styles.fieldGap]}>
+            <Pressable
+              style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
+              onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
+              testID="free-bet-toggle"
+            >
+              <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
+              <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
+            </Pressable>
+          </View>
+
+          <View style={[styles.row, styles.fieldGap]}>
+            <View style={styles.halfInput}>
+              <TextInput
+                style={styles.input}
+                value={stake}
+                onChangeText={setStake}
+                placeholder="Risk ($)"
+                placeholderTextColor={Colors.placeholder}
+                keyboardType="numeric"
+                testID="stake-input"
+              />
+            </View>
+            <View style={styles.halfInput}>
+              <TextInput
+                style={styles.input}
+                value={toWinInput}
+                onChangeText={setToWinInput}
+                placeholder="To Win ($)"
+                placeholderTextColor={Colors.placeholder}
+                keyboardType="numeric"
+                testID="towin-input"
+              />
+            </View>
+          </View>
+
+          <View style={[styles.oddsDisplay, styles.fieldGap]}>
+            <Text style={styles.oddsPlaceholder}>Odds</Text>
+            <Text style={styles.oddsText}>{calculatedOdds || '—'}</Text>
           </View>
 
           <TextInput
@@ -727,22 +727,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.inputBg,
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
-  oddsLabel: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '500' as const,
+  oddsPlaceholder: {
+    color: Colors.placeholder,
+    fontSize: 15,
   },
-  oddsValue: {
-    color: Colors.win,
-    fontSize: 18,
-    fontWeight: '700' as const,
+  oddsText: {
+    color: Colors.inputText,
+    fontSize: 15,
   },
   noteInput: {
     minHeight: 70,
