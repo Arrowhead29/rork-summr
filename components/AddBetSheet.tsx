@@ -1,0 +1,961 @@
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '@/constants/colors';
+import { useApp } from '@/providers/AppProvider';
+import { ParlayLeg } from '@/types/bet';
+import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
+import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
+import PremiumModal from '@/components/PremiumModal';
+
+interface AddBetSheetProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+interface BetLeg {
+  id: string;
+  team: string;
+  betType: string;
+  saved: boolean;
+}
+
+type PickerMode = 'sportsbook' | 'league' | null;
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
+
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+function formatDateDisplay(date: Date): string {
+  const m = MONTHS[date.getMonth()];
+  const d = date.getDate();
+  const y = date.getFullYear();
+  return `${m} ${d}, ${y}`;
+}
+
+export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
+  const { addBet, canAddBet } = useApp();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const [showPremium, setShowPremium] = useState(false);
+
+  const slideAnim = useRef(new Animated.Value(screenHeight)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  const [placedDate, setPlacedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [tempDate, setTempDate] = useState(new Date());
+
+  const [sportsbook, setSportsbook] = useState('');
+  const [sports, setSports] = useState<string[]>([]);
+  const [leagues, setLeagues] = useState<string[]>([]);
+  const [isFreeBet, setIsFreeBet] = useState(false);
+  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false }]);
+  const [editingLegId, setEditingLegId] = useState<string | null>(null);
+  const [stake, setStake] = useState('');
+  const [toWinInput, setToWinInput] = useState('');
+  const [note, setNote] = useState('');
+
+  const [activeModal, setActiveModal] = useState<PickerMode>(null);
+
+  const resetForm = useCallback(() => {
+    setPlacedDate(new Date());
+    setSportsbook('');
+    setSports([]);
+    setLeagues([]);
+    setIsFreeBet(false);
+    setLegs([{ id: generateId(), team: '', betType: '', saved: false }]);
+    setEditingLegId(null);
+    setStake('');
+    setToWinInput('');
+    setNote('');
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      resetForm();
+      Animated.parallel([
+        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+        Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
+        Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [visible, screenHeight, slideAnim, backdropAnim, resetForm]);
+
+  const handleClose = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
+      Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+    ]).start(() => {
+      onClose();
+    });
+  }, [slideAnim, backdropAnim, screenHeight, onClose]);
+
+  const calculatedOdds = useMemo(() => {
+    const s = parseFloat(stake);
+    const tw = parseFloat(toWinInput);
+    if (s > 0 && tw > 0) {
+      return calculateOddsFromStakeAndToWin(s, tw);
+    }
+    return '';
+  }, [stake, toWinInput]);
+
+  const handleSave = useCallback(() => {
+    if (sports.length === 0) {
+      Alert.alert('Required', 'Please select at least one league');
+      return;
+    }
+    const primaryLeg = legs[0];
+    if (!primaryLeg?.betType) {
+      Alert.alert('Required', 'Please enter a bet type');
+      return;
+    }
+    if (!calculatedOdds) {
+      Alert.alert('Required', 'Please enter stake and to win amounts');
+      return;
+    }
+    if (!stake || parseFloat(stake) <= 0) {
+      Alert.alert('Required', 'Please enter a valid stake');
+      return;
+    }
+
+    if (!canAddBet) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setShowPremium(true);
+      return;
+    }
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const isParlay = legs.length > 1;
+    const parlayLegs: ParlayLeg[] | null = isParlay
+      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: 'pending' as const }))
+      : null;
+
+    addBet({
+      sport: sports.join(', '),
+      betType: primaryLeg.betType,
+      odds: calculatedOdds,
+      stakeAmount: parseFloat(stake),
+      result: 'pending',
+      team: primaryLeg.team || null,
+      league: leagues.length > 0 ? leagues.join(', ') : null,
+      sportsbook: sportsbook || null,
+      note: note || null,
+      isFreeBet,
+      isParlay,
+      parlayLegs,
+      placedAt: placedDate.toISOString(),
+    });
+
+    handleClose();
+  }, [sports, legs, calculatedOdds, stake, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
+
+  const addLeg = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const newId = generateId();
+    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false }]);
+    setEditingLegId(newId);
+  }, []);
+
+  const saveLeg = useCallback((id: string) => {
+    const leg = legs.find(l => l.id === id);
+    if (!leg?.team && !leg?.betType) {
+      Alert.alert('Required', 'Please enter player/team or bet type');
+      return;
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true } : l));
+    setEditingLegId(null);
+  }, [legs]);
+
+  const startEditLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEditingLegId(id);
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: false } : l));
+  }, []);
+
+  const updateLeg = useCallback((id: string, field: keyof BetLeg, value: string) => {
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
+  }, []);
+
+  const removeLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => {
+      const filtered = prev.filter(l => l.id !== id);
+      return filtered.length > 0 ? filtered : prev;
+    });
+    if (editingLegId === id) setEditingLegId(null);
+  }, [editingLegId]);
+
+  const openPicker = useCallback((type: PickerMode) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveModal(type);
+  }, []);
+
+  const getModalOptions = (): readonly string[] => {
+    switch (activeModal) {
+      case 'sportsbook': return SPORTSBOOKS;
+      case 'league': return LEAGUES;
+      default: return [];
+    }
+  };
+
+  const getModalTitle = (): string => {
+    switch (activeModal) {
+      case 'sportsbook': return 'Select Sportsbook';
+      case 'league': return 'Select Leagues';
+      default: return '';
+    }
+  };
+
+  const isMultiSelect = activeModal === 'league';
+
+  const isItemSelected = (item: string): boolean => {
+    switch (activeModal) {
+      case 'sportsbook': return sportsbook === item;
+      case 'league': return leagues.includes(item);
+      default: return false;
+    }
+  };
+
+  const handleModalSelect = (value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    switch (activeModal) {
+      case 'league': {
+        const alreadySelected = leagues.includes(value);
+        if (alreadySelected) {
+          const updatedLeagues = leagues.filter(l => l !== value);
+          setLeagues(updatedLeagues);
+          const derivedSports = Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean)));
+          setSports(derivedSports);
+        } else {
+          const updatedLeagues = [...leagues, value];
+          setLeagues(updatedLeagues);
+          const derivedSports = Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean)));
+          setSports(derivedSports);
+        }
+        return;
+      }
+      case 'sportsbook':
+        setSportsbook(value);
+        setActiveModal(null);
+        break;
+    }
+  };
+
+  const leaguesDisplay = leagues.length > 0 ? leagues.join(', ') : '';
+
+  const datePickerYears = useMemo(() => {
+    const current = new Date().getFullYear();
+    const years: number[] = [];
+    for (let y = current; y >= current - 5; y--) {
+      years.push(y);
+    }
+    return years;
+  }, []);
+
+  const datePickerDays = useMemo(() => {
+    const count = getDaysInMonth(tempDate.getFullYear(), tempDate.getMonth());
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }, [tempDate]);
+
+  const openDatePicker = useCallback(() => {
+    setTempDate(new Date(placedDate));
+    setShowDatePicker(true);
+  }, [placedDate]);
+
+  const confirmDate = useCallback(() => {
+    setPlacedDate(new Date(tempDate));
+    setShowDatePicker(false);
+  }, [tempDate]);
+
+  const setTempMonth = useCallback((m: number) => {
+    const next = new Date(tempDate);
+    next.setMonth(m);
+    const maxDay = getDaysInMonth(next.getFullYear(), m);
+    if (next.getDate() > maxDay) next.setDate(maxDay);
+    setTempDate(next);
+  }, [tempDate]);
+
+  const setTempDay = useCallback((d: number) => {
+    const next = new Date(tempDate);
+    next.setDate(d);
+    setTempDate(next);
+  }, [tempDate]);
+
+  const setTempYear = useCallback((y: number) => {
+    const next = new Date(tempDate);
+    next.setFullYear(y);
+    const maxDay = getDaysInMonth(y, next.getMonth());
+    if (next.getDate() > maxDay) next.setDate(maxDay);
+    setTempDate(next);
+  }, [tempDate]);
+
+  if (!visible) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose} statusBarTranslucent>
+      <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+        <Pressable style={styles.backdropPress} onPress={handleClose} />
+      </Animated.View>
+
+      <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+        <View style={styles.handleBar} />
+
+        <View style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle}>Add Bet</Text>
+          <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-add-bet">
+            <X size={20} color={Colors.textMuted} />
+          </Pressable>
+        </View>
+
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={10}>
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
+
+            <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
+              <Calendar size={18} color={Colors.textMuted} />
+              <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
+              <ChevronDown size={16} color={Colors.textMuted} />
+            </Pressable>
+
+            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('sportsbook')}>
+              <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder}>
+                {sportsbook || 'Sportsbook'}
+              </Text>
+              <ChevronDown size={18} color={Colors.textMuted} />
+            </Pressable>
+
+            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('league')}>
+              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                {leaguesDisplay || 'League'}
+              </Text>
+              <ChevronDown size={18} color={Colors.textMuted} />
+            </Pressable>
+
+            <View style={[styles.legsContainer, styles.fieldGap]}>
+              {legs.map((leg, i) => {
+                const isEditing = !leg.saved || editingLegId === leg.id;
+                if (isEditing) {
+                  return (
+                    <View key={leg.id} style={styles.legCard}>
+                      <TextInput
+                        style={styles.legInput}
+                        value={leg.team}
+                        onChangeText={v => updateLeg(leg.id, 'team', v)}
+                        placeholder="Player(s) / Team(s)"
+                        placeholderTextColor={Colors.placeholder}
+                        testID={`leg-team-${i}`}
+                      />
+                      <TextInput
+                        style={styles.legInput}
+                        value={leg.betType}
+                        onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                        placeholder="Bet Type"
+                        placeholderTextColor={Colors.placeholder}
+                        testID={`leg-bettype-${i}`}
+                      />
+                      <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
+                        <Text style={styles.saveLegText}>Save Leg</Text>
+                      </Pressable>
+                    </View>
+                  );
+                }
+                return (
+                  <View key={leg.id} style={styles.savedLegRow}>
+                    <View style={styles.savedLegInfo}>
+                      <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
+                      <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                    </View>
+                    <View style={styles.savedLegActions}>
+                      <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                        <Pencil size={15} color={Colors.gradientYellow} />
+                      </Pressable>
+                      <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                        <Trash2 size={15} color={Colors.loss} />
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+              {legs.every(l => l.saved) && (
+                <Pressable style={styles.addLegBtn} onPress={addLeg}>
+                  <Plus size={16} color={Colors.gradientOrange} />
+                  <Text style={styles.addLegText}>Add Leg</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={[styles.freeBetRow, styles.fieldGap]}>
+              <Pressable
+                style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
+                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
+                testID="free-bet-toggle"
+              >
+                <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
+                <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
+              </Pressable>
+            </View>
+
+            <View style={[styles.row, styles.fieldGap]}>
+              <View style={styles.halfInput}>
+                <TextInput
+                  style={styles.input}
+                  value={stake}
+                  onChangeText={setStake}
+                  placeholder="Risk ($)"
+                  placeholderTextColor={Colors.placeholder}
+                  keyboardType="numeric"
+                  testID="stake-input"
+                />
+              </View>
+              <View style={styles.halfInput}>
+                <TextInput
+                  style={styles.input}
+                  value={toWinInput}
+                  onChangeText={setToWinInput}
+                  placeholder="To Win ($)"
+                  placeholderTextColor={Colors.placeholder}
+                  keyboardType="numeric"
+                  testID="towin-input"
+                />
+              </View>
+            </View>
+
+            <View style={[styles.oddsDisplay, styles.fieldGap]}>
+              <Text style={styles.oddsPlaceholder}>Odds</Text>
+              <Text style={styles.oddsValue}>{calculatedOdds}</Text>
+            </View>
+
+            <TextInput
+              style={[styles.input, styles.fieldGap]}
+              value={note}
+              onChangeText={setNote}
+              placeholder="Notes (Optional)"
+              placeholderTextColor={Colors.placeholder}
+              testID="note-input"
+            />
+
+            <View style={styles.saveSection}>
+              <Pressable onPress={handleSave} testID="save-bet">
+                <LinearGradient
+                  colors={[Colors.gradientPink, Colors.gradientOrange]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.saveBtn}
+                >
+                  <Text style={styles.saveBtnText}>Save Bet</Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
+
+      <Modal
+        visible={activeModal !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setActiveModal(null)}>
+          <Pressable style={styles.modalContent} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <View style={styles.modalTitleRow}>
+              <Text style={styles.modalTitle}>{getModalTitle()}</Text>
+              {isMultiSelect && (
+                <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
+                  <Text style={styles.modalDoneText}>Done</Text>
+                </Pressable>
+              )}
+            </View>
+            <FlatList
+              data={getModalOptions() as unknown as string[]}
+              keyExtractor={(item) => item}
+              renderItem={({ item }) => {
+                const selected = isItemSelected(item);
+                return (
+                  <Pressable
+                    style={[styles.modalOption, selected && styles.modalOptionSelected]}
+                    onPress={() => handleModalSelect(item)}
+                  >
+                    <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
+                      {item}
+                    </Text>
+                    {isMultiSelect && selected && (
+                      <Check size={18} color={Colors.gradientOrange} />
+                    )}
+                  </Pressable>
+                );
+              }}
+              showsVerticalScrollIndicator={false}
+              style={styles.modalList}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={showDatePicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowDatePicker(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setShowDatePicker(false)}>
+          <Pressable style={styles.datePickerContent} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <View style={styles.datePickerHeader}>
+              <Pressable onPress={() => setShowDatePicker(false)}>
+                <Text style={styles.dateCancelText}>Cancel</Text>
+              </Pressable>
+              <Text style={styles.datePickerTitle}>Select Date</Text>
+              <Pressable onPress={confirmDate}>
+                <Text style={styles.dateConfirmText}>Done</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.dateColumnsRow}>
+              <ScrollView style={styles.dateColumn} showsVerticalScrollIndicator={false}>
+                {MONTHS.map((m, idx) => (
+                  <Pressable
+                    key={m}
+                    style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]}
+                    onPress={() => setTempMonth(idx)}
+                  >
+                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>
+                      {m}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+                {datePickerDays.map(d => (
+                  <Pressable
+                    key={d}
+                    style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]}
+                    onPress={() => setTempDay(d)}
+                  >
+                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>
+                      {d}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+                {datePickerYears.map(y => (
+                  <Pressable
+                    key={y}
+                    style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]}
+                    onPress={() => setTempYear(y)}
+                  >
+                    <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>
+                      {y}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  backdropPress: {
+    flex: 1,
+  },
+  sheetContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    maxHeight: '92%',
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  handleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  sheetTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: 20,
+    top: 12,
+    padding: 4,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 30,
+  },
+  fieldGap: {
+    marginTop: 12,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    gap: 10,
+  },
+  dateText: {
+    flex: 1,
+    color: Colors.inputText,
+    fontSize: 15,
+  },
+  pickerBtn: {
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  pickerValue: {
+    color: Colors.inputText,
+    fontSize: 15,
+    flex: 1,
+    marginRight: 8,
+  },
+  pickerPlaceholder: {
+    color: Colors.placeholder,
+    fontSize: 15,
+    flex: 1,
+  },
+  input: {
+    backgroundColor: Colors.inputBg,
+    color: Colors.inputText,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  halfInput: {
+    flex: 1,
+  },
+  freeBetRow: {
+    alignItems: 'center',
+  },
+  freeBetToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.cardLight,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  freeBetToggleActive: {
+    borderColor: Colors.gradientYellow,
+    backgroundColor: 'rgba(255, 217, 61, 0.1)',
+  },
+  freeBetText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  freeBetTextActive: {
+    color: Colors.gradientYellow,
+  },
+  legsContainer: {
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  legCard: {
+    backgroundColor: Colors.cardLight,
+    borderRadius: 10,
+    padding: 12,
+    gap: 8,
+  },
+  saveLegBtn: {
+    backgroundColor: Colors.gradientOrange + '20',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  saveLegText: {
+    color: Colors.gradientOrange,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  savedLegRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.cardLight,
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  savedLegInfo: {
+    flex: 1,
+    marginRight: 10,
+  },
+  savedLegTeam: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600' as const,
+  },
+  savedLegType: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  savedLegActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  legActionBtn: {
+    padding: 4,
+  },
+  legInput: {
+    backgroundColor: Colors.inputBg,
+    color: Colors.inputText,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  addLegBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.gradientOrange + '40',
+    borderStyle: 'dashed',
+  },
+  addLegText: {
+    color: Colors.gradientOrange,
+    fontSize: 13,
+    fontWeight: '600' as const,
+  },
+  oddsDisplay: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  oddsPlaceholder: {
+    color: Colors.placeholder,
+    fontSize: 15,
+  },
+  oddsValue: {
+    color: Colors.inputText,
+    fontSize: 15,
+  },
+  saveSection: {
+    marginTop: 24,
+  },
+  saveBtn: {
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  saveBtnText: {
+    color: Colors.white,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 40,
+    maxHeight: '60%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+    position: 'relative',
+  },
+  modalTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+    textAlign: 'center',
+  },
+  modalDoneBtn: {
+    position: 'absolute',
+    right: 20,
+    top: 10,
+    paddingVertical: 4,
+  },
+  modalDoneText: {
+    color: Colors.gradientOrange,
+    fontSize: 16,
+    fontWeight: '600' as const,
+  },
+  modalList: {
+    flexGrow: 0,
+  },
+  modalOption: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalOptionSelected: {
+    backgroundColor: Colors.gradientOrange + '15',
+  },
+  modalOptionText: {
+    color: Colors.textPrimary,
+    fontSize: 16,
+  },
+  modalOptionTextSelected: {
+    color: Colors.gradientOrange,
+    fontWeight: '600' as const,
+  },
+  datePickerContent: {
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 40,
+  },
+  datePickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  datePickerTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
+  dateCancelText: {
+    color: Colors.textMuted,
+    fontSize: 16,
+  },
+  dateConfirmText: {
+    color: Colors.gradientOrange,
+    fontSize: 16,
+    fontWeight: '600' as const,
+  },
+  dateColumnsRow: {
+    flexDirection: 'row',
+    height: 260,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+  },
+  dateColumn: {
+    flex: 2,
+  },
+  dateColumnNarrow: {
+    flex: 1,
+  },
+  dateCell: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    marginVertical: 1,
+    marginHorizontal: 2,
+  },
+  dateCellActive: {
+    backgroundColor: Colors.gradientOrange + '20',
+  },
+  dateCellText: {
+    color: Colors.textSecondary,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  dateCellTextActive: {
+    color: Colors.gradientOrange,
+    fontWeight: '700' as const,
+  },
+});

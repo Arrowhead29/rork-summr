@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { Tabs, router } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, Clock, Settings, Plus } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
+import AddBetSheet from '@/components/AddBetSheet';
 
 function AddButton() {
   return (
@@ -47,7 +48,10 @@ const fabStyles = StyleSheet.create({
 });
 
 export default function TabLayout() {
+  const [showAddBet, setShowAddBet] = useState(false);
+
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -83,7 +87,7 @@ export default function TabLayout() {
               style={fabStyles.tabTarget}
               onPress={() => {
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                router.push('/add-bet' as never);
+                setShowAddBet(true);
               }}
               testID="add-bet-tab"
             >
@@ -107,5 +111,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    <AddBetSheet visible={showAddBet} onClose={() => setShowAddBet(false)} />
+    </>
   );
 }
