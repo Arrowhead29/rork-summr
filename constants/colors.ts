@@ -13,8 +13,8 @@ export const Colors = {
   winBg: 'rgba(74, 222, 128, 0.12)',
   loss: '#FF6B6B',
   lossBg: 'rgba(255, 107, 107, 0.12)',
-  push: '#9CA3AF',
-  pushBg: 'rgba(156, 163, 175, 0.12)',
+  push: '#FBBF24',
+  pushBg: 'rgba(251, 191, 36, 0.12)',
   pending: '#64748B',
   pendingBg: 'rgba(100, 116, 139, 0.12)',
 

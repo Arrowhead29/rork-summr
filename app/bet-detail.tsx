@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Trash2, Save, X } from 'lucide-react-native';
@@ -149,11 +149,30 @@ export default function BetDetailScreen() {
 
           <View style={styles.statusRow}>
             <Pressable
-              onPress={() => {
-                const order: BetResult[] = ['pending', 'win', 'loss', 'push'];
-                const nextIndex = (order.indexOf(bet.result) + 1) % order.length;
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                updateBet(bet.id, { result: order[nextIndex] });
+              onLongPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                if (Platform.OS === 'ios') {
+                  ActionSheetIOS.showActionSheetWithOptions(
+                    {
+                      options: ['Cancel', 'Open', 'Win', 'Loss', 'Push'],
+                      cancelButtonIndex: 0,
+                    },
+                    (buttonIndex) => {
+                      const mapping: BetResult[] = ['pending', 'win', 'loss', 'push'];
+                      if (buttonIndex > 0 && buttonIndex <= mapping.length) {
+                        updateBet(bet.id, { result: mapping[buttonIndex - 1] });
+                      }
+                    }
+                  );
+                } else {
+                  Alert.alert('Update Status', 'Select new bet status', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Open', onPress: () => updateBet(bet.id, { result: 'pending' }) },
+                    { text: 'Win', onPress: () => updateBet(bet.id, { result: 'win' }) },
+                    { text: 'Loss', onPress: () => updateBet(bet.id, { result: 'loss' }) },
+                    { text: 'Push', onPress: () => updateBet(bet.id, { result: 'push' }) },
+                  ]);
+                }
               }}
               style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
               testID="toggle-bet-status"
@@ -167,8 +186,12 @@ export default function BetDetailScreen() {
           {bet.result !== 'pending' && (
             <View style={styles.profitCard}>
               <Text style={styles.profitLabel}>Profit / Loss</Text>
-              <Text style={[styles.profitValue, { color: bet.profit >= 0 ? Colors.win : Colors.loss }]}>
-                {profitDisplay}
+              <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
+                {bet.profit === 0
+                  ? (settings.trackingMode === 'dollars' ? '$0.00' : '0.00u')
+                  : bet.profit < 0
+                    ? (settings.trackingMode === 'dollars' ? `-${Math.abs(bet.profit).toFixed(2)}` : `-${(Math.abs(bet.profit) / (settings.unitSize || 1)).toFixed(2)}u`)
+                    : profitDisplay}
               </Text>
             </View>
           )}
@@ -177,7 +200,7 @@ export default function BetDetailScreen() {
             <DetailRow label="Date" value={dateStr} />
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
-            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientYellow} />}
+            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
             <DetailRow label="Stake" value={`${bet.stakeAmount.toFixed(2)}`} />
             <DetailRow label="To Win" value={`${toWin.toFixed(2)}`} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
