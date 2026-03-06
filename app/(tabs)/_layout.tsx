@@ -9,16 +9,14 @@ import { Colors } from '@/constants/colors';
 function AddButton() {
   return (
     <View style={fabStyles.wrapper}>
-      <Pressable testID="add-bet-fab">
-        <LinearGradient
-          colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={fabStyles.button}
-        >
-          <Plus size={28} color={Colors.white} strokeWidth={3} />
-        </LinearGradient>
-      </Pressable>
+      <LinearGradient
+        colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={fabStyles.button}
+      >
+        <Plus size={28} color={Colors.white} strokeWidth={3} />
+      </LinearGradient>
     </View>
   );
 }
@@ -57,9 +55,7 @@ export default function TabLayout() {
           backgroundColor: Colors.tabBar,
           borderTopColor: Colors.tabBarBorder,
           borderTopWidth: 0.5,
-          height: 85,
-          paddingBottom: 28,
-          paddingTop: 8,
+
         },
         tabBarActiveTintColor: Colors.tabActive,
         tabBarInactiveTintColor: Colors.tabInactive,
@@ -86,11 +82,13 @@ export default function TabLayout() {
             <Pressable
               style={fabStyles.tabTarget}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 router.push('/add-bet' as never);
               }}
               testID="add-bet-tab"
-            />
+            >
+              <AddButton />
+            </Pressable>
           ),
         }}
       />

@@ -1,49 +1,50 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Gift } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
-import { BetResult, ParlayLeg } from '@/types/bet';
+import { ParlayLeg } from '@/types/bet';
 import { SPORTS, BET_TYPES, SPORTSBOOKS } from '@/constants/sports';
-import { generateId } from '@/utils/calculations';
+import { generateId, calculateToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
 
-type PickerField = 'sport' | 'betType' | 'sportsbook' | 'result' | null;
-
-const RESULTS: { label: string; value: BetResult }[] = [
-  { label: 'Pending', value: 'pending' },
-  { label: 'Win', value: 'win' },
-  { label: 'Loss', value: 'loss' },
-  { label: 'Push', value: 'push' },
-];
+interface BetLeg {
+  id: string;
+  team: string;
+  betType: string;
+}
 
 export default function AddBetScreen() {
   const { addBet, canAddBet } = useApp();
   const [showPremium, setShowPremium] = useState(false);
 
+  const [placedAt, setPlacedAt] = useState(new Date().toISOString().split('T')[0]);
+  const [sportsbook, setSportsbook] = useState('');
   const [sport, setSport] = useState('');
-  const [betType, setBetType] = useState('');
+  const [league, setLeague] = useState('');
+  const [isFreeBet, setIsFreeBet] = useState(false);
+  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '' }]);
   const [odds, setOdds] = useState('');
   const [stake, setStake] = useState('');
-  const [result, setResult] = useState<BetResult>('pending');
-  const [team, setTeam] = useState('');
-  const [league, setLeague] = useState('');
-  const [sportsbook, setSportsbook] = useState('');
   const [note, setNote] = useState('');
-  const [isFreeBet, setIsFreeBet] = useState(false);
-  const [isParlay, setIsParlay] = useState(false);
-  const [parlayLegs, setParlayLegs] = useState<ParlayLeg[]>([]);
-  const [activePicker, setActivePicker] = useState<PickerField>(null);
+
+  const [activeModal, setActiveModal] = useState<'sport' | 'sportsbook' | 'betType' | null>(null);
+  const [activeLegId, setActiveLegId] = useState<string | null>(null);
+
+  const toWin = odds && stake && parseFloat(stake) > 0
+    ? calculateToWin(odds, parseFloat(stake))
+    : 0;
 
   const handleSave = useCallback(() => {
     if (!sport) {
       Alert.alert('Required', 'Please select a sport');
       return;
     }
-    if (!betType) {
+    const primaryLeg = legs[0];
+    if (!primaryLeg?.betType) {
       Alert.alert('Required', 'Please select a bet type');
       return;
     }
@@ -57,72 +58,93 @@ export default function AddBetScreen() {
     }
 
     if (!canAddBet) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setShowPremium(true);
       return;
     }
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const isParlay = legs.length > 1;
+    const parlayLegs: ParlayLeg[] | null = isParlay
+      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: 'pending' as const }))
+      : null;
 
     addBet({
       sport,
-      betType,
+      betType: primaryLeg.betType,
       odds,
       stakeAmount: parseFloat(stake),
-      result,
-      team: team || null,
+      result: 'pending',
+      team: primaryLeg.team || null,
       league: league || null,
       sportsbook: sportsbook || null,
       note: note || null,
       isFreeBet,
       isParlay,
-      parlayLegs: isParlay && parlayLegs.length > 0 ? parlayLegs : null,
-      placedAt: new Date().toISOString(),
+      parlayLegs,
+      placedAt: new Date(placedAt + 'T12:00:00').toISOString(),
     });
 
     router.back();
-  }, [sport, betType, odds, stake, result, team, league, sportsbook, note, isFreeBet, isParlay, parlayLegs, canAddBet, addBet]);
+  }, [sport, legs, odds, stake, league, sportsbook, note, isFreeBet, placedAt, canAddBet, addBet]);
 
-  const addParlayLeg = useCallback(() => {
-    setParlayLegs(prev => [...prev, { id: generateId(), team: '', betType: '', status: 'pending' }]);
+  const addLeg = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => [...prev, { id: generateId(), team: '', betType: '' }]);
   }, []);
 
-  const updateParlayLeg = useCallback((id: string, field: keyof ParlayLeg, value: string) => {
-    setParlayLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
+  const updateLeg = useCallback((id: string, field: keyof BetLeg, value: string) => {
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
   }, []);
 
-  const removeParlayLeg = useCallback((id: string) => {
-    setParlayLegs(prev => prev.filter(l => l.id !== id));
+  const removeLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => prev.length > 1 ? prev.filter(l => l.id !== id) : prev);
   }, []);
 
-  const togglePicker = useCallback((field: PickerField) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setActivePicker(prev => prev === field ? null : field);
+  const openBetTypePicker = useCallback((legId: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveLegId(legId);
+    setActiveModal('betType');
   }, []);
 
-  const getPickerOptions = (): string[] => {
-    switch (activePicker) {
-      case 'sport': return [...SPORTS];
-      case 'betType': return [...BET_TYPES];
-      case 'sportsbook': return [...SPORTSBOOKS];
-      case 'result': return RESULTS.map(r => r.label);
+  const openPicker = useCallback((type: 'sport' | 'sportsbook') => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveModal(type);
+  }, []);
+
+  const getModalOptions = (): readonly string[] => {
+    switch (activeModal) {
+      case 'sport': return SPORTS;
+      case 'sportsbook': return SPORTSBOOKS;
+      case 'betType': return BET_TYPES;
       default: return [];
     }
   };
 
-  const handlePickerSelect = (value: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    switch (activePicker) {
-      case 'sport': setSport(value); break;
-      case 'betType': setBetType(value); break;
-      case 'sportsbook': setSportsbook(value); break;
-      case 'result': {
-        const found = RESULTS.find(r => r.label === value);
-        if (found) setResult(found.value);
-        break;
-      }
+  const getModalTitle = (): string => {
+    switch (activeModal) {
+      case 'sport': return 'Select Sport';
+      case 'sportsbook': return 'Select Sportsbook';
+      case 'betType': return 'Select Bet Type';
+      default: return '';
     }
-    setActivePicker(null);
+  };
+
+  const handleModalSelect = (value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    switch (activeModal) {
+      case 'sport': setSport(value); break;
+      case 'sportsbook': setSportsbook(value); break;
+      case 'betType':
+        if (activeLegId) {
+          updateLeg(activeLegId, 'betType', value);
+        }
+        break;
+    }
+    setActiveModal(null);
+    setActiveLegId(null);
   };
 
   return (
@@ -144,22 +166,96 @@ export default function AddBetScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-          <Text style={styles.sectionLabel}>Required</Text>
+          <Text style={styles.sectionLabel}>Date</Text>
+          <View style={styles.dateRow}>
+            <Calendar size={18} color={Colors.textMuted} />
+            <TextInput
+              style={styles.dateInput}
+              value={placedAt}
+              onChangeText={setPlacedAt}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={Colors.placeholder}
+              testID="date-input"
+            />
+          </View>
 
-          <Pressable style={styles.pickerBtn} onPress={() => togglePicker('sport')}>
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>Sportsbook</Text>
+          <Pressable style={styles.pickerBtn} onPress={() => openPicker('sportsbook')}>
+            <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder}>
+              {sportsbook || 'Select Sportsbook'}
+            </Text>
+            <ChevronDown size={18} color={Colors.textMuted} />
+          </Pressable>
+
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>Sport</Text>
+          <Pressable style={styles.pickerBtn} onPress={() => openPicker('sport')}>
             <Text style={sport ? styles.pickerValue : styles.pickerPlaceholder}>
               {sport || 'Select Sport'}
             </Text>
             <ChevronDown size={18} color={Colors.textMuted} />
           </Pressable>
 
-          <Pressable style={styles.pickerBtn} onPress={() => togglePicker('betType')}>
-            <Text style={betType ? styles.pickerValue : styles.pickerPlaceholder}>
-              {betType || 'Select Bet Type'}
-            </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
-          </Pressable>
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>League</Text>
+          <TextInput
+            style={styles.input}
+            value={league}
+            onChangeText={setLeague}
+            placeholder="NFL, NBA, etc."
+            placeholderTextColor={Colors.placeholder}
+            testID="league-input"
+          />
 
+          <View style={styles.freeBetRow}>
+            <Pressable
+              style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
+              onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
+              testID="free-bet-toggle"
+            >
+              <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
+              <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
+            </Pressable>
+          </View>
+
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>Bet Details</Text>
+          <View style={styles.legsContainer}>
+            {legs.map((leg, i) => (
+              <View key={leg.id} style={styles.legCard}>
+                <View style={styles.legHeader}>
+                  <Text style={styles.legTitle}>
+                    {legs.length > 1 ? `Leg ${i + 1}` : 'Selection'}
+                  </Text>
+                  {legs.length > 1 && (
+                    <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8}>
+                      <Trash2 size={16} color={Colors.loss} />
+                    </Pressable>
+                  )}
+                </View>
+                <TextInput
+                  style={styles.legInput}
+                  value={leg.team}
+                  onChangeText={v => updateLeg(leg.id, 'team', v)}
+                  placeholder="Player(s) / Team(s)"
+                  placeholderTextColor={Colors.placeholder}
+                  testID={`leg-team-${i}`}
+                />
+                <Pressable
+                  style={styles.legPickerBtn}
+                  onPress={() => openBetTypePicker(leg.id)}
+                >
+                  <Text style={leg.betType ? styles.pickerValue : styles.pickerPlaceholder}>
+                    {leg.betType || 'Bet Type'}
+                  </Text>
+                  <ChevronDown size={16} color={Colors.textMuted} />
+                </Pressable>
+              </View>
+            ))}
+            <Pressable style={styles.addLegBtn} onPress={addLeg}>
+              <Plus size={16} color={Colors.gradientOrange} />
+              <Text style={styles.addLegText}>Add Leg</Text>
+            </Pressable>
+          </View>
+
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>Risk</Text>
           <View style={styles.row}>
             <View style={styles.halfInput}>
               <Text style={styles.inputLabel}>Odds</Text>
@@ -179,7 +275,7 @@ export default function AddBetScreen() {
                 style={styles.input}
                 value={stake}
                 onChangeText={setStake}
-                placeholder="50"
+                placeholder="50.00"
                 placeholderTextColor={Colors.placeholder}
                 keyboardType="numeric"
                 testID="stake-input"
@@ -187,149 +283,23 @@ export default function AddBetScreen() {
             </View>
           </View>
 
-          <View style={styles.resultRow}>
-            <Text style={styles.inputLabel}>Result</Text>
-            <View style={styles.resultChips}>
-              {RESULTS.map(r => (
-                <Pressable
-                  key={r.value}
-                  style={[
-                    styles.resultChip,
-                    result === r.value && {
-                      backgroundColor: {
-                        pending: Colors.pendingBg,
-                        win: Colors.winBg,
-                        loss: Colors.lossBg,
-                        push: Colors.pushBg,
-                      }[r.value],
-                      borderColor: {
-                        pending: Colors.pending,
-                        win: Colors.win,
-                        loss: Colors.loss,
-                        push: Colors.push,
-                      }[r.value],
-                    },
-                  ]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setResult(r.value); }}
-                >
-                  <Text
-                    style={[
-                      styles.resultChipText,
-                      result === r.value && {
-                        color: {
-                          pending: Colors.pending,
-                          win: Colors.win,
-                          loss: Colors.loss,
-                          push: Colors.push,
-                        }[r.value],
-                      },
-                    ]}
-                  >
-                    {r.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>To Win</Text>
+          <View style={styles.toWinBox}>
+            <Text style={styles.toWinValue}>
+              {toWin > 0 ? `$${toWin.toFixed(2)}` : '--'}
+            </Text>
           </View>
 
-          <Text style={[styles.sectionLabel, styles.sectionGap]}>Optional</Text>
-
-          <TextInput
-            style={styles.input}
-            value={team}
-            onChangeText={setTeam}
-            placeholder="Team"
-            placeholderTextColor={Colors.placeholder}
-          />
-
-          <TextInput
-            style={styles.input}
-            value={league}
-            onChangeText={setLeague}
-            placeholder="League"
-            placeholderTextColor={Colors.placeholder}
-          />
-
-          <Pressable style={styles.pickerBtn} onPress={() => togglePicker('sportsbook')}>
-            <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder}>
-              {sportsbook || 'Sportsbook (optional)'}
-            </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
-          </Pressable>
-
+          <Text style={[styles.sectionLabel, styles.sectionGap]}>Notes</Text>
           <TextInput
             style={[styles.input, styles.noteInput]}
             value={note}
             onChangeText={setNote}
-            placeholder="Notes..."
+            placeholder="Add any notes..."
             placeholderTextColor={Colors.placeholder}
             multiline
+            testID="note-input"
           />
-
-          <View style={styles.togglesRow}>
-            <Pressable
-              style={[styles.toggleChip, isFreeBet && styles.toggleChipActive]}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
-            >
-              <Text style={[styles.toggleChipText, isFreeBet && styles.toggleChipTextActive]}>
-                🎁 Free Bet
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.toggleChip, isParlay && styles.toggleChipActive]}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsParlay(!isParlay); }}
-            >
-              <Text style={[styles.toggleChipText, isParlay && styles.toggleChipTextActive]}>
-                🔗 Parlay
-              </Text>
-            </Pressable>
-          </View>
-
-          {isParlay && (
-            <View style={styles.parlaySection}>
-              <Text style={styles.parlayTitle}>Parlay Legs</Text>
-              {parlayLegs.map((leg, i) => (
-                <View key={leg.id} style={styles.parlayLeg}>
-                  <View style={styles.parlayLegHeader}>
-                    <Text style={styles.parlayLegNum}>Leg {i + 1}</Text>
-                    <Pressable onPress={() => removeParlayLeg(leg.id)}>
-                      <Trash2 size={16} color={Colors.loss} />
-                    </Pressable>
-                  </View>
-                  <TextInput
-                    style={styles.parlayInput}
-                    value={leg.team}
-                    onChangeText={v => updateParlayLeg(leg.id, 'team', v)}
-                    placeholder="Team"
-                    placeholderTextColor={Colors.placeholder}
-                  />
-                  <TextInput
-                    style={styles.parlayInput}
-                    value={leg.betType}
-                    onChangeText={v => updateParlayLeg(leg.id, 'betType', v)}
-                    placeholder="Bet Type"
-                    placeholderTextColor={Colors.placeholder}
-                  />
-                </View>
-              ))}
-              <Pressable style={styles.addLegBtn} onPress={addParlayLeg}>
-                <Plus size={16} color={Colors.gradientOrange} />
-                <Text style={styles.addLegText}>Add Leg</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {activePicker && (
-            <View style={styles.pickerDropdown}>
-              <ScrollView style={styles.pickerScrollInner} nestedScrollEnabled>
-                {getPickerOptions().map(opt => (
-                  <Pressable key={opt} style={styles.pickerOption} onPress={() => handlePickerSelect(opt)}>
-                    <Text style={styles.pickerOptionText}>{opt}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-          )}
 
           <View style={styles.saveSection}>
             <Pressable onPress={handleSave} testID="save-bet">
@@ -345,6 +315,42 @@ export default function AddBetScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={activeModal !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { setActiveModal(null); setActiveLegId(null); }}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => { setActiveModal(null); setActiveLegId(null); }}>
+          <Pressable style={styles.modalContent} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>{getModalTitle()}</Text>
+            <FlatList
+              data={getModalOptions() as unknown as string[]}
+              keyExtractor={(item) => item}
+              renderItem={({ item }) => {
+                const isSelected =
+                  (activeModal === 'sport' && sport === item) ||
+                  (activeModal === 'sportsbook' && sportsbook === item) ||
+                  (activeModal === 'betType' && activeLegId && legs.find(l => l.id === activeLegId)?.betType === item);
+                return (
+                  <Pressable
+                    style={[styles.modalOption, isSelected && styles.modalOptionSelected]}
+                    onPress={() => handleModalSelect(item)}
+                  >
+                    <Text style={[styles.modalOptionText, isSelected && styles.modalOptionTextSelected]}>
+                      {item}
+                    </Text>
+                  </Pressable>
+                );
+              }}
+              showsVerticalScrollIndicator={false}
+              style={styles.modalList}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
     </View>
@@ -363,20 +369,36 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    padding: 20,
+    paddingBottom: 50,
   },
   sectionLabel: {
     color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1,
-    marginBottom: 10,
-    marginLeft: 4,
+    letterSpacing: 1.2,
+    marginBottom: 8,
+    marginLeft: 2,
   },
   sectionGap: {
-    marginTop: 20,
+    marginTop: 18,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    gap: 10,
+  },
+  dateInput: {
+    flex: 1,
+    color: Colors.inputText,
+    fontSize: 15,
+    paddingVertical: 14,
   },
   pickerBtn: {
     backgroundColor: Colors.inputBg,
@@ -386,7 +408,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
@@ -398,20 +419,6 @@ const styles = StyleSheet.create({
     color: Colors.placeholder,
     fontSize: 15,
   },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
-  },
-  halfInput: {
-    flex: 1,
-  },
-  inputLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    marginBottom: 6,
-    marginLeft: 4,
-  },
   input: {
     backgroundColor: Colors.inputBg,
     color: Colors.inputText,
@@ -419,96 +426,89 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
-    marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
-  noteInput: {
-    minHeight: 60,
-    textAlignVertical: 'top' as const,
-  },
-  resultRow: {
-    marginBottom: 10,
-  },
-  resultChips: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  resultChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  resultChipText: {
-    color: Colors.textMuted,
+  inputLabel: {
+    color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '700' as const,
+    marginBottom: 6,
+    marginLeft: 2,
   },
-  togglesRow: {
+  row: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-    marginBottom: 10,
+    gap: 10,
   },
-  toggleChip: {
+  halfInput: {
+    flex: 1,
+  },
+  freeBetRow: {
+    marginTop: 16,
+  },
+  freeBetToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.cardLight,
+    alignSelf: 'flex-start',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: Colors.cardLight,
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
-  toggleChipActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: Colors.gradientOrange + '20',
+  freeBetToggleActive: {
+    borderColor: Colors.gradientYellow,
+    backgroundColor: 'rgba(255, 217, 61, 0.1)',
   },
-  toggleChipText: {
+  freeBetText: {
     color: Colors.textMuted,
-    fontSize: 13,
-    fontWeight: '600' as const,
-  },
-  toggleChipTextActive: {
-    color: Colors.gradientOrange,
-  },
-  parlaySection: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    gap: 10,
-  },
-  parlayTitle: {
-    color: Colors.textSecondary,
     fontSize: 14,
     fontWeight: '600' as const,
   },
-  parlayLeg: {
+  freeBetTextActive: {
+    color: Colors.gradientYellow,
+  },
+  legsContainer: {
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  legCard: {
     backgroundColor: Colors.cardLight,
     borderRadius: 10,
-    padding: 10,
-    gap: 6,
+    padding: 12,
+    gap: 8,
   },
-  parlayLegHeader: {
+  legHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  parlayLegNum: {
-    color: Colors.textMuted,
-    fontSize: 12,
+  legTitle: {
+    color: Colors.textSecondary,
+    fontSize: 13,
     fontWeight: '600' as const,
   },
-  parlayInput: {
+  legInput: {
     backgroundColor: Colors.inputBg,
     color: Colors.inputText,
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
     fontSize: 14,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  legPickerBtn: {
+    backgroundColor: Colors.inputBg,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
@@ -528,30 +528,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600' as const,
   },
-  pickerDropdown: {
+  toWinBox: {
     backgroundColor: Colors.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 10,
-    maxHeight: 200,
-    overflow: 'hidden',
-  },
-  pickerScrollInner: {
-    maxHeight: 200,
-  },
-  pickerOption: {
+    borderRadius: 12,
+    paddingVertical: 16,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
   },
-  pickerOptionText: {
-    color: Colors.textPrimary,
-    fontSize: 15,
+  toWinValue: {
+    color: Colors.win,
+    fontSize: 22,
+    fontWeight: '700' as const,
+  },
+  noteInput: {
+    minHeight: 70,
+    textAlignVertical: 'top' as const,
   },
   saveSection: {
-    marginTop: 20,
+    marginTop: 28,
   },
   saveBtn: {
     paddingVertical: 18,
@@ -562,5 +558,55 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: 17,
     fontWeight: '700' as const,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 40,
+    maxHeight: '60%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  modalTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+    textAlign: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  modalList: {
+    flexGrow: 0,
+  },
+  modalOption: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  modalOptionSelected: {
+    backgroundColor: Colors.gradientOrange + '15',
+  },
+  modalOptionText: {
+    color: Colors.textPrimary,
+    fontSize: 16,
+  },
+  modalOptionTextSelected: {
+    color: Colors.gradientOrange,
+    fontWeight: '600' as const,
   },
 });
