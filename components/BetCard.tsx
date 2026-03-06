@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet } from '@/types/bet';
-import { SPORT_EMOJIS } from '@/constants/sports';
+
 import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
 
 interface BetCardProps {
@@ -53,13 +53,16 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
     day: 'numeric',
   });
 
+  const statusLabel = bet.result === 'pending' ? 'Pending' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Push';
+
   return (
     <Pressable onPress={handlePress} onPressIn={handlePressIn} onPressOut={handlePressOut} testID={`bet-card-${bet.id}`}>
       <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'} - {statusLabel}</Text>
+        </View>
+        <View style={styles.mainRow}>
         <View style={styles.leftSection}>
-          <View style={styles.sportBadge}>
-            <Text style={styles.sportEmoji}>{SPORT_EMOJIS[bet.sport] ?? '🎯'}</Text>
-          </View>
           <View style={styles.betInfo}>
             <View style={styles.topRow}>
               <Text style={styles.betType} numberOfLines={1}>{bet.betType}</Text>
@@ -78,8 +81,6 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
               {bet.team ?? bet.sport} {bet.league ? `• ${bet.league}` : ''}
             </Text>
             <View style={styles.metaRow}>
-              <Text style={styles.metaText}>{dateStr}</Text>
-              <Text style={styles.metaText}>•</Text>
               <Text style={styles.metaText}>{formatOdds(bet.odds)}</Text>
               <Text style={styles.metaText}>•</Text>
               <Text style={styles.metaText}>${bet.stakeAmount.toFixed(0)}</Text>
@@ -100,6 +101,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
           )}
           <ChevronRight size={16} color={Colors.textMuted} />
         </View>
+        </View>
       </Animated.View>
     </Pressable>
   );
@@ -110,27 +112,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: 16,
     padding: 14,
+    marginBottom: 8,
+  },
+  infoRow: {
+    marginBottom: 8,
+  },
+  infoText: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '500' as const,
+  },
+  mainRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
   },
   leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     gap: 12,
-  },
-  sportBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: Colors.cardLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  sportEmoji: {
-    fontSize: 20,
   },
   betInfo: {
     flex: 1,

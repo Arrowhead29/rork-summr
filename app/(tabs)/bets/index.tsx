@@ -95,6 +95,7 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
+    justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 6,
