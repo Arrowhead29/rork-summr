@@ -34,7 +34,7 @@ function formatDateDisplay(date: Date): string {
 }
 
 export default function AddBetScreen() {
-  const { addBet, canAddBet } = useApp();
+  const { addBet, canAddBet, settings } = useApp();
   const [showPremium, setShowPremium] = useState(false);
 
   const [placedDate, setPlacedDate] = useState(new Date());
@@ -155,10 +155,15 @@ export default function AddBetScreen() {
     setActiveModal(type);
   }, []);
 
+  const enabledLeaguesList = useMemo(() => {
+    const enabled = settings.enabledLeagues ?? [];
+    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
+  }, [settings.enabledLeagues]);
+
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
       case 'sportsbook': return SPORTSBOOKS;
-      case 'league': return LEAGUES;
+      case 'league': return enabledLeaguesList;
       default: return [];
     }
   };

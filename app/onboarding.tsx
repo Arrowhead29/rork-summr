@@ -1,12 +1,13 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { TrendingUp, DollarSign, Hash, Rocket } from 'lucide-react-native';
+import { TrendingUp, DollarSign, Hash, Rocket, Check } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
-import { TrackingMode } from '@/types/bet';
+import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
+import { LEAGUES, LEAGUE_TO_SPORT, SPORT_EMOJIS } from '@/constants/sports';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -15,6 +16,7 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');
   const [unitSize, setUnitSize] = useState('25');
+  const [enabledLeagues, setEnabledLeagues] = useState<string[]>([...DEFAULT_SETTINGS.enabledLeagues]);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const animateTransition = (next: number) => {
@@ -24,27 +26,44 @@ export default function OnboardingScreen() {
     });
   };
 
+  const toggleLeague = useCallback((league: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEnabledLeagues(prev =>
+      prev.includes(league) ? prev.filter(l => l !== league) : [...prev, league]
+    );
+  }, []);
+
   const handleNext = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (step === 0) {
       animateTransition(1);
     } else if (step === 1) {
-      if (trackingMode === 'units') {
-        animateTransition(2);
-      } else {
-        animateTransition(3);
-      }
+      animateTransition(2);
     } else if (step === 2) {
-      animateTransition(3);
+      if (trackingMode === 'units') {
+        animateTransition(3);
+      } else {
+        animateTransition(4);
+      }
+    } else if (step === 3) {
+      animateTransition(4);
     } else {
       const size = parseFloat(unitSize) || 25;
       updateSettings({
         trackingMode,
         unitSize: size,
+        enabledLeagues,
         onboardingComplete: true,
       });
       router.replace('/');
     }
+  };
+
+  const getVisibleDots = () => {
+    if (trackingMode === 'units') {
+      return [0, 1, 2, 3, 4];
+    }
+    return [0, 1, 2, 4];
   };
 
   const renderStep = () => {
@@ -67,19 +86,52 @@ export default function OnboardingScreen() {
       case 1:
         return (
           <View style={styles.stepContent}>
+            <Text style={styles.heading}>Your Leagues</Text>
+            <Text style={styles.subheading}>Select the leagues you bet on</Text>
+            <ScrollView
+              style={styles.leagueScrollContainer}
+              contentContainerStyle={styles.leagueGrid}
+              showsVerticalScrollIndicator={false}
+            >
+              {LEAGUES.filter(l => l !== 'Other').map(league => {
+                const selected = enabledLeagues.includes(league);
+                const sport = LEAGUE_TO_SPORT[league] ?? 'Other';
+                const emoji = SPORT_EMOJIS[sport] ?? '🎯';
+                return (
+                  <Pressable
+                    key={league}
+                    style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                    onPress={() => toggleLeague(league)}
+                  >
+                    <Text style={styles.leagueEmoji}>{emoji}</Text>
+                    <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                    {selected && (
+                      <View style={styles.leagueCheck}>
+                        <Check size={12} color={Colors.white} />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        );
+      case 2:
+        return (
+          <View style={styles.stepContent}>
             <Text style={styles.heading}>How do you track?</Text>
             <Text style={styles.subheading}>Choose your preferred tracking mode</Text>
             <View style={styles.optionsRow}>
               <Pressable
                 style={[styles.optionCard, trackingMode === 'dollars' && styles.optionCardActive]}
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('dollars'); }}
+                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('dollars'); }}
               >
                 <DollarSign size={32} color={trackingMode === 'dollars' ? Colors.gradientOrange : Colors.textMuted} />
                 <Text style={[styles.optionLabel, trackingMode === 'dollars' && styles.optionLabelActive]}>Dollars</Text>
               </Pressable>
               <Pressable
                 style={[styles.optionCard, trackingMode === 'units' && styles.optionCardActive]}
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('units'); }}
+                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('units'); }}
               >
                 <Hash size={32} color={trackingMode === 'units' ? Colors.gradientOrange : Colors.textMuted} />
                 <Text style={[styles.optionLabel, trackingMode === 'units' && styles.optionLabelActive]}>Units</Text>
@@ -87,7 +139,7 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 2:
+      case 3:
         return (
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.stepContent}>
             <Text style={styles.heading}>Set Unit Size</Text>
@@ -106,7 +158,7 @@ export default function OnboardingScreen() {
             </View>
           </KeyboardAvoidingView>
         );
-      case 3:
+      case 4:
         return (
           <View style={styles.stepContent}>
             <LinearGradient
@@ -126,15 +178,16 @@ export default function OnboardingScreen() {
     }
   };
 
-  const buttonLabel = step === 0 ? 'Get Started' : step === 3 ? 'Add First Bet' : 'Continue';
+  const visibleDots = getVisibleDots();
+  const buttonLabel = step === 0 ? 'Get Started' : step === 4 ? 'Add First Bet' : 'Continue';
 
   return (
     <View style={styles.container}>
       <View style={styles.dotsRow}>
-        {[0, 1, 2, 3].map(i => (
+        {visibleDots.map(i => (
           <View
             key={i}
-            style={[styles.dot, step >= i && styles.dotActive, (trackingMode !== 'units' && i === 2) && styles.dotHidden]}
+            style={[styles.dot, step >= i && styles.dotActive]}
           />
         ))}
       </View>
@@ -183,9 +236,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.gradientOrange,
     width: 24,
   },
-  dotHidden: {
-    opacity: 0.3,
-  },
   center: {
     flex: 1,
     justifyContent: 'center',
@@ -193,6 +243,8 @@ const styles = StyleSheet.create({
   stepContent: {
     alignItems: 'center',
     gap: 16,
+    flex: 1,
+    justifyContent: 'center',
   },
   iconCircle: {
     width: 100,
@@ -263,6 +315,52 @@ const styles = StyleSheet.create({
     padding: 12,
     minWidth: 100,
     textAlign: 'center',
+  },
+  leagueScrollContainer: {
+    maxHeight: 340,
+    width: '100%',
+    marginTop: 8,
+  },
+  leagueGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    paddingBottom: 16,
+  },
+  leagueChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.card,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  leagueChipActive: {
+    borderColor: Colors.gradientOrange,
+    backgroundColor: Colors.cardLight,
+  },
+  leagueEmoji: {
+    fontSize: 16,
+  },
+  leagueChipText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  leagueChipTextActive: {
+    color: Colors.textPrimary,
+  },
+  leagueCheck: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.gradientOrange,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   bottomSection: {
     paddingTop: 20,

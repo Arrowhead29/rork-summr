@@ -1,13 +1,14 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal } from 'react-native';
 import { Stack } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, Check } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 import { generateSampleCSV } from '@/utils/csvImport';
+import { LEAGUES, LEAGUE_TO_SPORT, SPORT_EMOJIS } from '@/constants/sports';
 
 type ImportMode = 'csv' | 'json';
 
@@ -21,8 +22,17 @@ export default function SettingsScreen() {
   const [importText, setImportText] = useState('');
   const [showSampleCSV, setShowSampleCSV] = useState(false);
 
+  const toggleLeague = useCallback((league: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const current = settings.enabledLeagues ?? [];
+    const updated = current.includes(league)
+      ? current.filter(l => l !== league)
+      : [...current, league];
+    updateSettings({ enabledLeagues: updated });
+  }, [settings.enabledLeagues, updateSettings]);
+
   const handleTrackingMode = useCallback((mode: TrackingMode) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     updateSettings({ trackingMode: mode });
   }, [updateSettings]);
 
@@ -30,11 +40,11 @@ export default function SettingsScreen() {
     const val = parseFloat(unitValue) || 25;
     updateSettings({ unitSize: val });
     setEditingUnit(false);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   }, [unitValue, updateSettings]);
 
   const handleExport = useCallback(async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const data = exportData();
     if (Platform.OS === 'web') {
       try {
@@ -58,14 +68,14 @@ export default function SettingsScreen() {
       return;
     }
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     const result = importMode === 'csv'
       ? importCSV(importText)
       : importJSON(importText);
 
     if (result.imported > 0) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const errorMsg = result.errors.length > 0
         ? `\n\n${result.errors.length} row(s) skipped:\n${result.errors.slice(0, 3).join('\n')}`
         : '';
@@ -76,7 +86,7 @@ export default function SettingsScreen() {
       setShowImportModal(false);
       setImportText('');
     } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Alert.alert(
         'Import Failed',
         result.errors.join('\n')
@@ -159,6 +169,33 @@ export default function SettingsScreen() {
           )}
         </View>
 
+        <Text style={styles.sectionTitle}>Leagues</Text>
+        <View style={styles.card}>
+          <Text style={styles.label}>Select which leagues appear in your drop-downs</Text>
+          <View style={styles.leagueGrid}>
+            {LEAGUES.filter(l => l !== 'Other').map(league => {
+              const selected = (settings.enabledLeagues ?? []).includes(league);
+              const sport = LEAGUE_TO_SPORT[league] ?? 'Other';
+              const emoji = SPORT_EMOJIS[sport] ?? '🎯';
+              return (
+                <Pressable
+                  key={league}
+                  style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                  onPress={() => toggleLeague(league)}
+                >
+                  <Text style={styles.leagueEmoji}>{emoji}</Text>
+                  <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                  {selected && (
+                    <View style={styles.leagueCheckCircle}>
+                      <Check size={10} color={Colors.white} />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={handleExport}>
@@ -212,7 +249,7 @@ export default function SettingsScreen() {
             <View style={styles.importModeTabs}>
               <Pressable
                 style={[styles.importModeTab, importMode === 'csv' && styles.importModeTabActive]}
-                onPress={() => { setImportMode('csv'); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+                onPress={() => { setImportMode('csv'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
                 <FileText size={14} color={importMode === 'csv' ? Colors.white : Colors.textMuted} />
                 <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>
@@ -221,7 +258,7 @@ export default function SettingsScreen() {
               </Pressable>
               <Pressable
                 style={[styles.importModeTab, importMode === 'json' && styles.importModeTabActive]}
-                onPress={() => { setImportMode('json'); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+                onPress={() => { setImportMode('json'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
                 <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>
                   {'{ }'} JSON
@@ -445,6 +482,45 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
     fontSize: 14,
     fontWeight: '700' as const,
+  },
+  leagueGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  leagueChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.cardLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  leagueChipActive: {
+    borderColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientOrange + '15',
+  },
+  leagueEmoji: {
+    fontSize: 14,
+  },
+  leagueChipText: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    fontWeight: '600' as const,
+  },
+  leagueChipTextActive: {
+    color: Colors.textPrimary,
+  },
+  leagueCheckCircle: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.gradientOrange,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   bottomSpacer: {
     height: 40,

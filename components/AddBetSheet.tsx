@@ -39,7 +39,7 @@ function formatDateDisplay(date: Date): string {
 }
 
 export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
-  const { addBet, canAddBet } = useApp();
+  const { addBet, canAddBet, settings } = useApp();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const [showPremium, setShowPremium] = useState(false);
@@ -202,10 +202,15 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setActiveModal(type);
   }, []);
 
+  const enabledLeaguesList = useMemo(() => {
+    const enabled = settings.enabledLeagues ?? [];
+    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
+  }, [settings.enabledLeagues]);
+
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
       case 'sportsbook': return SPORTSBOOKS;
-      case 'league': return LEAGUES;
+      case 'league': return enabledLeaguesList;
       default: return [];
     }
   };

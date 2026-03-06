@@ -38,6 +38,7 @@ export interface AppSettings {
   hasLifetimeUnlock: boolean;
   subscriptionActive: boolean;
   onboardingComplete: boolean;
+  enabledLeagues: string[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -47,4 +48,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasLifetimeUnlock: false,
   subscriptionActive: false,
   onboardingComplete: false,
+  enabledLeagues: ['NFL', 'NBA', 'MLB', 'NHL', 'NCAA Football', 'NCAA Basketball', 'UFC', 'PGA Tour', 'MLS'],
 };
