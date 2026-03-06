@@ -52,26 +52,29 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
         <View style={styles.leftSection}>
           <View style={styles.betInfo}>
             <View style={styles.topRow}>
-              <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)}</Text>
+              <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
               {bet.isFreeBet && (
                 <View style={styles.freeBadge}>
                   <Text style={styles.freeBadgeText}>FREE</Text>
                 </View>
               )}
-              {bet.isParlay && (
-                <View style={styles.parlayBadge}>
-                  <Text style={styles.parlayBadgeText}>PARLAY</Text>
+              {bet.note ? (
+                <View style={styles.noteBadge}>
+                  <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note}</Text>
                 </View>
-              )}
+              ) : null}
             </View>
-            <Text style={styles.teamText} numberOfLines={1}>
-              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-            </Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaText}>{formatOdds(bet.odds)}</Text>
-              <Text style={styles.metaText}>•</Text>
-              <Text style={styles.metaText}>${bet.stakeAmount.toFixed(0)}</Text>
-            </View>
+            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+              bet.parlayLegs.map((leg) => (
+                <Text key={leg.id} style={styles.teamText} numberOfLines={1}>
+                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                </Text>
+              ))
+            ) : (
+              <Text style={styles.teamText} numberOfLines={1}>
+                {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -141,30 +144,23 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700' as const,
   },
-  parlayBadge: {
-    backgroundColor: Colors.gradientPink,
+  noteBadge: {
+    backgroundColor: Colors.textMuted,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
+    maxWidth: 120,
   },
-  parlayBadgeText: {
+  noteBadgeText: {
     color: Colors.white,
     fontSize: 9,
-    fontWeight: '700' as const,
+    fontWeight: '600' as const,
   },
   teamText: {
     color: Colors.white,
     fontSize: 13,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    color: Colors.textMuted,
-    fontSize: 11,
-  },
+
   rightSection: {
     alignItems: 'flex-end',
     gap: 4,
