@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Trash2, Save, X } from 'lucide-react-native';
@@ -97,27 +97,6 @@ export default function BetDetailScreen() {
     ]);
   };
 
-  const resultColor = {
-    pending: Colors.pending,
-    win: Colors.win,
-    loss: Colors.loss,
-    push: Colors.push,
-  }[bet.result];
-
-  const resultBg = {
-    pending: Colors.pendingBg,
-    win: Colors.winBg,
-    loss: Colors.lossBg,
-    push: Colors.pushBg,
-  }[bet.result];
-
-  const resultLabel = {
-    pending: 'OPEN',
-    win: 'WON',
-    loss: 'LOST',
-    push: 'PUSHED',
-  }[bet.result];
-
   const profitDisplay = settings.trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, settings.unitSize);
@@ -148,39 +127,49 @@ export default function BetDetailScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
 
           <View style={styles.statusRow}>
-            <Pressable
-              onLongPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                if (Platform.OS === 'ios') {
-                  ActionSheetIOS.showActionSheetWithOptions(
-                    {
-                      options: ['Cancel', 'Open', 'Win', 'Loss', 'Push'],
-                      cancelButtonIndex: 0,
-                    },
-                    (buttonIndex) => {
-                      const mapping: BetResult[] = ['pending', 'win', 'loss', 'push'];
-                      if (buttonIndex > 0 && buttonIndex <= mapping.length) {
-                        updateBet(bet.id, { result: mapping[buttonIndex - 1] });
+            <View style={styles.statusCircles}>
+              {RESULTS.map(r => {
+                const isActive = bet.result === r.value;
+                const circleColor = {
+                  pending: Colors.pending,
+                  win: Colors.win,
+                  loss: Colors.loss,
+                  push: '#FBBF24',
+                }[r.value];
+                const circleBg = {
+                  pending: Colors.pendingBg,
+                  win: Colors.winBg,
+                  loss: Colors.lossBg,
+                  push: 'rgba(251,191,36,0.15)',
+                }[r.value];
+                return (
+                  <Pressable
+                    key={r.value}
+                    style={styles.statusCircleWrapper}
+                    onPress={() => {
+                      if (bet.result !== r.value) {
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        updateBet(bet.id, { result: r.value });
                       }
-                    }
-                  );
-                } else {
-                  Alert.alert('Update Status', 'Select new bet status', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open', onPress: () => updateBet(bet.id, { result: 'pending' }) },
-                    { text: 'Win', onPress: () => updateBet(bet.id, { result: 'win' }) },
-                    { text: 'Loss', onPress: () => updateBet(bet.id, { result: 'loss' }) },
-                    { text: 'Push', onPress: () => updateBet(bet.id, { result: 'push' }) },
-                  ]);
-                }
-              }}
-              style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
-              testID="toggle-bet-status"
-            >
-              <Text style={[styles.resultBadgeText, { color: resultColor }]}>
-                {resultLabel}
-              </Text>
-            </Pressable>
+                    }}
+                    testID={`status-${r.value}`}
+                  >
+                    <View style={[
+                      styles.statusCircle,
+                      isActive
+                        ? { backgroundColor: circleColor, borderColor: circleColor }
+                        : { backgroundColor: circleBg, borderColor: 'transparent', opacity: 0.4 },
+                    ]} />
+                    <Text style={[
+                      styles.statusCircleLabel,
+                      isActive ? { color: circleColor } : { color: Colors.textMuted, opacity: 0.4 },
+                    ]}>
+                      {r.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           {bet.result !== 'pending' && (
@@ -391,14 +380,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
   },
-  resultBadgeLarge: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 10,
+  statusCircles: {
+    flexDirection: 'row' as const,
+    gap: 16,
   },
-  resultBadgeText: {
-    fontSize: 14,
-    fontWeight: '800' as const,
+  statusCircleWrapper: {
+    alignItems: 'center' as const,
+    gap: 6,
+  },
+  statusCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+  },
+  statusCircleLabel: {
+    fontSize: 11,
+    fontWeight: '700' as const,
   },
   profitCard: {
     backgroundColor: Colors.card,
