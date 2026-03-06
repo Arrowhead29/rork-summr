@@ -256,19 +256,20 @@ export default function AddBetScreen() {
             <ChevronDown size={18} color={Colors.textMuted} />
           </Pressable>
 
-          <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('sport')}>
-            <Text style={sportsDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-              {sportsDisplay || 'Sport'}
-            </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
-          </Pressable>
-
-          <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('league')}>
-            <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-              {leaguesDisplay || 'League'}
-            </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
-          </Pressable>
+          <View style={[styles.row, styles.fieldGap]}>
+            <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sport')}>
+              <Text style={sportsDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                {sportsDisplay || 'Sport'}
+              </Text>
+              <ChevronDown size={18} color={Colors.textMuted} />
+            </Pressable>
+            <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                {leaguesDisplay || 'League'}
+              </Text>
+              <ChevronDown size={18} color={Colors.textMuted} />
+            </Pressable>
+          </View>
 
           <View style={[styles.freeBetRow, styles.fieldGap]}>
             <Pressable
@@ -284,16 +285,14 @@ export default function AddBetScreen() {
           <View style={[styles.legsContainer, styles.fieldGap]}>
             {legs.map((leg, i) => (
               <View key={leg.id} style={styles.legCard}>
-                <View style={styles.legHeader}>
-                  <Text style={styles.legTitle}>
-                    {legs.length > 1 ? `Leg ${i + 1}` : 'Selection'}
-                  </Text>
-                  {legs.length > 1 && (
+                {legs.length > 1 && (
+                  <View style={styles.legHeader}>
+                    <View />
                     <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8}>
                       <Trash2 size={16} color={Colors.loss} />
                     </Pressable>
-                  )}
-                </View>
+                  </View>
+                )}
                 <TextInput
                   style={styles.legInput}
                   value={leg.team}
@@ -343,12 +342,10 @@ export default function AddBetScreen() {
             </View>
           </View>
 
-          {calculatedOdds ? (
-            <View style={[styles.oddsDisplay, styles.fieldGap]}>
-              <Text style={styles.oddsLabel}>Odds</Text>
-              <Text style={styles.oddsValue}>{calculatedOdds}</Text>
-            </View>
-          ) : null}
+          <View style={[styles.oddsDisplay, styles.fieldGap]}>
+            <Text style={styles.oddsLabel}>Odds</Text>
+            <Text style={styles.oddsValue}>{calculatedOdds || '—'}</Text>
+          </View>
 
           <TextInput
             style={[styles.input, styles.noteInput, styles.fieldGap]}
