@@ -102,6 +102,17 @@ export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: numbe
   });
 }
 
+export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): string {
+  if (stake <= 0 || toWin <= 0) return '';
+  if (toWin >= stake) {
+    const odds = Math.round((toWin / stake) * 100);
+    return `+${odds}`;
+  } else {
+    const odds = Math.round((stake / toWin) * 100);
+    return `-${odds}`;
+  }
+}
+
 export function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
 }

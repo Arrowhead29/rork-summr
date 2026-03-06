@@ -25,6 +25,30 @@ export const BET_TYPES = [
   'Other',
 ] as const;
 
+export const LEAGUES = [
+  'NFL',
+  'NBA',
+  'MLB',
+  'NHL',
+  'NCAA Football',
+  'NCAA Basketball',
+  'MLS',
+  'Premier League',
+  'La Liga',
+  'Serie A',
+  'Bundesliga',
+  'Ligue 1',
+  'Champions League',
+  'UFC',
+  'PGA Tour',
+  'ATP',
+  'WTA',
+  'WNBA',
+  'CFL',
+  'XFL',
+  'Other',
+] as const;
+
 export const SPORTSBOOKS = [
   'DraftKings',
   'FanDuel',
