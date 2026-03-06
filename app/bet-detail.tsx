@@ -165,32 +165,45 @@ export default function BetDetailScreen() {
           )}
 
           <View style={styles.detailsCard}>
-            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-            <DetailRow label="Stake" value={`$${bet.stakeAmount.toFixed(2)}`} />
-            <DetailRow label="To Win" value={`$${toWin.toFixed(2)}`} />
+            <DetailRow label="Date" value={dateStr} />
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
-            <DetailRow label="Date" value={dateStr} />
             {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientYellow} />}
+            <DetailRow label="Stake" value={`${bet.stakeAmount.toFixed(2)}`} />
+            <DetailRow label="To Win" value={`${toWin.toFixed(2)}`} />
+            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
+          </View>
+
+          <View style={styles.legsCard}>
+            <Text style={styles.legsTitle}>Selections</Text>
+            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+              bet.parlayLegs.map((leg) => (
+                <View key={leg.id} style={styles.legRow}>
+                  <Text style={styles.legTeamText} numberOfLines={1}>
+                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                  </Text>
+                  <View style={[
+                    styles.legStatusDot,
+                    leg.status === 'win' ? styles.dotWin
+                      : leg.status === 'loss' ? styles.dotLoss
+                      : leg.status === 'push' ? styles.dotPush
+                      : styles.dotOpen,
+                  ]} />
+                </View>
+              ))
+            ) : (
+              <View style={styles.legRow}>
+                <Text style={styles.legTeamText} numberOfLines={1}>
+                  {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+                </Text>
+              </View>
+            )}
           </View>
 
           {bet.note && (
             <View style={styles.noteCard}>
               <Text style={styles.noteLabel}>Notes</Text>
               <Text style={styles.noteText}>{bet.note}</Text>
-            </View>
-          )}
-
-          {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 && (
-            <View style={styles.parlayCard}>
-              <Text style={styles.parlayTitle}>Parlay Legs</Text>
-              {bet.parlayLegs.map((leg, i) => (
-                <View key={leg.id} style={styles.parlayLeg}>
-                  <Text style={styles.parlayLegNum}>Leg {i + 1}</Text>
-                  <Text style={styles.parlayLegTeam}>{leg.team || 'No team'}</Text>
-                  <Text style={styles.parlayLegType}>{leg.betType || 'No type'}</Text>
-                </View>
-              ))}
             </View>
           )}
 
@@ -380,37 +393,49 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  parlayCard: {
+  legsCard: {
     backgroundColor: Colors.card,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
-    gap: 10,
+    gap: 4,
   },
-  parlayTitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  parlayLeg: {
-    backgroundColor: Colors.cardLight,
-    borderRadius: 10,
-    padding: 12,
-    gap: 2,
-  },
-  parlayLegNum: {
+  legsTitle: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600' as const,
+    marginBottom: 6,
   },
-  parlayLegTeam: {
-    color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600' as const,
+  legRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingVertical: 4,
   },
-  parlayLegType: {
-    color: Colors.textSecondary,
+  legTeamText: {
+    color: Colors.white,
     fontSize: 13,
+    flex: 1,
+  },
+  legStatusDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginLeft: 8,
+  },
+  dotWin: {
+    backgroundColor: Colors.win,
+  },
+  dotLoss: {
+    backgroundColor: Colors.loss,
+  },
+  dotPush: {
+    backgroundColor: '#FBBF24',
+  },
+  dotOpen: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: Colors.textMuted,
   },
   editBtn: {
     backgroundColor: Colors.card,
