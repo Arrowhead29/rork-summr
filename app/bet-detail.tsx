@@ -1,8 +1,7 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
+import React, { useMemo, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Trash2, Save, X } from 'lucide-react-native';
+import { Trash2, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
@@ -10,12 +9,6 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
 
-const RESULTS: { label: string; value: BetResult }[] = [
-  { label: 'Open', value: 'pending' },
-  { label: 'Win', value: 'win' },
-  { label: 'Loss', value: 'loss' },
-  { label: 'Push', value: 'push' },
-];
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,11 +20,6 @@ export default function BetDetailScreen() {
   const backdropAnim = useRef(new Animated.Value(0)).current;
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
-
-  const [editResult, setEditResult] = useState<BetResult | null>(null);
-  const [editStake, setEditStake] = useState('');
-  const [editOdds, setEditOdds] = useState('');
-  const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     Animated.parallel([
@@ -64,23 +52,6 @@ export default function BetDetailScreen() {
       </View>
     );
   }
-
-  const startEditing = () => {
-    setEditResult(bet.result);
-    setEditStake(String(bet.stakeAmount));
-    setEditOdds(bet.odds);
-    setIsEditing(true);
-  };
-
-  const handleSave = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    updateBet(bet.id, {
-      result: editResult ?? bet.result,
-      stakeAmount: parseFloat(editStake) || bet.stakeAmount,
-      odds: editOdds || bet.odds,
-    });
-    setIsEditing(false);
-  };
 
   const handleDelete = () => {
     Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
@@ -257,54 +228,16 @@ export default function BetDetailScreen() {
             </View>
           )}
 
-          {isEditing ? (
-            <View style={styles.editSection}>
-              <Text style={styles.editTitle}>Edit Bet</Text>
-
-              <Text style={styles.editLabel}>Result</Text>
-              <View style={styles.resultChips}>
-                {RESULTS.map(r => (
-                  <Pressable
-                    key={r.value}
-                    style={[
-                      styles.resultChip,
-                      editResult === r.value && {
-                        borderColor: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value],
-                        backgroundColor: { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[r.value],
-                      },
-                    ]}
-                    onPress={() => setEditResult(r.value)}
-                  >
-                    <Text style={[styles.resultChipText, editResult === r.value && { color: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value] }]}>
-                      {r.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <View style={styles.editRow}>
-                <View style={styles.editField}>
-                  <Text style={styles.editLabel}>Odds</Text>
-                  <TextInput style={styles.editInput} value={editOdds} onChangeText={setEditOdds} keyboardType="numbers-and-punctuation" />
-                </View>
-                <View style={styles.editField}>
-                  <Text style={styles.editLabel}>Stake ($)</Text>
-                  <TextInput style={styles.editInput} value={editStake} onChangeText={setEditStake} keyboardType="numeric" />
-                </View>
-              </View>
-
-              <Pressable onPress={handleSave} testID="save-edit">
-                <LinearGradient colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                  <Save size={18} color={Colors.white} />
-                  <Text style={styles.saveBtnText}>Save Changes</Text>
-                </LinearGradient>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable style={styles.editBtn} onPress={startEditing}>
+          <Pressable
+              style={styles.editBtn}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+              }}
+              testID="edit-bet-btn"
+            >
               <Text style={styles.editBtnText}>Edit Bet</Text>
             </Pressable>
-          )}
 
           <View style={styles.bottomSpacer} />
         </ScrollView>
