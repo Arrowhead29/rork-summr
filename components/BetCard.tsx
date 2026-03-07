@@ -1,20 +1,41 @@
 import React, { useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Animated, Alert, ActionSheetIOS, Platform } from 'react-native';
 
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
-import { Bet } from '@/types/bet';
+import { Bet, BetResult } from '@/types/bet';
 
-import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
+import { formatOdds, calculateToWin } from '@/utils/calculations';
 
 interface BetCardProps {
   bet: Bet;
   trackingMode: 'dollars' | 'units';
   unitSize: number;
   onPress: () => void;
+  onUpdateStatus?: (id: string, result: BetResult) => void;
 }
 
-export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPress }: BetCardProps) {
+
+
+function getCardTint(result: BetResult): string {
+  switch (result) {
+    case 'win': return 'rgba(63, 233, 151, 0.08)';
+    case 'loss': return 'rgba(255, 107, 107, 0.08)';
+    case 'push': return 'rgba(251, 191, 36, 0.08)';
+    default: return Colors.card;
+  }
+}
+
+function getCardBorderColor(result: BetResult): string {
+  switch (result) {
+    case 'win': return 'rgba(63, 233, 151, 0.30)';
+    case 'loss': return 'rgba(255, 107, 107, 0.30)';
+    case 'push': return 'rgba(251, 191, 36, 0.30)';
+    default: return 'transparent';
+  }
+}
+
+export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -26,13 +47,36 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
   };
 
   const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onPress();
   };
 
-  const profitDisplay = trackingMode === 'dollars'
-    ? formatCurrency(bet.profit)
-    : formatUnits(bet.profit, unitSize);
+  const handleLongPress = () => {
+    if (!onUpdateStatus) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: 'Update Bet Status',
+          options: ['Cancel', 'Open', 'Won', 'Lost', 'Push'],
+          cancelButtonIndex: 0,
+        },
+        (index) => {
+          const map: Record<number, BetResult> = { 1: 'pending', 2: 'win', 3: 'loss', 4: 'push' };
+          if (map[index]) onUpdateStatus(bet.id, map[index]);
+        }
+      );
+    } else {
+      Alert.alert('Update Bet Status', undefined, [
+        { text: 'Open', onPress: () => onUpdateStatus(bet.id, 'pending') },
+        { text: 'Won', onPress: () => onUpdateStatus(bet.id, 'win') },
+        { text: 'Lost', onPress: () => onUpdateStatus(bet.id, 'loss') },
+        { text: 'Push', onPress: () => onUpdateStatus(bet.id, 'push') },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+    }
+  };
 
   const d = new Date(bet.placedAt);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
@@ -41,59 +85,62 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
 
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
+  const cardBg = bet.result !== 'pending' ? getCardTint(bet.result) : Colors.card;
+  const cardBorder = bet.result !== 'pending' ? getCardBorderColor(bet.result) : 'transparent';
+
+  const statusColor = bet.result === 'win' ? Colors.win
+    : bet.result === 'loss' ? Colors.loss
+    : bet.result === 'push' ? Colors.push
+    : Colors.textMuted;
+
   return (
-    <Pressable onPress={handlePress} onPressIn={handlePressIn} onPressOut={handlePressOut} testID={`bet-card-${bet.id}`}>
-      <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
+    <Pressable
+      onPress={handlePress}
+      onLongPress={handleLongPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      delayLongPress={400}
+      testID={`bet-card-${bet.id}`}
+    >
+      <Animated.View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, transform: [{ scale: scaleAnim }] }]}>
         <View style={styles.infoRow}>
           <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}</Text>
-          <Text style={styles.infoText}>{statusLabel}</Text>
+          <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
         </View>
-        <View style={styles.mainRow}>
-        <View style={styles.leftSection}>
-          <View style={styles.betInfo}>
-            <View style={styles.topRow}>
-              <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
-              {bet.isFreeBet && (
-                <View style={styles.freeBadge}>
-                  <Text style={styles.freeBadgeText}>FREE</Text>
-                </View>
-              )}
-              {bet.note ? (
-                <View style={styles.noteBadge}>
-                  <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
-                </View>
-              ) : null}
-            </View>
-            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-              bet.parlayLegs.map((leg) => (
-                <View key={leg.id} style={styles.legRow}>
-                  <Text style={styles.teamText} numberOfLines={1}>
-                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                  </Text>
-                  <View style={[
-                    styles.legStatusDot,
-                    leg.status === 'win' ? styles.dotWin
-                      : leg.status === 'loss' ? styles.dotLoss
-                      : leg.status === 'push' ? styles.dotPush
-                      : styles.dotOpen,
-                  ]} />
-                </View>
-              ))
-            ) : (
-              <Text style={styles.teamText} numberOfLines={1}>
-                {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-              </Text>
+        <View style={styles.betInfo}>
+          <View style={styles.topRow}>
+            <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
+            {bet.isFreeBet && (
+              <View style={styles.freeBadge}>
+                <Text style={styles.freeBadgeText}>FREE</Text>
+              </View>
             )}
+            {bet.note ? (
+              <View style={styles.noteBadge}>
+                <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
+              </View>
+            ) : null}
           </View>
-        </View>
-
-        <View style={styles.rightSection}>
-          {bet.result !== 'pending' && (
-            <Text style={[styles.profitText, { color: bet.profit >= 0 ? Colors.win : Colors.loss }]}>
-              {profitDisplay}
+          {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+            bet.parlayLegs.map((leg) => (
+              <View key={leg.id} style={styles.legRow}>
+                <Text style={styles.teamText} numberOfLines={1}>
+                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                </Text>
+                <View style={[
+                  styles.legStatusDot,
+                  leg.status === 'win' ? styles.dotWin
+                    : leg.status === 'loss' ? styles.dotLoss
+                    : leg.status === 'push' ? styles.dotPush
+                    : styles.dotOpen,
+                ]} />
+              </View>
+            ))
+          ) : (
+            <Text style={styles.teamText} numberOfLines={1}>
+              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
             </Text>
           )}
-        </View>
         </View>
       </Animated.View>
     </Pressable>
@@ -102,10 +149,10 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.card,
     borderRadius: 16,
     padding: 14,
     marginBottom: 8,
+    borderWidth: 1,
   },
   infoRow: {
     flexDirection: 'row',
@@ -118,19 +165,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500' as const,
   },
-  mainRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  leftSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    gap: 12,
+  statusLabel: {
+    fontSize: 11,
+    fontWeight: '700' as const,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase' as const,
   },
   betInfo: {
-    flex: 1,
     gap: 2,
   },
   topRow: {
@@ -141,6 +182,7 @@ const styles = StyleSheet.create({
   stakeText: {
     color: Colors.textSecondary,
     fontSize: 13,
+    flex: 1,
   },
   freeBadge: {
     backgroundColor: Colors.gradientYellow,
@@ -194,16 +236,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 1.5,
     borderColor: Colors.textMuted,
-  },
-
-  rightSection: {
-    alignItems: 'flex-end',
-    gap: 4,
-    marginLeft: 8,
-  },
-
-  profitText: {
-    fontSize: 15,
-    fontWeight: '700' as const,
   },
 });

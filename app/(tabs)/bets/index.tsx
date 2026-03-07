@@ -17,7 +17,7 @@ const FILTERS: { label: string; value: BetResult | 'all' }[] = [
 ];
 
 export default function HistoryScreen() {
-  const { bets, settings } = useApp();
+  const { bets, settings, updateBet } = useApp();
   const [filter, setFilter] = useState<BetResult | 'all'>('all');
 
   const filteredBets = useMemo(() => {
@@ -33,9 +33,13 @@ export default function HistoryScreen() {
   }, []);
 
   const handleFilterChange = useCallback((value: BetResult | 'all') => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setFilter(value);
   }, []);
+
+  const handleUpdateStatus = useCallback((id: string, result: BetResult) => {
+    updateBet(id, { result });
+  }, [updateBet]);
 
   const renderBet = useCallback(({ item }: { item: Bet }) => (
     <BetCard
@@ -43,8 +47,9 @@ export default function HistoryScreen() {
       trackingMode={settings.trackingMode}
       unitSize={settings.unitSize}
       onPress={() => handleBetPress(item)}
+      onUpdateStatus={handleUpdateStatus}
     />
-  ), [settings.trackingMode, settings.unitSize, handleBetPress]);
+  ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus]);
 
   return (
     <View style={styles.container}>
