@@ -19,8 +19,11 @@ interface BetLeg {
 }
 
 type PickerMode = 'sportsbook' | 'league' | null;
+type ModalItem = { kind: 'header'; label: string } | { kind: 'item'; value: string };
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
+
+const LEAGUE_SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA', 'Softball'];
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
@@ -155,34 +158,32 @@ export default function AddBetScreen() {
     setActiveModal(type);
   }, []);
 
-  const enabledLeaguesList = useMemo(() => {
-    const enabled = settings.enabledLeagues ?? [];
-    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
-  }, [settings.enabledLeagues]);
+  const enabledSportsbooksList = useMemo((): string[] => {
+    const enabled = settings.enabledSportsbooks ?? [];
+    const filtered = SPORTSBOOKS.filter(s => enabled.includes(s));
+    if (!filtered.includes('Other')) filtered.push('Other');
+    return filtered;
+  }, [settings.enabledSportsbooks]);
 
-  const getModalOptions = (): readonly string[] => {
-    switch (activeModal) {
-      case 'sportsbook': return SPORTSBOOKS;
-      case 'league': return enabledLeaguesList;
-      default: return [];
-    }
-  };
+  const enabledLeaguesFlat = useMemo((): ModalItem[] => {
+    const enabled = settings.enabledLeagues ?? [];
+    const items: ModalItem[] = [];
+    LEAGUE_SPORT_ORDER.forEach(sport => {
+      const sportLeagues = LEAGUES.filter(l => l !== 'Other' && enabled.includes(l) && LEAGUE_TO_SPORT[l] === sport);
+      if (sportLeagues.length > 0) {
+        items.push({ kind: 'header', label: sport });
+        sportLeagues.forEach(l => items.push({ kind: 'item', value: l }));
+      }
+    });
+    items.push({ kind: 'item', value: 'Other' });
+    return items;
+  }, [settings.enabledLeagues]);
 
   const getModalTitle = (): string => {
     switch (activeModal) {
       case 'sportsbook': return 'Select Sportsbook';
       case 'league': return 'Select Leagues';
       default: return '';
-    }
-  };
-
-  const isMultiSelect = activeModal === 'league';
-
-  const isItemSelected = (item: string): boolean => {
-    switch (activeModal) {
-      case 'sportsbook': return sportsbook === item;
-      case 'league': return leagues.includes(item);
-      default: return false;
     }
   };
 
@@ -429,34 +430,58 @@ export default function AddBetScreen() {
             <View style={styles.modalHandle} />
             <View style={styles.modalTitleRow}>
               <Text style={styles.modalTitle}>{getModalTitle()}</Text>
-              {isMultiSelect && (
+              {activeModal === 'league' && (
                 <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
                   <Text style={styles.modalDoneText}>Done</Text>
                 </Pressable>
               )}
             </View>
-            <FlatList
-              data={getModalOptions() as unknown as string[]}
-              keyExtractor={(item) => item}
-              renderItem={({ item }) => {
-                const selected = isItemSelected(item);
-                return (
-                  <Pressable
-                    style={[styles.modalOption, selected && styles.modalOptionSelected]}
-                    onPress={() => handleModalSelect(item)}
-                  >
-                    <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
-                      {item}
-                    </Text>
-                    {isMultiSelect && selected && (
-                      <Check size={18} color={Colors.gradientOrange} />
-                    )}
-                  </Pressable>
-                );
-              }}
-              showsVerticalScrollIndicator={false}
-              style={styles.modalList}
-            />
+            {activeModal === 'sportsbook' && (
+              <FlatList
+                data={enabledSportsbooksList}
+                keyExtractor={(item) => item}
+                renderItem={({ item }) => {
+                  const selected = sportsbook === item;
+                  return (
+                    <Pressable
+                      style={[styles.modalOption, selected && styles.modalOptionSelected]}
+                      onPress={() => handleModalSelect(item)}
+                    >
+                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
+                        {item}
+                      </Text>
+                    </Pressable>
+                  );
+                }}
+                showsVerticalScrollIndicator={false}
+                style={styles.modalList}
+              />
+            )}
+            {activeModal === 'league' && (
+              <FlatList
+                data={enabledLeaguesFlat}
+                keyExtractor={(item, index) => `${item.kind}-${index}`}
+                renderItem={({ item }) => {
+                  if (item.kind === 'header') {
+                    return <Text style={styles.modalSectionHeader}>{item.label}</Text>;
+                  }
+                  const selected = leagues.includes(item.value);
+                  return (
+                    <Pressable
+                      style={[styles.modalOption, selected && styles.modalOptionSelected]}
+                      onPress={() => handleModalSelect(item.value)}
+                    >
+                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
+                        {item.value}
+                      </Text>
+                      {selected && <Check size={18} color={Colors.gradientOrange} />}
+                    </Pressable>
+                  );
+                }}
+                showsVerticalScrollIndicator={false}
+                style={styles.modalList}
+              />
+            )}
           </Pressable>
         </Pressable>
       </Modal>
@@ -792,6 +817,17 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700' as const,
     textAlign: 'center',
+  },
+  modalSectionHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 6,
+    color: Colors.textMuted,
+    fontSize: 12,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    backgroundColor: Colors.background,
   },
   modalDoneBtn: {
     position: 'absolute',
