@@ -2,12 +2,19 @@ import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { TrendingUp, DollarSign, Hash, Rocket, Check } from 'lucide-react-native';
+import { TrendingUp, DollarSign, Hash, Rocket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
-import { LEAGUES, LEAGUE_TO_SPORT, SPORT_EMOJIS } from '@/constants/sports';
+import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
+
+const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
+
+const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map(sport => ({
+  sport,
+  leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
+})).filter(g => g.leagues.length > 0);
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -90,29 +97,28 @@ export default function OnboardingScreen() {
             <Text style={styles.subheading}>Select the leagues you bet on</Text>
             <ScrollView
               style={styles.leagueScrollContainer}
-              contentContainerStyle={styles.leagueGrid}
+              contentContainerStyle={styles.leagueScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {LEAGUES.filter(l => l !== 'Other').map(league => {
-                const selected = enabledLeagues.includes(league);
-                const sport = LEAGUE_TO_SPORT[league] ?? 'Other';
-                const emoji = SPORT_EMOJIS[sport] ?? '🎯';
-                return (
-                  <Pressable
-                    key={league}
-                    style={[styles.leagueChip, selected && styles.leagueChipActive]}
-                    onPress={() => toggleLeague(league)}
-                  >
-                    <Text style={styles.leagueEmoji}>{emoji}</Text>
-                    <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
-                    {selected && (
-                      <View style={styles.leagueCheck}>
-                        <Check size={12} color={Colors.white} />
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
+              {LEAGUES_BY_SPORT.map(({ sport, leagues }) => (
+                <View key={sport} style={styles.sportSection}>
+                  <Text style={styles.sportHeader}>{sport}</Text>
+                  <View style={styles.leagueGrid}>
+                    {leagues.map(league => {
+                      const selected = enabledLeagues.includes(league);
+                      return (
+                        <Pressable
+                          key={league}
+                          style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                          onPress={() => toggleLeague(league)}
+                        >
+                          <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
             </ScrollView>
           </View>
         );
@@ -317,34 +323,43 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   leagueScrollContainer: {
-    maxHeight: 340,
+    maxHeight: 360,
     width: '100%',
     marginTop: 8,
+  },
+  leagueScrollContent: {
+    paddingBottom: 16,
+    gap: 4,
+  },
+  sportSection: {
+    width: '100%',
+    marginBottom: 8,
+  },
+  sportHeader: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 8,
+    marginLeft: 2,
   },
   leagueGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 10,
-    paddingBottom: 16,
+    gap: 8,
   },
   leagueChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
     backgroundColor: Colors.card,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
   leagueChipActive: {
     borderColor: Colors.gradientOrange,
     backgroundColor: Colors.cardLight,
-  },
-  leagueEmoji: {
-    fontSize: 16,
   },
   leagueChipText: {
     color: Colors.textMuted,
@@ -353,14 +368,6 @@ const styles = StyleSheet.create({
   },
   leagueChipTextActive: {
     color: Colors.textPrimary,
-  },
-  leagueCheck: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.gradientOrange,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   bottomSection: {
     paddingTop: 20,

@@ -1,14 +1,21 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal } from 'react-native';
 import { Stack } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, Check } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 import { generateSampleCSV } from '@/utils/csvImport';
-import { LEAGUES, LEAGUE_TO_SPORT, SPORT_EMOJIS } from '@/constants/sports';
+import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
+
+const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
+
+const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map(sport => ({
+  sport,
+  leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
+})).filter(g => g.leagues.length > 0);
 
 type ImportMode = 'csv' | 'json';
 
@@ -172,28 +179,25 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Leagues</Text>
         <View style={styles.card}>
           <Text style={styles.label}>Select which leagues appear in your drop-downs</Text>
-          <View style={styles.leagueGrid}>
-            {LEAGUES.filter(l => l !== 'Other').map(league => {
-              const selected = (settings.enabledLeagues ?? []).includes(league);
-              const sport = LEAGUE_TO_SPORT[league] ?? 'Other';
-              const emoji = SPORT_EMOJIS[sport] ?? '🎯';
-              return (
-                <Pressable
-                  key={league}
-                  style={[styles.leagueChip, selected && styles.leagueChipActive]}
-                  onPress={() => toggleLeague(league)}
-                >
-                  <Text style={styles.leagueEmoji}>{emoji}</Text>
-                  <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
-                  {selected && (
-                    <View style={styles.leagueCheckCircle}>
-                      <Check size={10} color={Colors.white} />
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
+          {LEAGUES_BY_SPORT.map(({ sport, leagues }) => (
+            <View key={sport}>
+              <Text style={styles.sportHeader}>{sport}</Text>
+              <View style={styles.leagueGrid}>
+                {leagues.map(league => {
+                  const selected = (settings.enabledLeagues ?? []).includes(league);
+                  return (
+                    <Pressable
+                      key={league}
+                      style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                      onPress={() => toggleLeague(league)}
+                    >
+                      <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
         </View>
 
         <Text style={styles.sectionTitle}>Data</Text>
@@ -483,15 +487,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700' as const,
   },
+  sportHeader: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 8,
+    marginTop: 4,
+  },
   leagueGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginBottom: 12,
   },
   leagueChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
     backgroundColor: Colors.cardLight,
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -503,9 +514,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.gradientOrange,
     backgroundColor: Colors.gradientOrange + '15',
   },
-  leagueEmoji: {
-    fontSize: 14,
-  },
   leagueChipText: {
     color: Colors.textMuted,
     fontSize: 13,
@@ -513,14 +521,6 @@ const styles = StyleSheet.create({
   },
   leagueChipTextActive: {
     color: Colors.textPrimary,
-  },
-  leagueCheckCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: Colors.gradientOrange,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   bottomSpacer: {
     height: 40,
