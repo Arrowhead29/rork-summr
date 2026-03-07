@@ -16,6 +16,7 @@ interface BetLeg {
   team: string;
   betType: string;
   saved: boolean;
+  status?: BetResult;
 }
 
 type PickerMode = 'sportsbook' | 'league' | null;
@@ -65,7 +66,7 @@ export default function EditBetScreen() {
   const initialLegs = useMemo((): BetLeg[] => {
     if (!bet) return [{ id: generateId(), team: '', betType: '', saved: false }];
     if (bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0) {
-      return bet.parlayLegs.map(l => ({ id: l.id, team: l.team, betType: l.betType, saved: true }));
+      return bet.parlayLegs.map(l => ({ id: l.id, team: l.team, betType: l.betType, saved: true, status: l.status }));
     }
     return [{ id: generateId(), team: bet.team ?? '', betType: bet.betType, saved: true }];
   }, [bet]);
@@ -123,8 +124,9 @@ export default function EditBetScreen() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     const isParlay = legs.length > 1;
+    const originalLegsMap = new Map(bet.parlayLegs?.map(l => [l.id, l.status]) ?? []);
     const parlayLegs: ParlayLeg[] | null = isParlay
-      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: 'pending' as const }))
+      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: l.status ?? originalLegsMap.get(l.id) ?? 'pending' as const }))
       : null;
 
     updateBet(bet.id, {
