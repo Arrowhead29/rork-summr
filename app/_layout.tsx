@@ -24,7 +24,7 @@ function RootLayoutNav() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="add-bet" options={{ headerShown: false, presentation: 'modal' }} redirect />
+      <Stack.Screen name="add-bet" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="bet-detail" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
     </Stack>
   );
