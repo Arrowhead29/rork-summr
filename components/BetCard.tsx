@@ -1,10 +1,11 @@
 import React, { useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated, Alert, ActionSheetIOS, Platform } from 'react-native';
+
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet, BetResult } from '@/types/bet';
+
 import { formatOdds, calculateToWin } from '@/utils/calculations';
-import GlassCard from '@/components/GlassCard';
 
 interface BetCardProps {
   bet: Bet;
@@ -14,12 +15,23 @@ interface BetCardProps {
   onUpdateStatus?: (id: string, result: BetResult) => void;
 }
 
-function getCardTint(result: BetResult): string | undefined {
+
+
+function getCardTint(result: BetResult): string {
   switch (result) {
-    case 'win': return 'rgba(63, 233, 151, 0.14)';
-    case 'loss': return 'rgba(255, 107, 107, 0.14)';
-    case 'push': return 'rgba(251, 191, 36, 0.14)';
-    default: return undefined;
+    case 'win': return 'rgba(63, 233, 151, 0.08)';
+    case 'loss': return 'rgba(255, 107, 107, 0.08)';
+    case 'push': return 'rgba(251, 191, 36, 0.08)';
+    default: return Colors.card;
+  }
+}
+
+function getCardBorderColor(result: BetResult): string {
+  switch (result) {
+    case 'win': return 'rgba(63, 233, 151, 0.30)';
+    case 'loss': return 'rgba(255, 107, 107, 0.30)';
+    case 'push': return 'rgba(251, 191, 36, 0.30)';
+    default: return 'transparent';
   }
 }
 
@@ -73,7 +85,8 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
-  const tintColor = getCardTint(bet.result);
+  const cardBg = bet.result !== 'pending' ? getCardTint(bet.result) : Colors.card;
+  const cardBorder = bet.result !== 'pending' ? getCardBorderColor(bet.result) : 'transparent';
 
   const statusColor = bet.result === 'win' ? Colors.win
     : bet.result === 'loss' ? Colors.loss
@@ -89,48 +102,46 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
       delayLongPress={400}
       testID={`bet-card-${bet.id}`}
     >
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-        <GlassCard style={styles.card} tintColor={tintColor}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoText}>{dateStr} · {bet.sportsbook ?? 'Unknown'}</Text>
-            <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
-          </View>
-          <View style={styles.betInfo}>
-            <View style={styles.topRow}>
-              <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
-              {bet.isFreeBet && (
-                <View style={styles.freeBadge}>
-                  <Text style={styles.freeBadgeText}>FREE</Text>
-                </View>
-              )}
-              {bet.note ? (
-                <View style={styles.noteBadge}>
-                  <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
-                </View>
-              ) : null}
-            </View>
-            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-              bet.parlayLegs.map((leg) => (
-                <View key={leg.id} style={styles.legRow}>
-                  <Text style={styles.teamText} numberOfLines={1}>
-                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                  </Text>
-                  <View style={[
-                    styles.legStatusDot,
-                    leg.status === 'win' ? styles.dotWin
-                      : leg.status === 'loss' ? styles.dotLoss
-                      : leg.status === 'push' ? styles.dotPush
-                      : styles.dotOpen,
-                  ]} />
-                </View>
-              ))
-            ) : (
-              <Text style={styles.teamText} numberOfLines={1}>
-                {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-              </Text>
+      <Animated.View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, transform: [{ scale: scaleAnim }] }]}>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}</Text>
+          <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
+        </View>
+        <View style={styles.betInfo}>
+          <View style={styles.topRow}>
+            <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
+            {bet.isFreeBet && (
+              <View style={styles.freeBadge}>
+                <Text style={styles.freeBadgeText}>FREE</Text>
+              </View>
             )}
+            {bet.note ? (
+              <View style={styles.noteBadge}>
+                <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
+              </View>
+            ) : null}
           </View>
-        </GlassCard>
+          {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+            bet.parlayLegs.map((leg) => (
+              <View key={leg.id} style={styles.legRow}>
+                <Text style={styles.teamText} numberOfLines={1}>
+                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                </Text>
+                <View style={[
+                  styles.legStatusDot,
+                  leg.status === 'win' ? styles.dotWin
+                    : leg.status === 'loss' ? styles.dotLoss
+                    : leg.status === 'push' ? styles.dotPush
+                    : styles.dotOpen,
+                ]} />
+              </View>
+            ))
+          ) : (
+            <Text style={styles.teamText} numberOfLines={1}>
+              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+            </Text>
+          )}
+        </View>
       </Animated.View>
     </Pressable>
   );
@@ -138,9 +149,10 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 8,
+    borderWidth: 1,
   },
   infoRow: {
     flexDirection: 'row',
@@ -152,7 +164,6 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 11,
     fontWeight: '500' as const,
-    letterSpacing: 0.2,
   },
   statusLabel: {
     fontSize: 11,

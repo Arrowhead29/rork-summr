@@ -1,13 +1,12 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { Stack, router } from 'expo-router';
+
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-import AppBackground from '@/components/AppBackground';
-import GlassCard from '@/components/GlassCard';
 
 const FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
@@ -53,35 +52,21 @@ export default function HistoryScreen() {
   ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus]);
 
   return (
-    <AppBackground>
+    <View style={styles.container}>
       <Stack.Screen options={{ title: 'History', headerShown: true }} />
 
       <View style={styles.filterRow}>
-        {FILTERS.map(f => {
-          const isActive = filter === f.value;
-          const activeTint =
-            f.value === 'win' ? 'rgba(63, 233, 151, 0.22)' :
-            f.value === 'loss' ? 'rgba(255, 107, 107, 0.22)' :
-            f.value === 'push' ? 'rgba(251, 191, 36, 0.22)' :
-            f.value === 'pending' ? 'rgba(100, 116, 139, 0.22)' :
-            'rgba(255, 138, 80, 0.22)';
-
-          return (
-            <Pressable
-              key={f.value}
-              onPress={() => handleFilterChange(f.value)}
-            >
-              <GlassCard
-                style={[styles.filterChip]}
-                tintColor={isActive ? activeTint : undefined}
-              >
-                <Text style={[styles.filterText, isActive && styles.filterTextActive]}>
-                  {f.label}
-                </Text>
-              </GlassCard>
-            </Pressable>
-          );
-        })}
+        {FILTERS.map(f => (
+          <Pressable
+            key={f.value}
+            style={[styles.filterChip, filter === f.value && styles.filterChipActive]}
+            onPress={() => handleFilterChange(f.value)}
+          >
+            <Text style={[styles.filterText, filter === f.value && styles.filterTextActive]}>
+              {f.label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
 
       <FlatList
@@ -91,7 +76,7 @@ export default function HistoryScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <GlassCard style={styles.emptyCard}>
+          <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>📋</Text>
             <Text style={styles.emptyTitle}>
               {filter === 'all' ? 'No bets yet' : `No ${filter} bets`}
@@ -101,14 +86,18 @@ export default function HistoryScreen() {
                 ? 'Add your first bet to get started'
                 : 'Try changing the filter'}
             </Text>
-          </GlassCard>
+          </View>
         }
       />
-    </AppBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
   filterRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -118,37 +107,38 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: Colors.card,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.gradientOrange,
   },
   filterText: {
-    color: Colors.textMuted,
+    color: Colors.textSecondary,
     fontSize: 13,
     fontWeight: '600' as const,
   },
   filterTextActive: {
-    color: Colors.textPrimary,
+    color: Colors.white,
   },
   listContent: {
     padding: 16,
     paddingTop: 4,
-    paddingBottom: 100,
   },
-  emptyCard: {
-    padding: 48,
-    borderRadius: 24,
+  emptyState: {
     alignItems: 'center',
-    gap: 10,
-    marginTop: 40,
+    paddingVertical: 60,
   },
   emptyEmoji: {
     fontSize: 40,
-    marginBottom: 4,
+    marginBottom: 12,
   },
   emptyTitle: {
     color: Colors.textPrimary,
     fontSize: 18,
     fontWeight: '700' as const,
+    marginBottom: 6,
   },
   emptySubtitle: {
     color: Colors.textSecondary,

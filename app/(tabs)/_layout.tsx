@@ -1,30 +1,11 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable, Platform } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { Tabs } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { LayoutDashboard, Ticket, Settings, Plus, Tag } from 'lucide-react-native';
+import { LayoutDashboard, Clock, Settings, Plus, Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import AddBetSheet from '@/components/AddBetSheet';
-import { GlassView } from 'expo-glass-effect';
-
-function TabBarBackground() {
-  if (Platform.OS === 'ios') {
-    return <GlassView style={StyleSheet.absoluteFill} />;
-  }
-  return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        {
-          backgroundColor: 'rgba(7, 10, 26, 0.94)',
-          borderTopWidth: 0.5,
-          borderTopColor: 'rgba(255, 255, 255, 0.10)',
-        },
-      ]}
-    />
-  );
-}
 
 function AddButton() {
   return (
@@ -60,8 +41,8 @@ const fabStyles = StyleSheet.create({
     alignItems: 'center',
     shadowColor: Colors.gradientOrange,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
     elevation: 8,
   },
 });
@@ -71,73 +52,73 @@ export default function TabLayout() {
 
   return (
     <>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarStyle: {
-            backgroundColor: 'transparent',
-            borderTopWidth: 0,
-            elevation: 0,
-          },
-          tabBarBackground: () => <TabBarBackground />,
-          tabBarActiveTintColor: Colors.tabActive,
-          tabBarInactiveTintColor: Colors.tabInactive,
-          tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '600' as const,
-          },
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: {
+          backgroundColor: Colors.tabBar,
+          borderTopColor: Colors.tabBarBorder,
+          borderTopWidth: 0.5,
+
+        },
+        tabBarActiveTintColor: Colors.tabActive,
+        tabBarInactiveTintColor: Colors.tabInactive,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600' as const,
+        },
+      }}
+    >
+      <Tabs.Screen
+        name="(dashboard)"
+        options={{
+          title: 'Dashboard',
+          tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
         }}
-      >
-        <Tabs.Screen
-          name="(dashboard)"
-          options={{
-            title: 'Dashboard',
-            tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="bets"
-          options={{
-            title: 'Bets',
-            tabBarIcon: ({ color, size }) => <Ticket size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="history"
-          options={{
-            title: '',
-            tabBarIcon: () => <AddButton />,
-            tabBarLabel: () => null,
-            tabBarButton: () => (
-              <Pressable
-                style={fabStyles.tabTarget}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  setShowAddBet(true);
-                }}
-                testID="add-bet-tab"
-              >
-                <AddButton />
-              </Pressable>
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="promos"
-          options={{
-            title: 'Promos',
-            tabBarIcon: ({ color, size }) => <Tag size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="settings"
-          options={{
-            title: 'Settings',
-            tabBarIcon: ({ color, size }) => <Settings size={size} color={color} />,
-          }}
-        />
-      </Tabs>
-      <AddBetSheet visible={showAddBet} onClose={() => setShowAddBet(false)} />
+      />
+      <Tabs.Screen
+        name="promos"
+        options={{
+          title: 'Promos',
+          tabBarIcon: ({ color, size }) => <Tag size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="history"
+        options={{
+          title: '',
+          tabBarIcon: () => <AddButton />,
+          tabBarLabel: () => null,
+          tabBarButton: () => (
+            <Pressable
+              style={fabStyles.tabTarget}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                setShowAddBet(true);
+              }}
+              testID="add-bet-tab"
+            >
+              <AddButton />
+            </Pressable>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="bets"
+        options={{
+          title: 'History',
+          tabBarIcon: ({ color, size }) => <Clock size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ color, size }) => <Settings size={size} color={color} />,
+        }}
+      />
+    </Tabs>
+    <AddBetSheet visible={showAddBet} onClose={() => setShowAddBet(false)} />
     </>
   );
 }

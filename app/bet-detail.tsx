@@ -9,8 +9,6 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
-import GlassCard from '@/components/GlassCard';
-import { GlassView } from 'expo-glass-effect';
 
 const RESULTS: { label: string; value: BetResult }[] = [
   { label: 'Open', value: 'pending' },
@@ -58,7 +56,6 @@ export default function BetDetailScreen() {
           <Pressable style={styles.backdropPress} onPress={handleClose} />
         </Animated.View>
         <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-          {Platform.OS === 'ios' && <GlassView style={StyleSheet.absoluteFill} />}
           <View style={styles.handleBar} />
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>Bet not found</Text>
@@ -137,8 +134,6 @@ export default function BetDetailScreen() {
       </Animated.View>
 
       <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-        {Platform.OS === 'ios' && <GlassView style={StyleSheet.absoluteFill} />}
-
         <View style={styles.handleBar} />
 
         <View style={styles.sheetHeader}>
@@ -179,30 +174,29 @@ export default function BetDetailScreen() {
                   ]);
                 }
               }}
+              style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
               testID="toggle-bet-status"
             >
-              <GlassCard style={styles.resultBadgeLarge} tintColor={resultBg}>
-                <Text style={[styles.resultBadgeText, { color: resultColor }]}>
-                  {resultLabel}
-                </Text>
-              </GlassCard>
+              <Text style={[styles.resultBadgeText, { color: resultColor }]}>
+                {resultLabel}
+              </Text>
             </Pressable>
           </View>
 
           {bet.result !== 'pending' && (
-            <GlassCard style={styles.profitCard} tintColor={bet.profit === 0 ? undefined : bet.profit > 0 ? 'rgba(63, 233, 151, 0.12)' : 'rgba(255, 107, 107, 0.12)'}>
+            <View style={styles.profitCard}>
               <Text style={styles.profitLabel}>Profit / Loss</Text>
               <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
                 {bet.profit === 0
                   ? (settings.trackingMode === 'dollars' ? '$0.00' : '0.00u')
                   : bet.profit < 0
-                    ? (settings.trackingMode === 'dollars' ? `-$${Math.abs(bet.profit).toFixed(2)}` : `-${(Math.abs(bet.profit) / (settings.unitSize || 1)).toFixed(2)}u`)
+                    ? (settings.trackingMode === 'dollars' ? `-${Math.abs(bet.profit).toFixed(2)}` : `-${(Math.abs(bet.profit) / (settings.unitSize || 1)).toFixed(2)}u`)
                     : profitDisplay}
               </Text>
-            </GlassCard>
+            </View>
           )}
 
-          <GlassCard style={styles.detailsCard}>
+          <View style={styles.detailsCard}>
             <DetailRow label="Date" value={dateStr} />
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
@@ -210,9 +204,9 @@ export default function BetDetailScreen() {
             <DetailRow label="Stake" value={`${bet.stakeAmount.toFixed(2)}`} />
             <DetailRow label="To Win" value={`${toWin.toFixed(2)}`} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-          </GlassCard>
+          </View>
 
-          <GlassCard style={styles.legsCard}>
+          <View style={styles.legsCard}>
             <Text style={styles.legsTitle}>Selections</Text>
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
               bet.parlayLegs.map((leg) => (
@@ -254,52 +248,38 @@ export default function BetDetailScreen() {
                 </Text>
               </View>
             )}
-          </GlassCard>
+          </View>
 
           {bet.note && (
-            <GlassCard style={styles.noteCard}>
+            <View style={styles.noteCard}>
               <Text style={styles.noteLabel}>Notes</Text>
               <Text style={styles.noteText}>{bet.note}</Text>
-            </GlassCard>
+            </View>
           )}
 
           {isEditing ? (
-            <GlassCard style={styles.editSection}>
+            <View style={styles.editSection}>
               <Text style={styles.editTitle}>Edit Bet</Text>
 
               <Text style={styles.editLabel}>Result</Text>
               <View style={styles.resultChips}>
-                {RESULTS.map(r => {
-                  const chipColors: Record<BetResult, string> = {
-                    pending: Colors.pendingBg,
-                    win: Colors.winBg,
-                    loss: Colors.lossBg,
-                    push: Colors.pushBg,
-                  };
-                  const chipTextColors: Record<BetResult, string> = {
-                    pending: Colors.pending,
-                    win: Colors.win,
-                    loss: Colors.loss,
-                    push: Colors.push,
-                  };
-                  const isSelected = editResult === r.value;
-                  return (
-                    <Pressable
-                      key={r.value}
-                      style={{ flex: 1 }}
-                      onPress={() => setEditResult(r.value)}
-                    >
-                      <GlassCard
-                        style={styles.resultChip}
-                        tintColor={isSelected ? chipColors[r.value] : undefined}
-                      >
-                        <Text style={[styles.resultChipText, isSelected && { color: chipTextColors[r.value] }]}>
-                          {r.label}
-                        </Text>
-                      </GlassCard>
-                    </Pressable>
-                  );
-                })}
+                {RESULTS.map(r => (
+                  <Pressable
+                    key={r.value}
+                    style={[
+                      styles.resultChip,
+                      editResult === r.value && {
+                        borderColor: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value],
+                        backgroundColor: { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[r.value],
+                      },
+                    ]}
+                    onPress={() => setEditResult(r.value)}
+                  >
+                    <Text style={[styles.resultChipText, editResult === r.value && { color: { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[r.value] }]}>
+                      {r.label}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
 
               <View style={styles.editRow}>
@@ -319,12 +299,10 @@ export default function BetDetailScreen() {
                   <Text style={styles.saveBtnText}>Save Changes</Text>
                 </LinearGradient>
               </Pressable>
-            </GlassCard>
+            </View>
           ) : (
-            <Pressable onPress={startEditing}>
-              <GlassCard style={styles.editBtn} tintColor="rgba(255, 138, 80, 0.12)">
-                <Text style={styles.editBtnText}>Edit Bet</Text>
-              </GlassCard>
+            <Pressable style={styles.editBtn} onPress={startEditing}>
+              <Text style={styles.editBtnText}>Edit Bet</Text>
             </Pressable>
           )}
 
@@ -351,7 +329,7 @@ const detailStyles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 0.5,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: Colors.border,
   },
   label: {
     color: Colors.textMuted,
@@ -370,7 +348,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.6)',
   },
   backdropPress: {
     flex: 1,
@@ -381,20 +359,16 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     maxHeight: '90%',
-    backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(10, 14, 30, 0.97)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     overflow: 'hidden',
-    borderTopWidth: 0.5,
-    borderLeftWidth: 0.5,
-    borderRightWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.12)',
   },
   handleBar: {
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: Colors.textMuted,
     alignSelf: 'center',
     marginTop: 10,
   },
@@ -406,7 +380,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 14,
     borderBottomWidth: 0.5,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: Colors.border,
   },
   deleteBtn: {
     padding: 4,
@@ -422,17 +396,17 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   resultBadgeLarge: {
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
   resultBadgeText: {
     fontSize: 14,
     fontWeight: '800' as const,
-    letterSpacing: 0.5,
   },
   profitCard: {
-    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
     padding: 20,
     alignItems: 'center',
     marginBottom: 12,
@@ -441,20 +415,20 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 13,
     marginBottom: 4,
-    letterSpacing: 0.3,
   },
   profitValue: {
-    fontSize: 34,
+    fontSize: 32,
     fontWeight: '800' as const,
-    letterSpacing: -1,
   },
   detailsCard: {
-    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
   },
   noteCard: {
-    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
   },
@@ -463,8 +437,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600' as const,
     marginBottom: 6,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase' as const,
   },
   noteText: {
     color: Colors.textSecondary,
@@ -472,7 +444,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   legsCard: {
-    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     gap: 4,
@@ -482,8 +455,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600' as const,
     marginBottom: 6,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase' as const,
   },
   legRow: {
     flexDirection: 'row' as const,
@@ -530,8 +501,9 @@ const styles = StyleSheet.create({
     opacity: 0.2,
   },
   editBtn: {
-    borderRadius: 16,
-    paddingVertical: 16,
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    paddingVertical: 14,
     alignItems: 'center',
     marginTop: 4,
   },
@@ -541,7 +513,8 @@ const styles = StyleSheet.create({
     fontWeight: '700' as const,
   },
   editSection: {
-    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
     padding: 16,
     marginTop: 4,
     gap: 12,
@@ -561,9 +534,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   resultChip: {
-    paddingVertical: 10,
-    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 8,
     alignItems: 'center',
+    backgroundColor: Colors.cardLight,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   resultChipText: {
     color: Colors.textMuted,
@@ -584,7 +561,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    borderWidth: 0.5,
+    borderWidth: 1,
     borderColor: Colors.inputBorder,
   },
   saveBtn: {
