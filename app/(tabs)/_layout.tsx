@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { Tabs } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { LayoutDashboard, Clock, Settings, Plus } from 'lucide-react-native';
+import { LayoutDashboard, Clock, Settings, Plus, Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import AddBetSheet from '@/components/AddBetSheet';
@@ -74,6 +74,13 @@ export default function TabLayout() {
         options={{
           title: 'Dashboard',
           tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="promos"
+        options={{
+          title: 'Promos',
+          tabBarIcon: ({ color, size }) => <Tag size={size} color={color} />,
         }}
       />
       <Tabs.Screen
