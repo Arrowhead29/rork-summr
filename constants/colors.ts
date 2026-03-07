@@ -5,9 +5,9 @@ export const Colors = {
   cardLight: '#1C2240',
   border: '#232847',
 
-  gradientPink: '#FF6B9D',
-  gradientOrange: '#FF8A50',
-  gradientYellow: '#FFD93D',
+  gradientPink: '#00B2A9',
+  gradientOrange: '#DF1C79',
+  gradientYellow: '#F47B20',
 
   win: '#3FE997',
   winBg: 'rgba(74, 222, 128, 0.12)',
@@ -25,7 +25,7 @@ export const Colors = {
   tabBar: '#0D1121',
   tabBarBorder: '#1A1F35',
   tabInactive: '#475569',
-  tabActive: '#FF8A50',
+  tabActive: '#DF1C79',
 
   inputBg: '#161B2E',
   inputBorder: '#232847',
