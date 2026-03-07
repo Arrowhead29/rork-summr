@@ -349,12 +349,13 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.card,
     borderRadius: 16,
     paddingHorizontal: 20,
     paddingVertical: 4,
     marginTop: 8,
-    alignSelf: 'center',
+    width: SCREEN_W - 48,
   },
   dollarPrefix: {
     color: Colors.textMuted,
