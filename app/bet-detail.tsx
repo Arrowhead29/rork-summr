@@ -294,7 +294,7 @@ export default function BetDetailScreen() {
               </View>
 
               <Pressable onPress={handleSave} testID="save-edit">
-                <LinearGradient colors={[Colors.gradientPink, Colors.gradientOrange]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                <LinearGradient colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
                   <Save size={18} color={Colors.white} />
                   <Text style={styles.saveBtnText}>Save Changes</Text>
                 </LinearGradient>
