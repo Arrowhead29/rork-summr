@@ -277,7 +277,7 @@ export default function AddBetScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 50,
+    paddingBottom: 120,
   },
   fieldGap: {
     marginTop: 12,
