@@ -230,18 +230,23 @@ export default function OnboardingScreen() {
 
   return (
     <View style={styles.container}>
-      {step > 0 && (
-        <Pressable onPress={handleBack} style={styles.backBtn} testID="onboarding-back">
-          <Text style={styles.backBtnText}>← Back</Text>
-        </Pressable>
-      )}
-      <View style={styles.dotsRow}>
-        {visibleDots.map(i => (
-          <View
-            key={i}
-            style={[styles.dot, step >= i && styles.dotActive]}
-          />
-        ))}
+      <View style={styles.topRow}>
+        <View style={styles.backBtnSlot}>
+          {step > 0 && (
+            <Pressable onPress={handleBack} style={styles.backBtn} testID="onboarding-back">
+              <Text style={styles.backBtnText}>Back</Text>
+            </Pressable>
+          )}
+        </View>
+        <View style={styles.dotsRow}>
+          {visibleDots.map(i => (
+            <View
+              key={i}
+              style={[styles.dot, step >= i && styles.dotActive]}
+            />
+          ))}
+        </View>
+        <View style={styles.backBtnSlot} />
       </View>
 
       <Animated.View style={[styles.center, { opacity: fadeAnim }]}>
@@ -272,11 +277,19 @@ const styles = StyleSheet.create({
     paddingTop: 80,
     paddingBottom: 50,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  backBtnSlot: {
+    width: 60,
+  },
   dotsRow: {
+    flex: 1,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
-    marginBottom: 40,
   },
   dot: {
     width: 8,
@@ -430,12 +443,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   backBtn: {
-    position: 'absolute',
-    top: 50,
-    left: 24,
-    zIndex: 10,
-    paddingVertical: 8,
-    paddingRight: 12,
+    paddingVertical: 4,
   },
   backBtnText: {
     color: Colors.textMuted,
