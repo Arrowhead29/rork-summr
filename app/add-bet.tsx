@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +38,7 @@ function formatDateDisplay(date: Date): string {
 }
 
 export default function AddBetScreen() {
+  const headerHeight = useHeaderHeight();
   const { addBet, canAddBet, settings } = useApp();
   const [showPremium, setShowPremium] = useState(false);
 
@@ -277,7 +279,7 @@ export default function AddBetScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -570,7 +572,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 120,
+    paddingBottom: 40,
   },
   fieldGap: {
     marginTop: 12,
