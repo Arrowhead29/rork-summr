@@ -9,7 +9,6 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
 
-
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, settings } = useApp();
@@ -229,15 +228,15 @@ export default function BetDetailScreen() {
           )}
 
           <Pressable
-              style={styles.editBtn}
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push({ pathname: '/edit-bet', params: { id: bet.id } });
-              }}
-              testID="edit-bet-btn"
-            >
-              <Text style={styles.editBtnText}>Edit Bet</Text>
-            </Pressable>
+            style={styles.editBtn}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+            }}
+            testID="edit-bet-btn"
+          >
+            <Text style={styles.editBtnText}>Edit Bet</Text>
+          </Pressable>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>
@@ -442,71 +441,6 @@ const styles = StyleSheet.create({
   },
   editBtnText: {
     color: Colors.gradientPink,
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  editSection: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
-    marginTop: 4,
-    gap: 12,
-  },
-  editTitle: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700' as const,
-  },
-  editLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  resultChips: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  resultChip: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 8,
-    alignItems: 'center',
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  resultChipText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700' as const,
-  },
-  editRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  editField: {
-    flex: 1,
-  },
-  editInput: {
-    backgroundColor: Colors.inputBg,
-    color: Colors.inputText,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  saveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  saveBtnText: {
-    color: Colors.white,
     fontSize: 15,
     fontWeight: '700' as const,
   },
