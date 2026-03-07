@@ -410,6 +410,7 @@ export default function AddBetScreen() {
             <Pressable onPress={handleSave} testID="save-bet" style={styles.savePressable}>
               <LinearGradient
                 colors={['#00B2A9', '#DF1C79', '#F47B20']}
+                locations={[0, 0.35, 1]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.saveBtn}
