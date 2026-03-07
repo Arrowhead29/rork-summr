@@ -230,6 +230,11 @@ export default function OnboardingScreen() {
 
   return (
     <View style={styles.container}>
+      {step > 0 && (
+        <Pressable onPress={handleBack} style={styles.backBtn} testID="onboarding-back">
+          <Text style={styles.backBtnText}>← Back</Text>
+        </Pressable>
+      )}
       <View style={styles.dotsRow}>
         {visibleDots.map(i => (
           <View
@@ -254,11 +259,6 @@ export default function OnboardingScreen() {
             <Text style={styles.nextBtnText}>{buttonLabel}</Text>
           </LinearGradient>
         </Pressable>
-        {step > 0 && (
-          <Pressable onPress={handleBack} style={styles.backBtn} testID="onboarding-back">
-            <Text style={styles.backBtnText}>Back</Text>
-          </Pressable>
-        )}
       </View>
     </View>
   );
@@ -430,8 +430,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   backBtn: {
-    paddingVertical: 14,
-    alignItems: 'center',
+    position: 'absolute',
+    top: 50,
+    left: 24,
+    zIndex: 10,
+    paddingVertical: 8,
+    paddingRight: 12,
   },
   backBtnText: {
     color: Colors.textMuted,
