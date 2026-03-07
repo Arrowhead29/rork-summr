@@ -8,7 +8,7 @@ import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 import { generateSampleCSV } from '@/utils/csvImport';
-import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
+import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
 
 const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
 
@@ -37,6 +37,15 @@ export default function SettingsScreen() {
       : [...current, league];
     updateSettings({ enabledLeagues: updated });
   }, [settings.enabledLeagues, updateSettings]);
+
+  const toggleSportsbook = useCallback((sportsbook: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const current = settings.enabledSportsbooks ?? [];
+    const updated = current.includes(sportsbook)
+      ? current.filter(s => s !== sportsbook)
+      : [...current, sportsbook];
+    updateSettings({ enabledSportsbooks: updated });
+  }, [settings.enabledSportsbooks, updateSettings]);
 
   const handleTrackingMode = useCallback((mode: TrackingMode) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -198,6 +207,25 @@ export default function SettingsScreen() {
               </View>
             </View>
           ))}
+        </View>
+
+        <Text style={styles.sectionTitle}>Sportsbooks</Text>
+        <View style={styles.card}>
+          <Text style={styles.label}>Select which sportsbooks appear in your drop-downs</Text>
+          <View style={styles.leagueGrid}>
+            {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).map(book => {
+              const selected = (settings.enabledSportsbooks ?? []).includes(book);
+              return (
+                <Pressable
+                  key={book}
+                  style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                  onPress={() => toggleSportsbook(book)}
+                >
+                  <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Data</Text>

@@ -39,6 +39,7 @@ export interface AppSettings {
   subscriptionActive: boolean;
   onboardingComplete: boolean;
   enabledLeagues: string[];
+  enabledSportsbooks: string[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -49,4 +50,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subscriptionActive: false,
   onboardingComplete: false,
   enabledLeagues: ['NFL', 'NBA', 'MLB', 'NHL', 'NCAA Football', 'NCAA Basketball', 'UFC', 'PGA Tour', 'MLS'],
+  enabledSportsbooks: ['DraftKings', 'FanDuel', 'BetMGM', 'Caesars', 'Bet365'],
 };

@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
-import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
+import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
 
 const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
 
@@ -24,6 +24,7 @@ export default function OnboardingScreen() {
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');
   const [unitSize, setUnitSize] = useState('25');
   const [enabledLeagues, setEnabledLeagues] = useState<string[]>([...DEFAULT_SETTINGS.enabledLeagues]);
+  const [enabledSportsbooks, setEnabledSportsbooks] = useState<string[]>([...DEFAULT_SETTINGS.enabledSportsbooks]);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const animateTransition = (next: number) => {
@@ -40,6 +41,13 @@ export default function OnboardingScreen() {
     );
   }, []);
 
+  const toggleSportsbook = useCallback((book: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEnabledSportsbooks(prev =>
+      prev.includes(book) ? prev.filter(s => s !== book) : [...prev, book]
+    );
+  }, []);
+
   const handleNext = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (step === 0) {
@@ -47,19 +55,22 @@ export default function OnboardingScreen() {
     } else if (step === 1) {
       animateTransition(2);
     } else if (step === 2) {
-      if (trackingMode === 'units') {
-        animateTransition(3);
-      } else {
-        animateTransition(4);
-      }
+      animateTransition(3);
     } else if (step === 3) {
-      animateTransition(4);
+      if (trackingMode === 'units') {
+        animateTransition(4);
+      } else {
+        animateTransition(5);
+      }
+    } else if (step === 4) {
+      animateTransition(5);
     } else {
       const size = parseFloat(unitSize) || 25;
       updateSettings({
         trackingMode,
         unitSize: size,
         enabledLeagues,
+        enabledSportsbooks,
         onboardingComplete: true,
       });
       router.replace('/');
@@ -68,9 +79,9 @@ export default function OnboardingScreen() {
 
   const getVisibleDots = () => {
     if (trackingMode === 'units') {
-      return [0, 1, 2, 3, 4];
+      return [0, 1, 2, 3, 4, 5];
     }
-    return [0, 1, 2, 4];
+    return [0, 1, 2, 3, 5];
   };
 
   const renderStep = () => {
@@ -125,6 +136,27 @@ export default function OnboardingScreen() {
       case 2:
         return (
           <View style={styles.stepContent}>
+            <Text style={styles.heading}>Your Sportsbooks</Text>
+            <Text style={styles.subheading}>Select the sportsbooks you use</Text>
+            <View style={styles.sportsbookGrid}>
+              {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).map(book => {
+                const selected = enabledSportsbooks.includes(book);
+                return (
+                  <Pressable
+                    key={book}
+                    style={[styles.leagueChip, selected && styles.leagueChipActive]}
+                    onPress={() => toggleSportsbook(book)}
+                  >
+                    <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        );
+      case 3:
+        return (
+          <View style={styles.stepContent}>
             <Text style={styles.heading}>How do you track?</Text>
             <Text style={styles.subheading}>Choose your preferred tracking mode</Text>
             <View style={styles.optionsRow}>
@@ -145,7 +177,7 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 3:
+      case 4:
         return (
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.stepContent}>
             <Text style={styles.heading}>Set Unit Size</Text>
@@ -164,7 +196,7 @@ export default function OnboardingScreen() {
             </View>
           </KeyboardAvoidingView>
         );
-      case 4:
+      case 5:
         return (
           <View style={styles.stepContent}>
             <LinearGradient
@@ -185,7 +217,7 @@ export default function OnboardingScreen() {
   };
 
   const visibleDots = getVisibleDots();
-  const buttonLabel = step === 0 ? 'Get Started' : step === 4 ? 'Add First Bet' : 'Continue';
+  const buttonLabel = step === 0 ? 'Get Started' : step === 5 ? 'Add First Bet' : 'Continue';
 
   return (
     <View style={styles.container}>
@@ -334,6 +366,14 @@ const styles = StyleSheet.create({
   sportSection: {
     width: '100%',
     marginBottom: 8,
+  },
+  sportsbookGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+    marginTop: 8,
+    paddingHorizontal: 8,
   },
   sportHeader: {
     color: Colors.textMuted,
