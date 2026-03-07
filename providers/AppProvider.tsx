@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +19,11 @@ export const [AppProvider, useApp] = createContextHook(() => {
     queryKey: ['settings'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
-      return stored ? JSON.parse(stored) as AppSettings : DEFAULT_SETTINGS;
+      if (stored) {
+        const parsed = JSON.parse(stored) as Partial<AppSettings>;
+        return { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
+      }
+      return DEFAULT_SETTINGS;
     },
   });
 
@@ -49,7 +53,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
       return newSettings;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
     },
   });
 
@@ -59,7 +63,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
       return newBets;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bets'] });
+      void queryClient.invalidateQueries({ queryKey: ['bets'] });
     },
   });
 
@@ -147,7 +151,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bets]);
 
-  return {
+  return useMemo(() => ({
     settings,
     updateSettings,
     bets,
@@ -162,5 +166,6 @@ export const [AppProvider, useApp] = createContextHook(() => {
     exportData,
     importCSV,
     importJSON,
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [settings, bets, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading]);
 });
