@@ -284,6 +284,8 @@ const styles = StyleSheet.create({
   },
   backBtnSlot: {
     width: 60,
+    height: 28,
+    justifyContent: 'center',
   },
   dotsRow: {
     flex: 1,
