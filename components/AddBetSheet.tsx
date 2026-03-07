@@ -207,9 +207,14 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
   }, [settings.enabledLeagues]);
 
+  const enabledSportsbooksList = useMemo(() => {
+    const enabled = settings.enabledSportsbooks ?? [];
+    return SPORTSBOOKS.filter(s => enabled.includes(s)) as readonly string[];
+  }, [settings.enabledSportsbooks]);
+
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
-      case 'sportsbook': return SPORTSBOOKS;
+      case 'sportsbook': return enabledSportsbooksList;
       case 'league': return enabledLeaguesList;
       default: return [];
     }
