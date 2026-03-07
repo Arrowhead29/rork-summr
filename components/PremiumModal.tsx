@@ -66,7 +66,7 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
               { icon: Zap, text: 'Priority features' },
             ].map(({ icon: Icon, text }) => (
               <View key={text} style={styles.featureRow}>
-                <Icon size={18} color={Colors.gradientOrange} />
+                <Icon size={18} color={Colors.gradientPink} />
                 <Text style={styles.featureText}>{text}</Text>
               </View>
             ))}

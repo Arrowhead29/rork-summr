@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   editBtnText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 15,
     fontWeight: '700' as const,
   },

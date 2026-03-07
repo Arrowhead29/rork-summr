@@ -64,12 +64,12 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
         <Defs>
           <LinearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
             <Stop offset="0" stopColor={Colors.gradientPink} />
-            <Stop offset="0.5" stopColor={Colors.gradientOrange} />
+            <Stop offset="0.5" stopColor={Colors.gradientPink} />
             <Stop offset="1" stopColor={Colors.gradientYellow} />
           </LinearGradient>
           <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={Colors.gradientOrange} stopOpacity="0.3" />
-            <Stop offset="1" stopColor={Colors.gradientOrange} stopOpacity="0" />
+            <Stop offset="0" stopColor={Colors.gradientPink} stopOpacity="0.3" />
+            <Stop offset="1" stopColor={Colors.gradientPink} stopOpacity="0" />
           </LinearGradient>
         </Defs>
         <Path d={areaPath} fill="url(#areaGrad)" />

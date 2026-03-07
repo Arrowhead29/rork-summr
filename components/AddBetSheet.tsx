@@ -399,7 +399,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               })}
               {legs.every(l => l.saved) && (
                 <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                  <Plus size={16} color={Colors.gradientOrange} />
+                  <Plus size={16} color={Colors.gradientPink} />
                   <Text style={styles.addLegText}>Add Leg</Text>
                 </Pressable>
               )}
@@ -502,7 +502,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                       {item}
                     </Text>
                     {isMultiSelect && selected && (
-                      <Check size={18} color={Colors.gradientOrange} />
+                      <Check size={18} color={Colors.gradientPink} />
                     )}
                   </Pressable>
                 );
@@ -738,14 +738,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   saveLegBtn: {
-    backgroundColor: Colors.gradientOrange + '20',
+    backgroundColor: Colors.gradientPink + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 2,
   },
   saveLegText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 14,
     fontWeight: '600' as const,
   },
@@ -797,11 +797,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: Colors.gradientOrange + '40',
+    borderColor: Colors.gradientPink + '40',
     borderStyle: 'dashed',
   },
   addLegText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 13,
     fontWeight: '600' as const,
   },
@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   modalDoneText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -898,14 +898,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalOptionSelected: {
-    backgroundColor: Colors.gradientOrange + '15',
+    backgroundColor: Colors.gradientPink + '15',
   },
   modalOptionText: {
     color: Colors.textPrimary,
     fontSize: 16,
   },
   modalOptionTextSelected: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontWeight: '600' as const,
   },
   datePickerContent: {
@@ -933,7 +933,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   dateConfirmText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -957,7 +957,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   dateCellActive: {
-    backgroundColor: Colors.gradientOrange + '20',
+    backgroundColor: Colors.gradientPink + '20',
   },
   dateCellText: {
     color: Colors.textSecondary,
@@ -965,7 +965,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   dateCellTextActive: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontWeight: '700' as const,
   },
 });

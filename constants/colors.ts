@@ -25,7 +25,7 @@ export const Colors = {
   tabBar: '#0D1121',
   tabBarBorder: '#1A1F35',
   tabInactive: '#475569',
-  tabActive: '#DF1C79',
+  tabActive: '#00B2A9',
 
   inputBg: '#161B2E',
   inputBorder: '#232847',

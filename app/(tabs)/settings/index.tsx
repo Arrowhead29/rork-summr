@@ -232,7 +232,7 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
-              <Download size={18} color={Colors.gradientOrange} />
+              <Download size={18} color={Colors.gradientPink} />
               <Text style={styles.menuText}>Export Data (JSON)</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
@@ -303,7 +303,7 @@ export default function SettingsScreen() {
                 style={styles.sampleRow}
                 onPress={() => setShowSampleCSV(!showSampleCSV)}
               >
-                <Info size={14} color={Colors.gradientOrange} />
+                <Info size={14} color={Colors.gradientPink} />
                 <Text style={styles.sampleRowText}>
                   {showSampleCSV ? 'Hide' : 'View'} sample CSV format
                 </Text>
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: Colors.gradientOrange + '40',
+    borderColor: Colors.gradientPink + '40',
   },
   proLeft: {
     flexDirection: 'row',
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardLight,
   },
   toggleBtnActive: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientPink,
   },
   toggleText: {
     color: Colors.textMuted,
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   saveBtn: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientPink,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 8,
@@ -539,8 +539,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   leagueChipActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: Colors.gradientOrange + '15',
+    borderColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientPink + '15',
   },
   leagueChipText: {
     color: Colors.textMuted,
@@ -596,7 +596,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardLight,
   },
   importModeTabActive: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientPink,
   },
   importModeTabText: {
     color: Colors.textMuted,
@@ -613,7 +613,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sampleRowText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 13,
     fontWeight: '500' as const,
   },
@@ -640,7 +640,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   useSampleBtnText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
     fontSize: 12,
     fontWeight: '600' as const,
   },

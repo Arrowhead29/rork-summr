@@ -173,14 +173,14 @@ export default function OnboardingScreen() {
                 style={[styles.optionCard, trackingMode === 'dollars' && styles.optionCardActive]}
                 onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('dollars'); }}
               >
-                <DollarSign size={32} color={trackingMode === 'dollars' ? Colors.gradientOrange : Colors.textMuted} />
+                <DollarSign size={32} color={trackingMode === 'dollars' ? Colors.gradientPink : Colors.textMuted} />
                 <Text style={[styles.optionLabel, trackingMode === 'dollars' && styles.optionLabelActive]}>Dollars</Text>
               </Pressable>
               <Pressable
                 style={[styles.optionCard, trackingMode === 'units' && styles.optionCardActive]}
                 onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('units'); }}
               >
-                <Hash size={32} color={trackingMode === 'units' ? Colors.gradientOrange : Colors.textMuted} />
+                <Hash size={32} color={trackingMode === 'units' ? Colors.gradientPink : Colors.textMuted} />
                 <Text style={[styles.optionLabel, trackingMode === 'units' && styles.optionLabelActive]}>Units</Text>
               </Pressable>
             </View>
@@ -246,7 +246,7 @@ export default function OnboardingScreen() {
       <View style={styles.bottomSection}>
         <Pressable onPress={handleNext} testID="onboarding-next">
           <LinearGradient
-            colors={[Colors.gradientPink, Colors.gradientOrange]}
+            colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.nextBtn}
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.border,
   },
   dotActive: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientPink,
     width: 24,
   },
   center: {
@@ -335,7 +335,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   optionCardActive: {
-    borderColor: Colors.gradientOrange,
+    borderColor: Colors.gradientPink,
     backgroundColor: Colors.cardLight,
   },
   optionLabel: {
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   leagueChipActive: {
-    borderColor: Colors.gradientOrange,
+    borderColor: Colors.gradientPink,
     backgroundColor: Colors.cardLight,
   },
   leagueChipText: {

@@ -35,6 +35,6 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    color: Colors.gradientOrange,
+    color: Colors.gradientPink,
   },
 });

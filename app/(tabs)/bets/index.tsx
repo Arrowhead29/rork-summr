@@ -53,7 +53,7 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: 'History', headerShown: true }} />
+      <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
       <View style={styles.filterRow}>
         {FILTERS.map(f => (
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
   },
   filterChipActive: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientPink,
   },
   filterText: {
     color: Colors.textSecondary,
