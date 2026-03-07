@@ -407,9 +407,9 @@ export default function AddBetScreen() {
           />
 
           <View style={styles.saveSection}>
-            <Pressable onPress={handleSave} testID="save-bet">
+            <Pressable onPress={handleSave} testID="save-bet" style={styles.savePressable}>
               <LinearGradient
-                colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                colors={['#00B2A9', '#DF1C79', '#F47B20']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.saveBtn}
@@ -773,10 +773,14 @@ const styles = StyleSheet.create({
   saveSection: {
     marginTop: 28,
   },
+  savePressable: {
+    alignSelf: 'stretch',
+  },
   saveBtn: {
     paddingVertical: 18,
     borderRadius: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   saveBtnText: {
     color: Colors.white,
