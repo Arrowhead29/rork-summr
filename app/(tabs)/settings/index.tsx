@@ -9,6 +9,8 @@ import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 import { generateSampleCSV } from '@/utils/csvImport';
 import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
+import AppBackground from '@/components/AppBackground';
+import GlassCard from '@/components/GlassCard';
 
 const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
 
@@ -118,44 +120,56 @@ export default function SettingsScreen() {
   }, []);
 
   return (
-    <View style={styles.container}>
+    <AppBackground>
       <Stack.Screen options={{ title: 'Settings', headerShown: true }} />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         {!isPro && (
-          <Pressable style={styles.proCard} onPress={() => setShowPremium(true)}>
-            <View style={styles.proLeft}>
-              <Crown size={20} color={Colors.gradientYellow} />
-              <View>
-                <Text style={styles.proTitle}>Upgrade to Pro</Text>
-                <Text style={styles.proSubtitle}>{betCount}/{freeBetLimit} free bets used</Text>
+          <Pressable onPress={() => setShowPremium(true)}>
+            <GlassCard style={styles.proCard} tintColor="rgba(255, 217, 61, 0.12)">
+              <View style={styles.proLeft}>
+                <Crown size={20} color={Colors.gradientYellow} />
+                <View>
+                  <Text style={styles.proTitle}>Upgrade to Pro</Text>
+                  <Text style={styles.proSubtitle}>{betCount}/{freeBetLimit} free bets used</Text>
+                </View>
               </View>
-            </View>
-            <ChevronRight size={18} color={Colors.textMuted} />
+              <ChevronRight size={18} color={Colors.textMuted} />
+            </GlassCard>
           </Pressable>
         )}
 
         <Text style={styles.sectionTitle}>Tracking</Text>
-        <View style={styles.card}>
+        <GlassCard style={styles.card}>
           <Text style={styles.label}>Tracking Mode</Text>
           <View style={styles.toggleRow}>
             <Pressable
-              style={[styles.toggleBtn, settings.trackingMode === 'dollars' && styles.toggleBtnActive]}
+              style={styles.togglePressable}
               onPress={() => handleTrackingMode('dollars')}
             >
-              <DollarSign size={16} color={settings.trackingMode === 'dollars' ? Colors.white : Colors.textMuted} />
-              <Text style={[styles.toggleText, settings.trackingMode === 'dollars' && styles.toggleTextActive]}>
-                Dollars
-              </Text>
+              <GlassCard
+                style={styles.toggleBtn}
+                tintColor={settings.trackingMode === 'dollars' ? 'rgba(255, 138, 80, 0.30)' : undefined}
+              >
+                <DollarSign size={16} color={settings.trackingMode === 'dollars' ? Colors.gradientOrange : Colors.textMuted} />
+                <Text style={[styles.toggleText, settings.trackingMode === 'dollars' && styles.toggleTextActive]}>
+                  Dollars
+                </Text>
+              </GlassCard>
             </Pressable>
             <Pressable
-              style={[styles.toggleBtn, settings.trackingMode === 'units' && styles.toggleBtnActive]}
+              style={styles.togglePressable}
               onPress={() => handleTrackingMode('units')}
             >
-              <Hash size={16} color={settings.trackingMode === 'units' ? Colors.white : Colors.textMuted} />
-              <Text style={[styles.toggleText, settings.trackingMode === 'units' && styles.toggleTextActive]}>
-                Units
-              </Text>
+              <GlassCard
+                style={styles.toggleBtn}
+                tintColor={settings.trackingMode === 'units' ? 'rgba(255, 138, 80, 0.30)' : undefined}
+              >
+                <Hash size={16} color={settings.trackingMode === 'units' ? Colors.gradientOrange : Colors.textMuted} />
+                <Text style={[styles.toggleText, settings.trackingMode === 'units' && styles.toggleTextActive]}>
+                  Units
+                </Text>
+              </GlassCard>
             </Pressable>
           </View>
 
@@ -183,10 +197,10 @@ export default function SettingsScreen() {
               )}
             </View>
           )}
-        </View>
+        </GlassCard>
 
         <Text style={styles.sectionTitle}>Leagues</Text>
-        <View style={styles.card}>
+        <GlassCard style={styles.card}>
           <Text style={styles.label}>Select which leagues appear in your drop-downs</Text>
           {LEAGUES_BY_SPORT.map(({ sport, leagues }) => (
             <View key={sport}>
@@ -197,20 +211,24 @@ export default function SettingsScreen() {
                   return (
                     <Pressable
                       key={league}
-                      style={[styles.leagueChip, selected && styles.leagueChipActive]}
                       onPress={() => toggleLeague(league)}
                     >
-                      <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                      <GlassCard
+                        style={styles.leagueChip}
+                        tintColor={selected ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                      >
+                        <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                      </GlassCard>
                     </Pressable>
                   );
                 })}
               </View>
             </View>
           ))}
-        </View>
+        </GlassCard>
 
         <Text style={styles.sectionTitle}>Sportsbooks</Text>
-        <View style={styles.card}>
+        <GlassCard style={styles.card}>
           <Text style={styles.label}>Select which sportsbooks appear in your drop-downs</Text>
           <View style={styles.leagueGrid}>
             {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).map(book => {
@@ -218,18 +236,22 @@ export default function SettingsScreen() {
               return (
                 <Pressable
                   key={book}
-                  style={[styles.leagueChip, selected && styles.leagueChipActive]}
                   onPress={() => toggleSportsbook(book)}
                 >
-                  <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                  <GlassCard
+                    style={styles.leagueChip}
+                    tintColor={selected ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                  >
+                    <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                  </GlassCard>
                 </Pressable>
               );
             })}
           </View>
-        </View>
+        </GlassCard>
 
         <Text style={styles.sectionTitle}>Data</Text>
-        <View style={styles.card}>
+        <GlassCard style={styles.card}>
           <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
               <Download size={18} color={Colors.gradientOrange} />
@@ -247,7 +269,7 @@ export default function SettingsScreen() {
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
-        </View>
+        </GlassCard>
 
         {isPro && (
           <View style={styles.proBadge}>
@@ -280,21 +302,31 @@ export default function SettingsScreen() {
 
             <View style={styles.importModeTabs}>
               <Pressable
-                style={[styles.importModeTab, importMode === 'csv' && styles.importModeTabActive]}
+                style={{ flex: 1 }}
                 onPress={() => { setImportMode('csv'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
-                <FileText size={14} color={importMode === 'csv' ? Colors.white : Colors.textMuted} />
-                <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>
-                  CSV
-                </Text>
+                <GlassCard
+                  style={styles.importModeTab}
+                  tintColor={importMode === 'csv' ? 'rgba(255, 138, 80, 0.28)' : undefined}
+                >
+                  <FileText size={14} color={importMode === 'csv' ? Colors.gradientOrange : Colors.textMuted} />
+                  <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>
+                    CSV
+                  </Text>
+                </GlassCard>
               </Pressable>
               <Pressable
-                style={[styles.importModeTab, importMode === 'json' && styles.importModeTabActive]}
+                style={{ flex: 1 }}
                 onPress={() => { setImportMode('json'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
-                <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>
-                  {'{ }'} JSON
-                </Text>
+                <GlassCard
+                  style={styles.importModeTab}
+                  tintColor={importMode === 'json' ? 'rgba(255, 138, 80, 0.28)' : undefined}
+                >
+                  <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>
+                    {'{ }'} JSON
+                  </Text>
+                </GlassCard>
               </Pressable>
             </View>
 
@@ -363,28 +395,22 @@ export default function SettingsScreen() {
       </Modal>
 
       <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
-    </View>
+    </AppBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
   scrollContent: {
     padding: 16,
+    paddingBottom: 100,
   },
   proCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 24,
-    borderWidth: 1,
-    borderColor: Colors.gradientOrange + '40',
   },
   proLeft: {
     flexDirection: 'row',
@@ -411,8 +437,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   card: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 16,
     marginBottom: 24,
     gap: 14,
@@ -426,18 +451,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  toggleBtn: {
+  togglePressable: {
     flex: 1,
+  },
+  toggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: Colors.cardLight,
-  },
-  toggleBtnActive: {
-    backgroundColor: Colors.gradientOrange,
+    paddingHorizontal: 20,
+    borderRadius: 12,
   },
   toggleText: {
     color: Colors.textMuted,
@@ -445,7 +469,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   toggleTextActive: {
-    color: Colors.white,
+    color: Colors.gradientOrange,
   },
   unitRow: {
     flexDirection: 'row',
@@ -458,13 +482,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   unitInput: {
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.inputBg,
     color: Colors.textPrimary,
     fontSize: 16,
     fontWeight: '600' as const,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
+    borderWidth: 0.5,
+    borderColor: Colors.inputBorder,
     minWidth: 70,
     textAlign: 'center',
   },
@@ -485,7 +511,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   divider: {
-    height: 1,
+    height: 0.5,
     backgroundColor: Colors.border,
   },
   menuRow: {
@@ -528,19 +554,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 4,
   },
   leagueChip: {
-    backgroundColor: Colors.cardLight,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  leagueChipActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: Colors.gradientOrange + '15',
   },
   leagueChipText: {
     color: Colors.textMuted,
@@ -559,9 +578,13 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: Colors.background,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    backgroundColor: 'rgba(10, 14, 30, 0.97)',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 0.5,
+    borderLeftWidth: 0.5,
+    borderRightWidth: 0.5,
+    borderColor: 'rgba(255,255,255,0.12)',
     padding: 20,
     paddingBottom: 40,
     maxHeight: '90%',
@@ -592,11 +615,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: Colors.cardLight,
-  },
-  importModeTabActive: {
-    backgroundColor: Colors.gradientOrange,
+    paddingHorizontal: 16,
+    borderRadius: 12,
   },
   importModeTabText: {
     color: Colors.textMuted,
@@ -604,7 +624,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   importModeTabTextActive: {
-    color: Colors.white,
+    color: Colors.gradientOrange,
   },
   sampleRow: {
     flexDirection: 'row',
@@ -618,11 +638,11 @@ const styles = StyleSheet.create({
     fontWeight: '500' as const,
   },
   sampleBox: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.inputBg,
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
-    borderWidth: 1,
+    borderWidth: 0.5,
     borderColor: Colors.border,
   },
   sampleText: {
@@ -634,7 +654,7 @@ const styles = StyleSheet.create({
   useSampleBtn: {
     alignSelf: 'flex-end',
     marginTop: 8,
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.inputBg,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -651,7 +671,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   importInput: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.inputBg,
     color: Colors.inputText,
     borderRadius: 12,
     paddingHorizontal: 14,
@@ -660,7 +680,7 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     minHeight: 140,
     maxHeight: 220,
-    borderWidth: 1,
+    borderWidth: 0.5,
     borderColor: Colors.inputBorder,
     marginBottom: 16,
     textAlignVertical: 'top',

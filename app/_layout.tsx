@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppProvider } from "@/providers/AppProvider";
 import { Colors } from "@/constants/colors";
@@ -16,10 +17,12 @@ function RootLayoutNav() {
     <Stack
       screenOptions={{
         headerBackTitle: "Back",
-        headerStyle: { backgroundColor: Colors.background },
+        headerStyle: { backgroundColor: 'transparent' },
+        headerTransparent: Platform.OS === 'ios',
+        headerBlurEffect: Platform.OS === 'ios' ? 'dark' : undefined,
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
-        contentStyle: { backgroundColor: Colors.background },
+        contentStyle: { backgroundColor: Platform.OS !== 'ios' ? Colors.background : 'transparent' },
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

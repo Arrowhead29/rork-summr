@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Animated } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TrendingUp, TrendingDown } from 'lucide-react-native';
@@ -19,6 +19,9 @@ import StatCard from '@/components/StatCard';
 import LineChart from '@/components/charts/LineChart';
 import BarChart from '@/components/charts/BarChart';
 import DonutChart from '@/components/charts/DonutChart';
+import AppBackground from '@/components/AppBackground';
+import GlassCard from '@/components/GlassCard';
+import { Dimensions } from 'react-native';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
@@ -42,7 +45,7 @@ export default function DashboardScreen() {
   const betTypeDistribution = useMemo(() => getBetTypeDistribution(bets), [bets]);
 
   useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+    Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -56,25 +59,30 @@ export default function DashboardScreen() {
   );
 
   const isPositive = totalProfit >= 0;
+  const profitTint = isPositive ? 'rgba(63, 233, 151, 0.14)' : 'rgba(255, 107, 107, 0.14)';
 
   return (
-    <View style={styles.container}>
+    <AppBackground>
       <Stack.Screen options={{ title: 'Dashboard', headerShown: true }} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
-          <LinearGradient
-            colors={[Colors.cardLight, Colors.card]}
-            style={styles.heroGradient}
-          >
+        <Animated.View style={{ opacity: fadeAnim }}>
+          <GlassCard style={styles.heroCard} tintColor={profitTint}>
+            <LinearGradient
+              colors={[
+                isPositive ? 'rgba(63, 233, 151, 0.10)' : 'rgba(255, 107, 107, 0.10)',
+                'transparent',
+              ]}
+              style={StyleSheet.absoluteFill}
+            />
             <Text style={styles.heroLabel}>Total Profit</Text>
             <View style={styles.profitRow}>
               {isPositive ? (
-                <TrendingUp size={28} color={Colors.win} />
+                <TrendingUp size={30} color={Colors.win} />
               ) : (
-                <TrendingDown size={28} color={Colors.loss} />
+                <TrendingDown size={30} color={Colors.loss} />
               )}
               <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
                 {profitDisplay}
@@ -82,10 +90,10 @@ export default function DashboardScreen() {
             </View>
             <View style={styles.heroSubRow}>
               <Text style={styles.heroSubText}>
-                {settledCount} settled • {openCount} open
+                {settledCount} settled · {openCount} open
               </Text>
             </View>
-          </LinearGradient>
+          </GlassCard>
         </Animated.View>
 
         <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
@@ -96,59 +104,54 @@ export default function DashboardScreen() {
 
         {bets.length > 0 && (
           <>
-            <View style={styles.chartCard}>
+            <GlassCard style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit Over Time</Text>
               <LineChart data={profitOverTime} width={CHART_W} height={180} />
-            </View>
+            </GlassCard>
 
-            <View style={styles.chartCard}>
+            <GlassCard style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit by Sport</Text>
               <BarChart data={sportBarData} width={CHART_W} height={160} />
-            </View>
+            </GlassCard>
 
-            <View style={styles.chartCard}>
+            <GlassCard style={styles.chartCard}>
               <Text style={styles.chartTitle}>Bet Type Distribution</Text>
               <DonutChart data={betTypeDistribution} size={180} />
-            </View>
+            </GlassCard>
           </>
         )}
 
         {bets.length === 0 && (
-          <View style={styles.emptyState}>
+          <GlassCard style={styles.emptyCard}>
             <Text style={styles.emptyEmoji}>📊</Text>
             <Text style={styles.emptyTitle}>No bets yet</Text>
             <Text style={styles.emptySubtitle}>
               Tap the + button to add your first bet and start tracking your performance
             </Text>
-          </View>
+          </GlassCard>
         )}
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
-    </View>
+    </AppBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
   scrollContent: {
     padding: 16,
   },
   heroCard: {
-    marginBottom: 12,
-  },
-  heroGradient: {
-    borderRadius: 20,
     padding: 24,
+    marginBottom: 12,
+    borderRadius: 24,
   },
   heroLabel: {
     color: Colors.textSecondary,
     fontSize: 14,
     fontWeight: '500' as const,
-    marginBottom: 6,
+    marginBottom: 8,
+    letterSpacing: 0.3,
   },
   profitRow: {
     flexDirection: 'row',
@@ -156,48 +159,50 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   profitValue: {
-    fontSize: 38,
+    fontSize: 40,
     fontWeight: '800' as const,
-    letterSpacing: -1,
+    letterSpacing: -1.5,
   },
   heroSubRow: {
-    marginTop: 10,
+    marginTop: 12,
   },
   heroSubText: {
     color: Colors.textMuted,
     fontSize: 13,
+    letterSpacing: 0.2,
   },
   statsRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   chartCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 18,
     padding: 18,
     marginBottom: 12,
+    borderRadius: 22,
   },
   chartTitle: {
     color: Colors.textSecondary,
     fontSize: 14,
     fontWeight: '600' as const,
     marginBottom: 14,
+    letterSpacing: 0.2,
   },
-  emptyState: {
+  emptyCard: {
+    padding: 48,
+    borderRadius: 24,
     alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 32,
+    marginTop: 20,
+    gap: 12,
   },
   emptyEmoji: {
     fontSize: 48,
-    marginBottom: 16,
+    marginBottom: 4,
   },
   emptyTitle: {
     color: Colors.textPrimary,
     fontSize: 20,
     fontWeight: '700' as const,
-    marginBottom: 8,
   },
   emptySubtitle: {
     color: Colors.textSecondary,
@@ -206,6 +211,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   bottomSpacer: {
-    height: 40,
+    height: 100,
   },
 });

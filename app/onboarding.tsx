@@ -8,6 +8,8 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
+import AppBackground from '@/components/AppBackground';
+import GlassCard from '@/components/GlassCard';
 
 const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
 
@@ -120,10 +122,14 @@ export default function OnboardingScreen() {
                       return (
                         <Pressable
                           key={league}
-                          style={[styles.leagueChip, selected && styles.leagueChipActive]}
                           onPress={() => toggleLeague(league)}
                         >
-                          <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                          <GlassCard
+                            style={styles.leagueChip}
+                            tintColor={selected ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                          >
+                            <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
+                          </GlassCard>
                         </Pressable>
                       );
                     })}
@@ -144,10 +150,14 @@ export default function OnboardingScreen() {
                 return (
                   <Pressable
                     key={book}
-                    style={[styles.leagueChip, selected && styles.leagueChipActive]}
                     onPress={() => toggleSportsbook(book)}
                   >
-                    <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                    <GlassCard
+                      style={styles.leagueChip}
+                      tintColor={selected ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                    >
+                      <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
+                    </GlassCard>
                   </Pressable>
                 );
               })}
@@ -161,18 +171,26 @@ export default function OnboardingScreen() {
             <Text style={styles.subheading}>Choose your preferred tracking mode</Text>
             <View style={styles.optionsRow}>
               <Pressable
-                style={[styles.optionCard, trackingMode === 'dollars' && styles.optionCardActive]}
                 onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('dollars'); }}
               >
-                <DollarSign size={32} color={trackingMode === 'dollars' ? Colors.gradientOrange : Colors.textMuted} />
-                <Text style={[styles.optionLabel, trackingMode === 'dollars' && styles.optionLabelActive]}>Dollars</Text>
+                <GlassCard
+                  style={styles.optionCard}
+                  tintColor={trackingMode === 'dollars' ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                >
+                  <DollarSign size={32} color={trackingMode === 'dollars' ? Colors.gradientOrange : Colors.textMuted} />
+                  <Text style={[styles.optionLabel, trackingMode === 'dollars' && styles.optionLabelActive]}>Dollars</Text>
+                </GlassCard>
               </Pressable>
               <Pressable
-                style={[styles.optionCard, trackingMode === 'units' && styles.optionCardActive]}
                 onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTrackingMode('units'); }}
               >
-                <Hash size={32} color={trackingMode === 'units' ? Colors.gradientOrange : Colors.textMuted} />
-                <Text style={[styles.optionLabel, trackingMode === 'units' && styles.optionLabelActive]}>Units</Text>
+                <GlassCard
+                  style={styles.optionCard}
+                  tintColor={trackingMode === 'units' ? 'rgba(255, 138, 80, 0.22)' : undefined}
+                >
+                  <Hash size={32} color={trackingMode === 'units' ? Colors.gradientOrange : Colors.textMuted} />
+                  <Text style={[styles.optionLabel, trackingMode === 'units' && styles.optionLabelActive]}>Units</Text>
+                </GlassCard>
               </Pressable>
             </View>
           </View>
@@ -182,7 +200,7 @@ export default function OnboardingScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.stepContent}>
             <Text style={styles.heading}>Set Unit Size</Text>
             <Text style={styles.subheading}>How much is one unit worth?</Text>
-            <View style={styles.inputRow}>
+            <GlassCard style={styles.inputCard}>
               <Text style={styles.dollarPrefix}>$</Text>
               <TextInput
                 style={styles.unitInput}
@@ -193,7 +211,7 @@ export default function OnboardingScreen() {
                 placeholderTextColor={Colors.placeholder}
                 testID="unit-size-input"
               />
-            </View>
+            </GlassCard>
           </KeyboardAvoidingView>
         );
       case 5:
@@ -220,40 +238,41 @@ export default function OnboardingScreen() {
   const buttonLabel = step === 0 ? 'Get Started' : step === 5 ? 'Add First Bet' : 'Continue';
 
   return (
-    <View style={styles.container}>
-      <View style={styles.dotsRow}>
-        {visibleDots.map(i => (
-          <View
-            key={i}
-            style={[styles.dot, step >= i && styles.dotActive]}
-          />
-        ))}
-      </View>
+    <AppBackground>
+      <View style={styles.container}>
+        <View style={styles.dotsRow}>
+          {visibleDots.map(i => (
+            <View
+              key={i}
+              style={[styles.dot, step >= i && styles.dotActive]}
+            />
+          ))}
+        </View>
 
-      <Animated.View style={[styles.center, { opacity: fadeAnim }]}>
-        {renderStep()}
-      </Animated.View>
+        <Animated.View style={[styles.center, { opacity: fadeAnim }]}>
+          {renderStep()}
+        </Animated.View>
 
-      <View style={styles.bottomSection}>
-        <Pressable onPress={handleNext} testID="onboarding-next">
-          <LinearGradient
-            colors={[Colors.gradientPink, Colors.gradientOrange]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.nextBtn}
-          >
-            <Text style={styles.nextBtnText}>{buttonLabel}</Text>
-          </LinearGradient>
-        </Pressable>
+        <View style={styles.bottomSection}>
+          <Pressable onPress={handleNext} testID="onboarding-next">
+            <LinearGradient
+              colors={[Colors.gradientPink, Colors.gradientOrange]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.nextBtn}
+            >
+              <Text style={styles.nextBtnText}>{buttonLabel}</Text>
+            </LinearGradient>
+          </Pressable>
+        </View>
       </View>
-    </View>
+    </AppBackground>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
     paddingHorizontal: 24,
     paddingTop: 80,
     paddingBottom: 50,
@@ -268,7 +287,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.border,
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   dotActive: {
     backgroundColor: Colors.gradientOrange,
@@ -291,12 +310,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
+    shadowColor: Colors.gradientOrange,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
+    elevation: 8,
   },
   heading: {
     color: Colors.textPrimary,
     fontSize: 28,
     fontWeight: '800' as const,
     textAlign: 'center',
+    letterSpacing: -0.5,
   },
   subheading: {
     color: Colors.textSecondary,
@@ -312,17 +337,10 @@ const styles = StyleSheet.create({
   },
   optionCard: {
     width: (SCREEN_W - 80) / 2,
-    backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 22,
     padding: 24,
     alignItems: 'center',
     gap: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  optionCardActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: Colors.cardLight,
   },
   optionLabel: {
     color: Colors.textMuted,
@@ -332,11 +350,10 @@ const styles = StyleSheet.create({
   optionLabelActive: {
     color: Colors.textPrimary,
   },
-  inputRow: {
+  inputCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 20,
     paddingHorizontal: 20,
     paddingVertical: 4,
     marginTop: 8,
@@ -390,16 +407,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   leagueChip: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  leagueChipActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: Colors.cardLight,
   },
   leagueChipText: {
     color: Colors.textMuted,
@@ -414,8 +424,13 @@ const styles = StyleSheet.create({
   },
   nextBtn: {
     paddingVertical: 18,
-    borderRadius: 16,
+    borderRadius: 18,
     alignItems: 'center',
+    shadowColor: Colors.gradientOrange,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 6,
   },
   nextBtnText: {
     color: Colors.white,
