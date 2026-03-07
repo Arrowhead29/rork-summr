@@ -48,6 +48,15 @@ export default function OnboardingScreen() {
     );
   }, []);
 
+  const handleBack = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (step === 5 && trackingMode !== 'units') {
+      animateTransition(3);
+    } else {
+      animateTransition(step - 1);
+    }
+  };
+
   const handleNext = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (step === 0) {
@@ -245,6 +254,11 @@ export default function OnboardingScreen() {
             <Text style={styles.nextBtnText}>{buttonLabel}</Text>
           </LinearGradient>
         </Pressable>
+        {step > 0 && (
+          <Pressable onPress={handleBack} style={styles.backBtn} testID="onboarding-back">
+            <Text style={styles.backBtnText}>Back</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -340,6 +354,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 4,
     marginTop: 8,
+    alignSelf: 'center',
   },
   dollarPrefix: {
     color: Colors.textMuted,
@@ -351,7 +366,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700' as const,
     padding: 12,
-    minWidth: 100,
+    minWidth: 50,
     textAlign: 'center',
   },
   leagueScrollContainer: {
@@ -411,6 +426,16 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     paddingTop: 20,
+    gap: 4,
+  },
+  backBtn: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  backBtnText: {
+    color: Colors.textMuted,
+    fontSize: 16,
+    fontWeight: '600' as const,
   },
   nextBtn: {
     paddingVertical: 18,
