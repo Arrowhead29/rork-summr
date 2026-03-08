@@ -1,8 +1,9 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal, ActivityIndicator } from 'react-native';
 import { Stack } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
@@ -28,6 +29,8 @@ export default function SettingsScreen() {
   const [importMode, setImportMode] = useState<ImportMode>('csv');
   const [importText, setImportText] = useState('');
   const [showSampleCSV, setShowSampleCSV] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [isPickingFile, setIsPickingFile] = useState(false);
 
   const toggleLeague = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -80,7 +83,7 @@ export default function SettingsScreen() {
 
   const handleImport = useCallback(() => {
     if (!importText.trim()) {
-      Alert.alert('Empty', 'Please paste your data first');
+      Alert.alert('No File', 'Please select a file first');
       return;
     }
 
@@ -101,6 +104,7 @@ export default function SettingsScreen() {
       );
       setShowImportModal(false);
       setImportText('');
+      setSelectedFileName(null);
     } else {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Alert.alert(
@@ -110,10 +114,45 @@ export default function SettingsScreen() {
     }
   }, [importText, importMode, importCSV, importJSON]);
 
+  const handlePickFile = useCallback(async () => {
+    try {
+      setIsPickingFile(true);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+      const pickerResult = await DocumentPicker.getDocumentAsync({
+        type: importMode === 'csv'
+          ? ['text/csv', 'text/plain', 'text/comma-separated-values', 'application/csv', '*/*']
+          : ['application/json', 'text/plain', '*/*'],
+        copyToCacheDirectory: true,
+      });
+
+      if (pickerResult.canceled || !pickerResult.assets?.length) {
+        return;
+      }
+
+      const asset = pickerResult.assets[0];
+      console.log('[Import] Picked file:', asset.name, asset.uri);
+
+      const response = await fetch(asset.uri);
+      const text = await response.text();
+
+      console.log('[Import] File content length:', text.length);
+      setImportText(text);
+      setSelectedFileName(asset.name);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      console.error('[Import] File pick error:', err);
+      Alert.alert('Error', 'Could not read the selected file. Please try again.');
+    } finally {
+      setIsPickingFile(false);
+    }
+  }, [importMode]);
+
   const openImportModal = useCallback(() => {
     setImportText('');
     setImportMode('csv');
     setShowSampleCSV(false);
+    setSelectedFileName(null);
     setShowImportModal(true);
   }, []);
 
@@ -305,7 +344,7 @@ export default function SettingsScreen() {
               >
                 <Info size={14} color={Colors.gradientPink} />
                 <Text style={styles.sampleRowText}>
-                  {showSampleCSV ? 'Hide' : 'View'} sample CSV format
+                  {showSampleCSV ? 'Hide' : 'View'} expected CSV format
                 </Text>
               </Pressable>
             )}
@@ -313,39 +352,45 @@ export default function SettingsScreen() {
             {showSampleCSV && importMode === 'csv' && (
               <View style={styles.sampleBox}>
                 <Text style={styles.sampleText} selectable>{generateSampleCSV()}</Text>
-                <Pressable
-                  style={styles.useSampleBtn}
-                  onPress={() => {
-                    setImportText(generateSampleCSV());
-                    setShowSampleCSV(false);
-                  }}
-                >
-                  <Text style={styles.useSampleBtnText}>Use Sample</Text>
-                </Pressable>
               </View>
             )}
 
             <Text style={styles.importHint}>
               {importMode === 'csv'
-                ? 'Paste CSV with headers: sport, betType, odds, stake, result, team, league, sportsbook, note, isFreeBet, date'
-                : 'Paste JSON exported from Summr or an array of bet objects'}
+                ? 'Select a CSV file with headers: sport, betType, odds, stake, result, team, league, sportsbook, note, isFreeBet, date'
+                : 'Select a JSON file exported from Summr or containing an array of bet objects'}
             </Text>
 
-            <TextInput
-              style={styles.importInput}
-              value={importText}
-              onChangeText={setImportText}
-              placeholder={importMode === 'csv'
-                ? 'sport,betType,odds,stake,result\nFootball,Spread,-110,50,win'
-                : '{"bets": [...]}'
-              }
-              placeholderTextColor={Colors.placeholder}
-              multiline
-              textAlignVertical="top"
-              autoCapitalize="none"
-              autoCorrect={false}
-              testID="import-text-input"
-            />
+            <Pressable
+              style={styles.filePicker}
+              onPress={handlePickFile}
+              disabled={isPickingFile}
+              testID="file-picker-btn"
+            >
+              {isPickingFile ? (
+                <ActivityIndicator size="small" color={Colors.gradientPink} />
+              ) : selectedFileName ? (
+                <CheckCircle size={20} color={Colors.win} />
+              ) : (
+                <FolderOpen size={20} color={Colors.gradientPink} />
+              )}
+              <View style={styles.filePickerTextContainer}>
+                <Text style={styles.filePickerLabel}>
+                  {isPickingFile ? 'Opening picker...' : selectedFileName ? 'File selected' : 'Choose file from device'}
+                </Text>
+                {selectedFileName && (
+                  <Text style={styles.filePickerName} numberOfLines={1}>{selectedFileName}</Text>
+                )}
+              </View>
+              {selectedFileName && !isPickingFile && (
+                <Pressable
+                  hitSlop={12}
+                  onPress={() => { setImportText(''); setSelectedFileName(null); }}
+                >
+                  <X size={16} color={Colors.textMuted} />
+                </Pressable>
+              )}
+            </Pressable>
 
             <Pressable
               style={[styles.importBtn, !importText.trim() && styles.importBtnDisabled]}
@@ -631,39 +676,38 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     lineHeight: 16,
   },
-  useSampleBtn: {
-    alignSelf: 'flex-end',
-    marginTop: 8,
-    backgroundColor: Colors.cardLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  useSampleBtnText: {
-    color: Colors.gradientPink,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
+
   importHint: {
     color: Colors.textMuted,
     fontSize: 12,
     lineHeight: 17,
     marginBottom: 10,
   },
-  importInput: {
+  filePicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     backgroundColor: Colors.card,
-    color: Colors.inputText,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 13,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    minHeight: 140,
-    maxHeight: 220,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
+    borderRadius: 14,
+    padding: 16,
     marginBottom: 16,
-    textAlignVertical: 'top',
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderStyle: 'dashed' as const,
+  },
+  filePickerTextContainer: {
+    flex: 1,
+  },
+  filePickerLabel: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '500' as const,
+  },
+  filePickerName: {
+    color: Colors.gradientPink,
+    fontSize: 12,
+    fontWeight: '600' as const,
+    marginTop: 2,
   },
   importBtn: {
     backgroundColor: Colors.win,
