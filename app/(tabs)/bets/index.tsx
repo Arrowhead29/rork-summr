@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -183,62 +184,64 @@ export default function BetsScreen() {
 
   const ListHeader = useMemo(() => (
     <View>
-      <View style={styles.profitCard}>
-        {profitStats.type === 'pending' ? (
-          <View style={styles.profitRow}>
-            <View style={styles.profitItem}>
-              <Text style={styles.profitItemLabel}>Open Wagers</Text>
-              <Text style={[styles.profitItemValue, { color: Colors.push }]}>
+      <View style={styles.profitCardWrap}>
+        <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
+          {profitStats.type === 'pending' ? (
+            <>
+              <Text style={styles.heroLabel}>Open Bets</Text>
+              <Text style={[styles.heroValue, { color: Colors.push }]}>
                 ${fmtMoney(profitStats.openWagers)}
               </Text>
-            </View>
-            <View style={styles.profitDividerV} />
-            <View style={styles.profitItem}>
-              <Text style={styles.profitItemLabel}>Potential Payout</Text>
-              <Text style={[styles.profitItemValue, { color: Colors.win }]}>
-                +${fmtMoney(profitStats.potentialPayout)}
-              </Text>
-            </View>
-            <View style={styles.profitDividerV} />
-            <View style={styles.profitItem}>
-              <Text style={styles.profitItemLabel}>Open Bets</Text>
-              <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-                {profitStats.count.toLocaleString()}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.profitRow}>
-            <View style={styles.profitItem}>
-              <Text style={styles.profitItemLabel}>
+              <View style={styles.heroDivider} />
+              <View style={styles.heroMetricsRow}>
+                <View style={styles.heroMetricItem}>
+                  <Text style={styles.heroMetricLabel}>Pot. Payout</Text>
+                  <Text style={[styles.heroMetricValue, { color: Colors.win }]}>
+                    +${fmtMoney(profitStats.potentialPayout)}
+                  </Text>
+                </View>
+                <View style={styles.heroMetricDivider} />
+                <View style={styles.heroMetricItem}>
+                  <Text style={styles.heroMetricLabel}>Open Bets</Text>
+                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                    {profitStats.count.toLocaleString()}
+                  </Text>
+                </View>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.heroLabel}>
                 {statusFilter === 'all' ? 'All-Time Profit' :
                  statusFilter === 'win' ? 'Total Winnings' :
                  statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
               </Text>
-              <Text style={[styles.profitMainValue, { color: profitColor }]}>
+              <Text style={[styles.heroValue, { color: profitColor }]}>
                 {formatAmount(profitStats.totalProfit)}
               </Text>
-            </View>
-            {statusFilter === 'all' && profitStats.openWagers !== null && (
-              <>
-                <View style={styles.profitDividerV} />
-                <View style={styles.profitItem}>
-                  <Text style={styles.profitItemLabel}>Open Wagers</Text>
-                  <Text style={[styles.profitItemValue, { color: Colors.push }]}>
-                    ${fmtMoney(profitStats.openWagers)}
+              <View style={styles.heroDivider} />
+              <View style={styles.heroMetricsRow}>
+                {statusFilter === 'all' && profitStats.openWagers !== null && (
+                  <>
+                    <View style={styles.heroMetricItem}>
+                      <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+                      <Text style={[styles.heroMetricValue, { color: Colors.push }]}>
+                        ${fmtMoney(profitStats.openWagers)}
+                      </Text>
+                    </View>
+                    <View style={styles.heroMetricDivider} />
+                  </>
+                )}
+                <View style={styles.heroMetricItem}>
+                  <Text style={styles.heroMetricLabel}>Bets</Text>
+                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                    {profitStats.count.toLocaleString()}
                   </Text>
                 </View>
-              </>
-            )}
-            <View style={styles.profitDividerV} />
-            <View style={styles.profitItem}>
-              <Text style={styles.profitItemLabel}>Bets</Text>
-              <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-                {profitStats.count.toLocaleString()}
-              </Text>
-            </View>
-          </View>
-        )}
+              </View>
+            </>
+          )}
+        </LinearGradient>
       </View>
 
       <Pressable
@@ -418,43 +421,56 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: Colors.textPrimary,
   },
-  profitCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
+  profitCardWrap: {
     marginBottom: 4,
-    paddingVertical: 16,
-    paddingHorizontal: 12,
   },
-  profitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
+  profitGradient: {
+    borderRadius: 20,
+    padding: 16,
   },
-  profitItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  profitDividerV: {
-    width: 1,
-    height: 36,
-    backgroundColor: Colors.border,
-  },
-  profitItemLabel: {
+  heroLabel: {
     color: Colors.textMuted,
     fontSize: 11,
     fontWeight: '500' as const,
     textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  heroValue: {
+    fontSize: 32,
+    fontWeight: '800' as const,
+    letterSpacing: -1,
+    marginBottom: 2,
+  },
+  heroDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: 12,
+  },
+  heroMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  heroMetricItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+  },
+  heroMetricDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: Colors.border,
+  },
+  heroMetricLabel: {
+    color: Colors.textMuted,
+    fontSize: 10,
+    fontWeight: '500' as const,
+    textTransform: 'uppercase' as const,
     letterSpacing: 0.5,
   },
-  profitItemValue: {
-    fontSize: 18,
+  heroMetricValue: {
+    fontSize: 15,
     fontWeight: '700' as const,
-  },
-  profitMainValue: {
-    fontSize: 22,
-    fontWeight: '800' as const,
-    letterSpacing: -0.5,
   },
   listContent: {
     padding: 16,

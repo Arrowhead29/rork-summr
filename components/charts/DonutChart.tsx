@@ -86,7 +86,7 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
           })}
         </Svg>
         <View style={[StyleSheet.absoluteFill, styles.centerLabel]}>
-          <Text style={styles.centerValue}>{total}</Text>
+          <Text style={styles.centerValue}>{total.toLocaleString()}</Text>
           <Text style={styles.centerCaption}>bets</Text>
         </View>
       </View>
@@ -95,7 +95,7 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
           <View key={item.label} style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }]} />
             <Text style={styles.legendLabel} numberOfLines={1}>{item.label}</Text>
-            <Text style={styles.legendCount}>{item.count}</Text>
+            <Text style={styles.legendCount}>{item.count.toLocaleString()}</Text>
           </View>
         ))}
       </View>

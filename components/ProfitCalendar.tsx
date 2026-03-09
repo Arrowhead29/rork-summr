@@ -182,18 +182,22 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                   {day}
                 </Text>
                 {isZero && (
-                  <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
-                    $0.00
-                  </Text>
+                  <View style={styles.profitCenter}>
+                    <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
+                      $0.00
+                    </Text>
+                  </View>
                 )}
                 {hasProfit && !isZero && (
-                  <Text style={[
-                    styles.profitText,
-                    isWin && styles.winProfitText,
-                    isLoss && styles.lossProfitText,
-                  ]} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatAmount(profit!)}
-                  </Text>
+                  <View style={styles.profitCenter}>
+                    <Text style={[
+                      styles.profitText,
+                      isWin && styles.winProfitText,
+                      isLoss && styles.lossProfitText,
+                    ]} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatAmount(profit!)}
+                    </Text>
+                  </View>
                 )}
               </View>
             );
@@ -265,10 +269,19 @@ const styles = StyleSheet.create({
     width: CELL_SIZE,
     height: CELL_SIZE,
     borderRadius: 8,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+    backgroundColor: Colors.backgroundLight,
+    padding: 3,
+  },
+  profitCenter: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundLight,
-    padding: 2,
   },
   todayCell: {
     borderWidth: 1.5,
@@ -286,6 +299,7 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '800' as const,
     lineHeight: 11,
+    zIndex: 1,
   },
   todayDayNum: {
     color: Colors.gradientYellow,
