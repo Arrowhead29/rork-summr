@@ -329,8 +329,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
           </Pressable>
         </View>
 
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={10}>
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}>
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
               <Calendar size={18} color={Colors.textMuted} />
@@ -458,7 +458,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave} testID="save-bet">
                 <LinearGradient
-                  colors={[Colors.gradientPink, Colors.gradientOrange]}
+                  colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                  locations={[0, 0.35, 1]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.saveBtn}
@@ -602,7 +603,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    overflow: 'hidden',
   },
   handleBar: {
     width: 40,
