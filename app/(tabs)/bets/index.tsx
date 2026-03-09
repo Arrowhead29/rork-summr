@@ -104,18 +104,33 @@ export default function BetsScreen() {
     return list;
   }, [bets, statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
 
-  const profitStats = useMemo(() => {
-    if (statusFilter === 'pending') {
-      const openWagers = filteredBets.reduce((sum, b) => sum + b.stakeAmount, 0);
-      const potentialPayout = filteredBets.reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
-      return { type: 'pending' as const, openWagers, potentialPayout, count: filteredBets.length };
+  const cardStats = useMemo(() => {
+    const allSettled = bets.filter(b => b.result !== 'pending');
+    const allTimeProfit = allSettled.reduce((sum, b) => sum + b.profit, 0);
+
+    const filteredSettled = filteredBets.filter(b => b.result !== 'pending');
+    const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
+
+    const allPending = bets.filter(b => b.result === 'pending');
+    const openWagers = allPending.reduce((sum, b) => sum + b.stakeAmount, 0);
+    const potentialPayout = allPending.reduce(
+      (sum, b) => sum + calculateToWin(b.odds, b.stakeAmount),
+      0
+    );
+
+    return { allTimeProfit, periodProfit, openWagers, potentialPayout };
+  }, [bets, filteredBets]);
+
+  const periodLabel = useMemo(() => {
+    switch (dateFilter) {
+      case 'today': return "Today's Net";
+      case 'yesterday': return "Yesterday's Net";
+      case 'week': return "Week's Net";
+      case 'month': return "Month's Net";
+      case 'year': return "Year's Net";
+      default: return "Period Net";
     }
-    const settled = filteredBets.filter(b => b.result !== 'pending');
-    const pending = filteredBets.filter(b => b.result === 'pending');
-    const totalProfit = settled.reduce((sum, b) => sum + b.profit, 0);
-    const openWagers = statusFilter === 'all' ? pending.reduce((sum, b) => sum + b.stakeAmount, 0) : 0;
-    return { type: 'settled' as const, totalProfit, count: filteredBets.length, openWagers: statusFilter === 'all' ? openWagers : null };
-  }, [filteredBets, statusFilter]);
+  }, [dateFilter]);
 
   const formatAmount = useCallback((amount: number) => {
     if (settings.trackingMode === 'units') {
@@ -126,6 +141,15 @@ export default function BetsScreen() {
     }
     const sign = amount >= 0 ? '+' : '-';
     return `${sign}$${fmtMoney(amount)}`;
+  }, [settings.trackingMode, settings.unitSize]);
+
+  const formatAmountAbs = useCallback((amount: number) => {
+    if (settings.trackingMode === 'units') {
+      const unitSize = settings.unitSize ?? 25;
+      const units = unitSize > 0 ? Math.abs(amount) / unitSize : 0;
+      return `${units.toFixed(2)}u`;
+    }
+    return `$${fmtMoney(Math.abs(amount))}`;
   }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
@@ -166,13 +190,6 @@ export default function BetsScreen() {
     />
   ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus]);
 
-  const profitColor = useMemo(() => {
-    if (profitStats.type === 'pending') return Colors.push;
-    if (profitStats.totalProfit > 0) return Colors.win;
-    if (profitStats.totalProfit < 0) return Colors.loss;
-    return Colors.textMuted;
-  }, [profitStats]);
-
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (statusFilter !== 'all') count++;
@@ -182,65 +199,40 @@ export default function BetsScreen() {
     return count;
   }, [statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
 
+  const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
+  const periodProfitColor = cardStats.periodProfit > 0 ? Colors.win : cardStats.periodProfit < 0 ? Colors.loss : Colors.textMuted;
+
   const ListHeader = useMemo(() => (
     <View>
       <View style={styles.profitCardWrap}>
         <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-          {profitStats.type === 'pending' ? (
-            <>
-              <Text style={styles.heroLabel}>Open Bets</Text>
-              <Text style={[styles.heroValue, { color: Colors.push }]}>
-                ${fmtMoney(profitStats.openWagers)}
+          <Text style={styles.heroLabel}>All-Time Net</Text>
+          <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
+            {formatAmount(cardStats.allTimeProfit)}
+          </Text>
+          <View style={styles.heroDivider} />
+          <View style={styles.heroMetricsRow}>
+            <View style={styles.heroMetricItem}>
+              <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
+              <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
+                {formatAmount(cardStats.periodProfit)}
               </Text>
-              <View style={styles.heroDivider} />
-              <View style={styles.heroMetricsRow}>
-                <View style={styles.heroMetricItem}>
-                  <Text style={styles.heroMetricLabel}>Potential</Text>
-                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                    +${fmtMoney(profitStats.potentialPayout)}
-                  </Text>
-                </View>
-                <View style={styles.heroMetricDivider} />
-                <View style={styles.heroMetricItem}>
-                  <Text style={styles.heroMetricLabel}>Open Bets</Text>
-                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                    {profitStats.count.toLocaleString()}
-                  </Text>
-                </View>
-              </View>
-            </>
-          ) : (
-            <>
-              <Text style={styles.heroLabel}>
-                {statusFilter === 'all' ? 'All-Time Net' :
-                 statusFilter === 'win' ? 'Total Winnings' :
-                 statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
+            </View>
+            <View style={styles.heroMetricDivider} />
+            <View style={styles.heroMetricItem}>
+              <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+              <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                {formatAmountAbs(cardStats.openWagers)}
               </Text>
-              <Text style={[styles.heroValue, { color: profitColor }]}>
-                {formatAmount(profitStats.totalProfit)}
+            </View>
+            <View style={styles.heroMetricDivider} />
+            <View style={styles.heroMetricItem}>
+              <Text style={styles.heroMetricLabel}>Potential</Text>
+              <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                {formatAmountAbs(cardStats.potentialPayout)}
               </Text>
-              <View style={styles.heroDivider} />
-              <View style={styles.heroMetricsRow}>
-                {statusFilter === 'all' && profitStats.openWagers !== null && (
-                  <>
-                    <View style={styles.heroMetricItem}>
-                      <Text style={styles.heroMetricLabel}>Open Wagers</Text>
-                      <Text style={[styles.heroMetricValue, { color: Colors.push }]}>
-                        ${fmtMoney(profitStats.openWagers)}
-                      </Text>
-                    </View>
-                    <View style={styles.heroMetricDivider} />
-                  </>
-                )}
-                <View style={styles.heroMetricItem}>
-                  <Text style={styles.heroMetricLabel}>Bets</Text>
-                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                    {profitStats.count.toLocaleString()}
-                  </Text>
-                </View>
-              </View>
-            </>
-          )}
+            </View>
+          </View>
         </LinearGradient>
       </View>
 
@@ -343,7 +335,7 @@ export default function BetsScreen() {
         </View>
       )}
     </View>
-  ), [profitStats, profitColor, statusFilter, formatAmount, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter]);
+  ), [cardStats, allTimeProfitColor, periodProfitColor, periodLabel, formatAmount, formatAmountAbs, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter, statusFilter]);
 
   return (
     <View style={styles.container}>
