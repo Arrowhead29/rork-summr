@@ -128,7 +128,7 @@ export default function BetsScreen() {
       case 'week': return "Week's Net";
       case 'month': return "Month's Net";
       case 'year': return "Year's Net";
-      default: return "Period Net";
+      default: return "Today's Net";
     }
   }, [dateFilter]);
 
@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
-    paddingTop: 8,
+    paddingTop: 16,
   },
   emptyState: {
     alignItems: 'center',
