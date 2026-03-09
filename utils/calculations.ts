@@ -115,6 +115,38 @@ export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: numbe
   });
 }
 
+export function getProfitByLeague(bets: Bet[]): { league: string; profit: number }[] {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      const league = b.league || b.sport || 'Other';
+      map.set(league, (map.get(league) ?? 0) + b.profit);
+    });
+  return Array.from(map.entries())
+    .map(([league, profit]) => ({ league, profit }))
+    .sort((a, b) => b.profit - a.profit);
+}
+
+export function getTodayProfit(bets: Bet[]): number {
+  const todayKey = new Date().toISOString().split('T')[0];
+  return bets
+    .filter(b => b.result !== 'pending' && b.placedAt.startsWith(todayKey))
+    .reduce((sum, b) => sum + b.profit, 0);
+}
+
+export function getOpenWagers(bets: Bet[]): number {
+  return bets
+    .filter(b => b.result === 'pending')
+    .reduce((sum, b) => sum + b.stakeAmount, 0);
+}
+
+export function getPotentialPayout(bets: Bet[]): number {
+  return bets
+    .filter(b => b.result === 'pending')
+    .reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
+}
+
 export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): string {
   if (stake <= 0 || toWin <= 0) return '';
   if (toWin >= stake) {

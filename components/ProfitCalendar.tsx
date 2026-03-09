@@ -30,6 +30,16 @@ function getDailyProfitMap(bets: Bet[]): Map<string, number> {
   return map;
 }
 
+function getDailyBetDays(bets: Bet[]): Set<string> {
+  const set = new Set<string>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      set.add(b.placedAt.split('T')[0]);
+    });
+  return set;
+}
+
 function toDateKey(year: number, month: number, day: number): string {
   const mm = String(month + 1).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
@@ -42,6 +52,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const [month, setMonth] = useState(today.getMonth());
 
   const dailyMap = useMemo(() => getDailyProfitMap(bets), [bets]);
+  const betDays = useMemo(() => getDailyBetDays(bets), [bets]);
 
   const calendarDays = useMemo(() => {
     const firstDay = new Date(year, month, 1).getDay();
@@ -55,6 +66,16 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     }
     return cells;
   }, [year, month]);
+
+  const monthTotal = useMemo(() => {
+    let total = 0;
+    const mm = String(month + 1).padStart(2, '0');
+    const prefix = `${year}-${mm}-`;
+    dailyMap.forEach((profit, key) => {
+      if (key.startsWith(prefix)) total += profit;
+    });
+    return total;
+  }, [dailyMap, year, month]);
 
   const prevMonth = useCallback(() => {
     if (month === 0) { setMonth(11); setYear(y => y - 1); }
@@ -72,14 +93,28 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
       const sign = units >= 0 ? '+' : '';
-      return `${sign}${units.toFixed(1)}u`;
+      return `${sign}${units.toFixed(2)}u`;
     }
     const sign = amount >= 0 ? '+' : '-';
     const abs = Math.abs(amount);
-    return abs >= 1000
-      ? `${sign}$${(abs / 1000).toFixed(1)}k`
-      : `${sign}$${abs.toFixed(0)}`;
+    if (abs >= 1000) {
+      return `${sign}$${(abs / 1000).toFixed(1)}k`;
+    }
+    return `${sign}$${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
+
+  const formatMonthTotal = useCallback((amount: number) => {
+    if (trackingMode === 'units') {
+      const units = unitSize > 0 ? amount / unitSize : 0;
+      const sign = units >= 0 ? '+' : '';
+      return `${sign}${units.toFixed(2)}u`;
+    }
+    const sign = amount >= 0 ? '+' : '-';
+    const abs = Math.abs(amount);
+    return `${sign}$${abs.toFixed(2)}`;
+  }, [trackingMode, unitSize]);
+
+  const isMonthPositive = monthTotal >= 0;
 
   const weeks: (number | null)[][] = [];
   for (let i = 0; i < calendarDays.length; i += 7) {
@@ -92,7 +127,12 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
         <TouchableOpacity onPress={prevMonth} style={styles.navBtn} testID="cal-prev">
           <ChevronLeft size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
-        <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
+        <View style={styles.headerCenter}>
+          <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
+          <Text style={[styles.monthTotal, { color: isMonthPositive ? Colors.win : Colors.loss }]}>
+            {formatMonthTotal(monthTotal)}
+          </Text>
+        </View>
         <TouchableOpacity onPress={nextMonth} style={styles.navBtn} testID="cal-next">
           <ChevronRight size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
@@ -115,9 +155,11 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
             const key = toDateKey(year, month, day);
             const profit = dailyMap.get(key);
             const isToday = key === todayKey;
-            const hasData = profit !== undefined;
-            const isWin = hasData && profit! > 0;
-            const isLoss = hasData && profit! < 0;
+            const hasBets = betDays.has(key);
+            const hasProfit = profit !== undefined;
+            const isWin = hasProfit && profit! > 0;
+            const isLoss = hasProfit && profit! < 0;
+            const isZero = hasBets && hasProfit && profit === 0;
 
             return (
               <View
@@ -138,7 +180,12 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                 ]}>
                   {day}
                 </Text>
-                {hasData && profit !== 0 && (
+                {isZero && (
+                  <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
+                    $0.00
+                  </Text>
+                )}
+                {hasProfit && !isZero && (
                   <Text style={[
                     styles.profitText,
                     isWin && styles.winProfitText,
@@ -169,6 +216,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 14,
   },
+  headerCenter: {
+    alignItems: 'center',
+    gap: 2,
+  },
   navBtn: {
     width: 32,
     height: 32,
@@ -182,6 +233,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700' as const,
     letterSpacing: 0.2,
+  },
+  monthTotal: {
+    fontSize: 13,
+    fontWeight: '600' as const,
   },
   dayHeaderRow: {
     flexDirection: 'row',
@@ -209,10 +264,10 @@ const styles = StyleSheet.create({
     width: CELL_SIZE,
     height: CELL_SIZE,
     borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
     backgroundColor: Colors.backgroundLight,
-    paddingVertical: 2,
+    padding: 3,
   },
   todayCell: {
     borderWidth: 1.5,
@@ -227,9 +282,9 @@ const styles = StyleSheet.create({
   },
   dayNum: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: '600' as const,
-    lineHeight: 13,
+    lineHeight: 11,
   },
   todayDayNum: {
     color: Colors.gradientYellow,
@@ -241,7 +296,13 @@ const styles = StyleSheet.create({
     color: Colors.loss,
   },
   profitText: {
-    fontSize: 8.5,
+    fontSize: 8,
+    fontWeight: '700' as const,
+    marginTop: 1,
+    color: Colors.textMuted,
+  },
+  zeroProfitText: {
+    fontSize: 8,
     fontWeight: '700' as const,
     marginTop: 1,
     color: Colors.textMuted,
@@ -251,8 +312,5 @@ const styles = StyleSheet.create({
   },
   lossProfitText: {
     color: Colors.loss,
-  },
-  pushProfitText: {
-    color: Colors.push,
   },
 });

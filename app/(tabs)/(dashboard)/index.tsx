@@ -11,8 +11,11 @@ import {
   calculateROI,
   calculateWinRate,
   getProfitOverTime,
-  getProfitBySport,
+  getProfitByLeague,
   getLeagueDistribution,
+  getTodayProfit,
+  getOpenWagers,
+  getPotentialPayout,
   formatCurrency,
   formatUnits,
 } from '@/utils/calculations';
@@ -35,12 +38,14 @@ export default function DashboardScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const totalProfit = useMemo(() => calculateTotalProfit(bets), [bets]);
+  const todayProfit = useMemo(() => getTodayProfit(bets), [bets]);
+  const openWagers = useMemo(() => getOpenWagers(bets), [bets]);
+  const potentialPayout = useMemo(() => getPotentialPayout(bets), [bets]);
   const roi = useMemo(() => calculateROI(bets), [bets]);
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
   const settledCount = useMemo(() => bets.filter(b => b.result !== 'pending').length, [bets]);
-  const openCount = useMemo(() => bets.filter(b => b.result === 'pending').length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
-  const profitBySport = useMemo(() => getProfitBySport(bets), [bets]);
+  const profitByLeague = useMemo(() => getProfitByLeague(bets), [bets]);
   const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);
 
   useEffect(() => {
@@ -48,16 +53,23 @@ export default function DashboardScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const profitDisplay = settings.trackingMode === 'dollars'
-    ? formatCurrency(totalProfit)
-    : formatUnits(totalProfit, settings.unitSize);
+  const fmt = (amount: number, showSign = true) => {
+    if (settings.trackingMode === 'units') {
+      return formatUnits(amount, settings.unitSize);
+    }
+    if (!showSign) {
+      return `$${Math.abs(amount).toFixed(2)}`;
+    }
+    return formatCurrency(amount);
+  };
 
-  const sportBarData = useMemo(
-    () => profitBySport.slice(0, 6).map(s => ({ label: s.sport, value: s.profit })),
-    [profitBySport]
+  const leagueBarData = useMemo(
+    () => profitByLeague.slice(0, 6).map(s => ({ label: s.league, value: s.profit })),
+    [profitByLeague]
   );
 
   const isPositive = totalProfit >= 0;
+  const isTodayPositive = todayProfit >= 0;
 
   return (
     <View style={styles.container}>
@@ -71,16 +83,34 @@ export default function DashboardScreen() {
             colors={[Colors.cardLight, Colors.card]}
             style={styles.heroGradient}
           >
-            <Text style={styles.heroLabel}>Total Profit</Text>
-            <View style={styles.profitRow}>
-              <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
-                {profitDisplay}
-              </Text>
-            </View>
-            <View style={styles.heroSubRow}>
-              <Text style={styles.heroSubText}>
-                {settledCount} settled • {openCount} open
-              </Text>
+            <Text style={styles.heroSectionLabel}>All-Time Profit</Text>
+            <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
+              {fmt(totalProfit)}
+            </Text>
+
+            <View style={styles.divider} />
+
+            <View style={styles.metricsRow}>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Today's P&L</Text>
+                <Text style={[styles.metricValue, { color: isTodayPositive ? Colors.win : Colors.loss }]}>
+                  {fmt(todayProfit)}
+                </Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Open Wagers</Text>
+                <Text style={styles.metricValueNeutral}>
+                  {fmt(openWagers, false)}
+                </Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Pot. Payout</Text>
+                <Text style={[styles.metricValue, { color: Colors.push }]}>
+                  {fmt(potentialPayout, false)}
+                </Text>
+              </View>
             </View>
           </LinearGradient>
         </Animated.View>
@@ -94,7 +124,7 @@ export default function DashboardScreen() {
         {bets.length > 0 && (
           <>
             <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Daily P&L Calendar</Text>
+              <Text style={styles.chartTitle}>Calendar</Text>
               <ProfitCalendar
                 bets={bets}
                 trackingMode={settings.trackingMode}
@@ -108,8 +138,8 @@ export default function DashboardScreen() {
             </View>
 
             <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit by Sport</Text>
-              <BarChart data={sportBarData} width={CHART_W} height={160} />
+              <Text style={styles.chartTitle}>Profit by League</Text>
+              <BarChart data={leagueBarData} width={CHART_W} height={160} />
             </View>
 
             <View style={styles.chartCard}>
@@ -150,30 +180,56 @@ const styles = StyleSheet.create({
   },
   heroGradient: {
     borderRadius: 20,
-    padding: 24,
+    padding: 20,
   },
-  heroLabel: {
-    color: Colors.textSecondary,
-    fontSize: 14,
+  heroSectionLabel: {
+    color: Colors.textMuted,
+    fontSize: 12,
     fontWeight: '500' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
     marginBottom: 6,
-  },
-  profitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
   },
   profitValue: {
     fontSize: 38,
     fontWeight: '800' as const,
     letterSpacing: -1,
+    marginBottom: 4,
   },
-  heroSubRow: {
-    marginTop: 10,
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: 14,
   },
-  heroSubText: {
+  metricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  metricItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+  metricDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: Colors.border,
+  },
+  metricLabel: {
     color: Colors.textMuted,
-    fontSize: 13,
+    fontSize: 10,
+    fontWeight: '500' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.5,
+  },
+  metricValue: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+  },
+  metricValueNeutral: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: Colors.textPrimary,
   },
   statsRow: {
     flexDirection: 'row',
