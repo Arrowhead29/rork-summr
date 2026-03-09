@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600' as const,
     width: 64,
-    textAlign: 'right' as const,
+    textAlign: 'center' as const,
     borderWidth: 1,
     borderColor: Colors.border,
   },
