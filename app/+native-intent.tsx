@@ -1,8 +1,8 @@
 export function redirectSystemPath({
   path,
-  initial,
+  initial: _initial,
 }: { path: string; initial: boolean }) {
-  if (path === '/add-bet' || path === '/bet-detail' || path === '/onboarding') {
+  if (path === '/bet-detail' || path === '/onboarding') {
     return path;
   }
   return '/';
