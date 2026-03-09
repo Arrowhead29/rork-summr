@@ -19,6 +19,7 @@ import StatCard from '@/components/StatCard';
 import LineChart from '@/components/charts/LineChart';
 import BarChart from '@/components/charts/BarChart';
 import DonutChart from '@/components/charts/DonutChart';
+import ProfitCalendar from '@/components/ProfitCalendar';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
@@ -91,6 +92,15 @@ export default function DashboardScreen() {
 
         {bets.length > 0 && (
           <>
+            <View style={styles.chartCard}>
+              <Text style={styles.chartTitle}>Daily P&L Calendar</Text>
+              <ProfitCalendar
+                bets={bets}
+                trackingMode={settings.trackingMode}
+                unitSize={settings.unitSize}
+              />
+            </View>
+
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit Over Time</Text>
               <LineChart data={profitOverTime} width={CHART_W} height={180} />

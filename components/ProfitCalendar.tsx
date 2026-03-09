@@ -1,0 +1,259 @@
+import React, { useMemo, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Colors } from '@/constants/colors';
+import { Bet } from '@/types/bet';
+
+interface Props {
+  bets: Bet[];
+  trackingMode: 'dollars' | 'units';
+  unitSize: number;
+}
+
+const { width: SCREEN_W } = Dimensions.get('window');
+const CELL_SIZE = Math.floor((SCREEN_W - 32 - 36 - 12) / 7);
+
+const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const MONTHS = [
+  'January','February','March','April','May','June',
+  'July','August','September','October','November','December',
+];
+
+function getDailyProfitMap(bets: Bet[]): Map<string, number> {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      const day = b.placedAt.split('T')[0];
+      map.set(day, (map.get(day) ?? 0) + b.profit);
+    });
+  return map;
+}
+
+function toDateKey(year: number, month: number, day: number): string {
+  const mm = String(month + 1).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return `${year}-${mm}-${dd}`;
+}
+
+export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) {
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth());
+
+  const dailyMap = useMemo(() => getDailyProfitMap(bets), [bets]);
+
+  const calendarDays = useMemo(() => {
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < firstDay; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    const remainder = cells.length % 7;
+    if (remainder !== 0) {
+      for (let i = 0; i < 7 - remainder; i++) cells.push(null);
+    }
+    return cells;
+  }, [year, month]);
+
+  const prevMonth = useCallback(() => {
+    if (month === 0) { setMonth(11); setYear(y => y - 1); }
+    else setMonth(m => m - 1);
+  }, [month]);
+
+  const nextMonth = useCallback(() => {
+    if (month === 11) { setMonth(0); setYear(y => y + 1); }
+    else setMonth(m => m + 1);
+  }, [month]);
+
+  const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
+
+  const formatAmount = useCallback((amount: number) => {
+    if (trackingMode === 'units') {
+      const units = unitSize > 0 ? amount / unitSize : 0;
+      const sign = units >= 0 ? '+' : '';
+      return `${sign}${units.toFixed(1)}u`;
+    }
+    const sign = amount >= 0 ? '+' : '-';
+    const abs = Math.abs(amount);
+    return abs >= 1000
+      ? `${sign}$${(abs / 1000).toFixed(1)}k`
+      : `${sign}$${abs.toFixed(0)}`;
+  }, [trackingMode, unitSize]);
+
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < calendarDays.length; i += 7) {
+    weeks.push(calendarDays.slice(i, i + 7));
+  }
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={prevMonth} style={styles.navBtn} testID="cal-prev">
+          <ChevronLeft size={18} color={Colors.textSecondary} />
+        </TouchableOpacity>
+        <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
+        <TouchableOpacity onPress={nextMonth} style={styles.navBtn} testID="cal-next">
+          <ChevronRight size={18} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.dayHeaderRow}>
+        {DAYS.map(d => (
+          <View key={d} style={styles.dayHeaderCell}>
+            <Text style={styles.dayHeaderText}>{d}</Text>
+          </View>
+        ))}
+      </View>
+
+      {weeks.map((week, wi) => (
+        <View key={wi} style={styles.weekRow}>
+          {week.map((day, di) => {
+            if (day === null) {
+              return <View key={di} style={styles.emptyCell} />;
+            }
+            const key = toDateKey(year, month, day);
+            const profit = dailyMap.get(key);
+            const isToday = key === todayKey;
+            const hasData = profit !== undefined;
+            const isWin = hasData && profit > 0;
+            const isLoss = hasData && profit < 0;
+
+            return (
+              <View
+                key={di}
+                testID={`cal-day-${key}`}
+                style={[
+                  styles.cell,
+                  isToday && styles.todayCell,
+                  isWin && styles.winCell,
+                  isLoss && styles.lossCell,
+                ]}
+              >
+                <Text style={[
+                  styles.dayNum,
+                  isToday && styles.todayDayNum,
+                  isWin && styles.winDayNum,
+                  isLoss && styles.lossDayNum,
+                ]}>
+                  {day}
+                </Text>
+                {hasData && (
+                  <Text style={[
+                    styles.profitText,
+                    isWin && styles.winProfitText,
+                    isLoss && styles.lossProfitText,
+                    profit === 0 && styles.pushProfitText,
+                  ]} numberOfLines={1} adjustsFontSizeToFit>
+                    {formatAmount(profit)}
+                  </Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  navBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Colors.cardLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthLabel: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700' as const,
+    letterSpacing: 0.2,
+  },
+  dayHeaderRow: {
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+  dayHeaderCell: {
+    width: CELL_SIZE,
+    alignItems: 'center',
+    paddingBottom: 4,
+  },
+  dayHeaderText: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600' as const,
+  },
+  weekRow: {
+    flexDirection: 'row',
+    marginBottom: 3,
+  },
+  emptyCell: {
+    width: CELL_SIZE,
+    height: CELL_SIZE,
+  },
+  cell: {
+    width: CELL_SIZE,
+    height: CELL_SIZE,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.backgroundLight,
+    paddingVertical: 2,
+  },
+  todayCell: {
+    borderWidth: 1.5,
+    borderColor: Colors.gradientYellow,
+    backgroundColor: 'rgba(244,123,32,0.08)',
+  },
+  winCell: {
+    backgroundColor: 'rgba(63,233,151,0.12)',
+  },
+  lossCell: {
+    backgroundColor: 'rgba(255,107,107,0.12)',
+  },
+  dayNum: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '600' as const,
+    lineHeight: 13,
+  },
+  todayDayNum: {
+    color: Colors.gradientYellow,
+  },
+  winDayNum: {
+    color: Colors.win,
+  },
+  lossDayNum: {
+    color: Colors.loss,
+  },
+  profitText: {
+    fontSize: 8.5,
+    fontWeight: '700' as const,
+    marginTop: 1,
+    color: Colors.textMuted,
+  },
+  winProfitText: {
+    color: Colors.win,
+  },
+  lossProfitText: {
+    color: Colors.loss,
+  },
+  pushProfitText: {
+    color: Colors.push,
+  },
+});
