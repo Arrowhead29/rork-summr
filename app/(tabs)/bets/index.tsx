@@ -24,7 +24,7 @@ const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
 ];
 
 const DATE_FILTERS: { label: string; value: DateRange }[] = [
-  { label: 'All Time', value: 'all' },
+  { label: 'All', value: 'all' },
   { label: 'Today', value: 'today' },
   { label: 'Yesterday', value: 'yesterday' },
   { label: 'Prev Week', value: 'week' },
@@ -263,20 +263,6 @@ export default function BetsScreen() {
       {filtersExpanded && (
         <View style={styles.filtersContainer}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {STATUS_FILTERS.map(f => (
-              <Pressable
-                key={f.value}
-                style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
-                onPress={() => handleStatusFilter(f.value)}
-              >
-                <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
-                  {f.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
             {DATE_FILTERS.map(f => (
               <Pressable
                 key={f.value}
@@ -290,6 +276,20 @@ export default function BetsScreen() {
             ))}
           </ScrollView>
 
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {STATUS_FILTERS.map(f => (
+              <Pressable
+                key={f.value}
+                style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+                onPress={() => handleStatusFilter(f.value)}
+              >
+                <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
           {availableLeagues.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               <Pressable
@@ -297,7 +297,7 @@ export default function BetsScreen() {
                 onPress={() => handleLeagueFilter('all')}
               >
                 <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>
-                  All Leagues
+                  All
                 </Text>
               </Pressable>
               {availableLeagues.map(l => (
@@ -321,7 +321,7 @@ export default function BetsScreen() {
                 onPress={() => handleSportsbookFilter('all')}
               >
                 <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>
-                  All Books
+                  All
                 </Text>
               </Pressable>
               {availableSportsbooks.map(s => (
@@ -403,9 +403,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: Colors.card,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   filterChipActive: {
-    backgroundColor: Colors.gradientPink,
+    borderColor: Colors.gradientPink,
+    backgroundColor: Colors.cardLight,
   },
   filterText: {
     color: Colors.textSecondary,
@@ -413,7 +416,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   filterTextActive: {
-    color: Colors.white,
+    color: Colors.textPrimary,
   },
   profitCard: {
     backgroundColor: Colors.card,

@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   freeBadgeText: {
-    color: Colors.white,
+    color: '#9CA3AF',
     fontSize: 9,
     fontWeight: '700' as const,
   },
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
     maxWidth: 120,
   },
   noteBadgeText: {
-    color: Colors.white,
+    color: '#9CA3AF',
     fontSize: 9,
     fontWeight: '700' as const,
   },
