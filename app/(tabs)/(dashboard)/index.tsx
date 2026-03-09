@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BarChart2 } from 'lucide-react-native';
 
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -11,7 +12,7 @@ import {
   calculateWinRate,
   getProfitOverTime,
   getProfitBySport,
-  getBetTypeDistribution,
+  getLeagueDistribution,
   formatCurrency,
   formatUnits,
 } from '@/utils/calculations';
@@ -40,7 +41,7 @@ export default function DashboardScreen() {
   const openCount = useMemo(() => bets.filter(b => b.result === 'pending').length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
   const profitBySport = useMemo(() => getProfitBySport(bets), [bets]);
-  const betTypeDistribution = useMemo(() => getBetTypeDistribution(bets), [bets]);
+  const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -112,15 +113,17 @@ export default function DashboardScreen() {
             </View>
 
             <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Bet Type Distribution</Text>
-              <DonutChart data={betTypeDistribution} size={180} />
+              <Text style={styles.chartTitle}>League Distribution</Text>
+              <DonutChart data={leagueDistribution} size={180} />
             </View>
           </>
         )}
 
         {bets.length === 0 && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>📊</Text>
+            <View style={styles.emptyIcon}>
+              <BarChart2 size={44} color={Colors.textMuted} />
+            </View>
             <Text style={styles.emptyTitle}>No bets yet</Text>
             <Text style={styles.emptySubtitle}>
               Tap the + button to add your first bet and start tracking your performance
@@ -194,8 +197,7 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
     paddingHorizontal: 32,
   },
-  emptyEmoji: {
-    fontSize: 48,
+  emptyIcon: {
     marginBottom: 16,
   },
   emptyTitle: {

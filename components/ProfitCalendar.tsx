@@ -116,8 +116,8 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
             const profit = dailyMap.get(key);
             const isToday = key === todayKey;
             const hasData = profit !== undefined;
-            const isWin = hasData && profit > 0;
-            const isLoss = hasData && profit < 0;
+            const isWin = hasData && profit! > 0;
+            const isLoss = hasData && profit! < 0;
 
             return (
               <View
@@ -138,14 +138,13 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                 ]}>
                   {day}
                 </Text>
-                {hasData && (
+                {hasData && profit !== 0 && (
                   <Text style={[
                     styles.profitText,
                     isWin && styles.winProfitText,
                     isLoss && styles.lossProfitText,
-                    profit === 0 && styles.pushProfitText,
                   ]} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatAmount(profit)}
+                    {formatAmount(profit!)}
                   </Text>
                 )}
               </View>

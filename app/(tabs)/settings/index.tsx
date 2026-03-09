@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle, Trophy, BarChart2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
@@ -217,7 +217,7 @@ export default function SettingsScreen() {
           >
             <View style={styles.menuLeft}>
               <View style={styles.iconBox}>
-                <Text style={styles.iconEmoji}>🏆</Text>
+                <Trophy size={16} color={Colors.gradientYellow} />
               </View>
               <View>
                 <Text style={styles.menuText}>Leagues</Text>
@@ -240,7 +240,7 @@ export default function SettingsScreen() {
           >
             <View style={styles.menuLeft}>
               <View style={styles.iconBox}>
-                <Text style={styles.iconEmoji}>📊</Text>
+                <BarChart2 size={16} color={Colors.gradientPink} />
               </View>
               <View>
                 <Text style={styles.menuText}>Sportsbooks</Text>
@@ -470,9 +470,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconEmoji: {
-    fontSize: 16,
-  },
+
   proBadge: {
     flexDirection: 'row',
     alignItems: 'center',

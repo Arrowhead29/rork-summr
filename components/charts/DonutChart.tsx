@@ -15,7 +15,7 @@ const CHART_COLORS = [
 ];
 
 interface DonutChartProps {
-  data: { type: string; count: number }[];
+  data: { label: string; count: number }[];
   size: number;
 }
 
@@ -71,7 +71,7 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
 
             return (
               <SvgCircle
-                key={item.type}
+                key={item.label}
                 cx={cx}
                 cy={cy}
                 r={innerRadius}
@@ -91,10 +91,10 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
         </View>
       </View>
       <View style={styles.legend}>
-        {data.slice(0, 6).map((item, i) => (
-          <View key={item.type} style={styles.legendItem}>
+        {data.slice(0, 8).map((item, i) => (
+          <View key={item.label} style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }]} />
-            <Text style={styles.legendLabel} numberOfLines={1}>{item.type}</Text>
+            <Text style={styles.legendLabel} numberOfLines={1}>{item.label}</Text>
             <Text style={styles.legendCount}>{item.count}</Text>
           </View>
         ))}
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   legendLabel: {
     color: Colors.textSecondary,
     fontSize: 11,
-    maxWidth: 60,
+    maxWidth: 70,
   },
   legendCount: {
     color: Colors.textMuted,

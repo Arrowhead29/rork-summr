@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { Stack, router } from 'expo-router';
-
+import { ClipboardList } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -77,7 +77,9 @@ export default function HistoryScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>📋</Text>
+            <View style={styles.emptyIcon}>
+              <ClipboardList size={36} color={Colors.textMuted} />
+            </View>
             <Text style={styles.emptyTitle}>
               {filter === 'all' ? 'No bets yet' : `No ${filter} bets`}
             </Text>
@@ -130,8 +132,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 60,
   },
-  emptyEmoji: {
-    fontSize: 40,
+  emptyIcon: {
     marginBottom: 12,
   },
   emptyTitle: {

@@ -75,7 +75,7 @@ export function getProfitBySportsbook(bets: Bet[]): { sportsbook: string; profit
     .sort((a, b) => b.profit - a.profit);
 }
 
-export function getBetTypeDistribution(bets: Bet[]): { type: string; count: number }[] {
+export function getBetTypeDistribution(bets: Bet[]): { label: string; count: number }[] {
   const map = new Map<string, number>();
   bets
     .filter(b => b.result !== 'pending')
@@ -83,7 +83,20 @@ export function getBetTypeDistribution(bets: Bet[]): { type: string; count: numb
       map.set(b.betType, (map.get(b.betType) ?? 0) + 1);
     });
   return Array.from(map.entries())
-    .map(([type, count]) => ({ type, count }))
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function getLeagueDistribution(bets: Bet[]): { label: string; count: number }[] {
+  const map = new Map<string, number>();
+  bets
+    .filter(b => b.result !== 'pending')
+    .forEach(b => {
+      const league = b.league || b.sport || 'Other';
+      map.set(league, (map.get(league) ?? 0) + 1);
+    });
+  return Array.from(map.entries())
+    .map(([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count);
 }
 
