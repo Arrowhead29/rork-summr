@@ -108,6 +108,10 @@ export default function BetsScreen() {
     const allSettled = bets.filter(b => b.result !== 'pending');
     const allTimeProfit = allSettled.reduce((sum, b) => sum + b.profit, 0);
 
+    const now = new Date();
+    const todaySettled = allSettled.filter(b => new Date(b.placedAt).toDateString() === now.toDateString());
+    const todayProfit = todaySettled.reduce((sum, b) => sum + b.profit, 0);
+
     const filteredSettled = filteredBets.filter(b => b.result !== 'pending');
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
@@ -118,7 +122,7 @@ export default function BetsScreen() {
       0
     );
 
-    return { allTimeProfit, periodProfit, openWagers, potentialPayout };
+    return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
   }, [bets, filteredBets]);
 
   const periodLabel = useMemo(() => {
@@ -200,7 +204,8 @@ export default function BetsScreen() {
   }, [statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
 
   const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
-  const periodProfitColor = cardStats.periodProfit > 0 ? Colors.win : cardStats.periodProfit < 0 ? Colors.loss : Colors.textMuted;
+  const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
+  const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
 
   const ListHeader = useMemo(() => (
     <View>
@@ -215,7 +220,7 @@ export default function BetsScreen() {
             <View style={styles.heroMetricItem}>
               <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
               <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
-                {formatAmount(cardStats.periodProfit)}
+                {formatAmount(displayedPeriodProfit)}
               </Text>
             </View>
             <View style={styles.heroMetricDivider} />
@@ -335,7 +340,7 @@ export default function BetsScreen() {
         </View>
       )}
     </View>
-  ), [cardStats, allTimeProfitColor, periodProfitColor, periodLabel, formatAmount, formatAmountAbs, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter, statusFilter]);
+  ), [cardStats, allTimeProfitColor, periodProfitColor, periodLabel, displayedPeriodProfit, formatAmount, formatAmountAbs, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter, statusFilter]);
 
   return (
     <View style={styles.container}>
