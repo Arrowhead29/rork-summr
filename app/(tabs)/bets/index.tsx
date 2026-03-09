@@ -414,30 +414,30 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   profitCardWrap: {
-    marginBottom: 4,
+    marginBottom: 12,
   },
   profitGradient: {
     borderRadius: 20,
-    padding: 16,
+    padding: 20,
   },
   heroLabel: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500' as const,
     textTransform: 'uppercase' as const,
     letterSpacing: 0.8,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   heroValue: {
-    fontSize: 32,
+    fontSize: 38,
     fontWeight: '800' as const,
     letterSpacing: -1,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   heroDivider: {
     height: 1,
     backgroundColor: Colors.border,
-    marginVertical: 12,
+    marginVertical: 14,
   },
   heroMetricsRow: {
     flexDirection: 'row',
@@ -446,11 +446,11 @@ const styles = StyleSheet.create({
   heroMetricItem: {
     flex: 1,
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
   },
   heroMetricDivider: {
     width: 1,
-    height: 28,
+    height: 32,
     backgroundColor: Colors.border,
   },
   heroMetricLabel: {
