@@ -116,7 +116,7 @@ export default function BetsScreen() {
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
     const allPending = bets.filter(b => b.result === 'pending');
-    const openWagers = allPending.reduce((sum, b) => sum + b.stakeAmount, 0);
+    const openWagers = allPending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.stakeAmount, 0);
     const potentialPayout = allPending.reduce(
       (sum, b) => sum + calculateToWin(b.odds, b.stakeAmount),
       0

@@ -137,7 +137,7 @@ export function getTodayProfit(bets: Bet[]): number {
 
 export function getOpenWagers(bets: Bet[]): number {
   return bets
-    .filter(b => b.result === 'pending')
+    .filter(b => b.result === 'pending' && !b.isFreeBet)
     .reduce((sum, b) => sum + b.stakeAmount, 0);
 }
 
