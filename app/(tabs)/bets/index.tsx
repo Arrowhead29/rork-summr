@@ -9,6 +9,10 @@ import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
 import { calculateToWin } from '@/utils/calculations';
 
+function fmtMoney(amount: number): string {
+  return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 const FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
   { label: 'Open', value: 'pending' },
@@ -36,8 +40,10 @@ export default function HistoryScreen() {
       return { type: 'pending' as const, openWagers, potentialPayout, count: filteredBets.length };
     }
     const settled = filteredBets.filter(b => b.result !== 'pending');
+    const pending = filteredBets.filter(b => b.result === 'pending');
     const totalProfit = settled.reduce((sum, b) => sum + b.profit, 0);
-    return { type: 'settled' as const, totalProfit, count: filteredBets.length };
+    const openWagers = filter === 'all' ? pending.reduce((sum, b) => sum + b.stakeAmount, 0) : 0;
+    return { type: 'settled' as const, totalProfit, count: filteredBets.length, openWagers: filter === 'all' ? openWagers : null };
   }, [filteredBets, filter]);
 
   const formatAmount = useCallback((amount: number) => {
@@ -48,7 +54,7 @@ export default function HistoryScreen() {
       return `${sign}${units.toFixed(2)}u`;
     }
     const sign = amount >= 0 ? '+' : '-';
-    return `${sign}$${Math.abs(amount).toFixed(2)}`;
+    return `${sign}${fmtMoney(amount)}`;
   }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
@@ -88,21 +94,21 @@ export default function HistoryScreen() {
           <View style={styles.profitItem}>
             <Text style={styles.profitItemLabel}>Open Wagers</Text>
             <Text style={[styles.profitItemValue, { color: Colors.push }]}>
-              ${profitStats.openWagers.toFixed(2)}
+              ${fmtMoney(profitStats.openWagers)}
             </Text>
           </View>
           <View style={styles.profitDividerV} />
           <View style={styles.profitItem}>
             <Text style={styles.profitItemLabel}>Potential Payout</Text>
             <Text style={[styles.profitItemValue, { color: Colors.win }]}>
-              +${profitStats.potentialPayout.toFixed(2)}
+              +${fmtMoney(profitStats.potentialPayout)}
             </Text>
           </View>
           <View style={styles.profitDividerV} />
           <View style={styles.profitItem}>
             <Text style={styles.profitItemLabel}>Open Bets</Text>
             <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-              {profitStats.count}
+              {profitStats.count.toLocaleString()}
             </Text>
           </View>
         </View>
@@ -118,11 +124,22 @@ export default function HistoryScreen() {
               {formatAmount(profitStats.totalProfit)}
             </Text>
           </View>
+          {filter === 'all' && profitStats.openWagers !== null && (
+            <>
+              <View style={styles.profitDividerV} />
+              <View style={styles.profitItem}>
+                <Text style={styles.profitItemLabel}>Open Wagers</Text>
+                <Text style={[styles.profitItemValue, { color: Colors.push }]}>
+                  ${fmtMoney(profitStats.openWagers)}
+                </Text>
+              </View>
+            </>
+          )}
           <View style={styles.profitDividerV} />
           <View style={styles.profitItem}>
             <Text style={styles.profitItemLabel}>Bets</Text>
             <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-              {profitStats.count}
+              {profitStats.count.toLocaleString()}
             </Text>
           </View>
         </View>

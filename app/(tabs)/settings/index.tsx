@@ -1,25 +1,21 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle, Trophy, BarChart2 } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
-import { generateSampleCSV } from '@/utils/csvImport';
 
-type ImportMode = 'csv' | 'json';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { settings, updateSettings, isPro, exportData, importCSV, importJSON, betCount, freeBetLimit } = useApp();
+  const { settings, updateSettings, isPro, exportData, importJSON, betCount, freeBetLimit } = useApp();
   const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const [importMode, setImportMode] = useState<ImportMode>('csv');
   const [importText, setImportText] = useState('');
-  const [showSampleCSV, setShowSampleCSV] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [isPickingFile, setIsPickingFile] = useState(false);
 
@@ -71,9 +67,7 @@ export default function SettingsScreen() {
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    const result = importMode === 'csv'
-      ? importCSV(importText)
-      : importJSON(importText);
+    const result = importJSON(importText);
 
     if (result.imported > 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -91,7 +85,7 @@ export default function SettingsScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Alert.alert('Import Failed', result.errors.join('\n'));
     }
-  }, [importText, importMode, importCSV, importJSON]);
+  }, [importText, importJSON]);
 
   const handlePickFile = useCallback(async () => {
     try {
@@ -99,9 +93,7 @@ export default function SettingsScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
       const pickerResult = await DocumentPicker.getDocumentAsync({
-        type: importMode === 'csv'
-          ? ['text/csv', 'text/plain', 'text/comma-separated-values', 'application/csv', '*/*']
-          : ['application/json', 'text/plain', '*/*'],
+        type: ['application/json', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
       });
 
@@ -123,12 +115,10 @@ export default function SettingsScreen() {
     } finally {
       setIsPickingFile(false);
     }
-  }, [importMode]);
+  }, []);
 
   const openImportModal = useCallback(() => {
     setImportText('');
-    setImportMode('csv');
-    setShowSampleCSV(false);
     setSelectedFileName(null);
     setShowImportModal(true);
   }, []);
@@ -258,7 +248,7 @@ export default function SettingsScreen() {
           <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
               <Upload size={18} color={Colors.gradientPink} />
-              <Text style={styles.menuText}>Export Data (JSON)</Text>
+              <Text style={styles.menuText}>Export Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
@@ -268,7 +258,7 @@ export default function SettingsScreen() {
           <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
               <Download size={18} color={Colors.gradientPink} />
-              <Text style={styles.menuText}>Import Bets (CSV / JSON)</Text>
+              <Text style={styles.menuText}>Import Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
@@ -299,39 +289,8 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.importModeTabs}>
-              <Pressable
-                style={[styles.importModeTab, importMode === 'csv' && styles.importModeTabActive]}
-                onPress={() => { setImportMode('csv'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
-              >
-                <FileText size={14} color={importMode === 'csv' ? Colors.white : Colors.textMuted} />
-                <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>CSV</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.importModeTab, importMode === 'json' && styles.importModeTabActive]}
-                onPress={() => { setImportMode('json'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
-              >
-                <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>{'{ }'} JSON</Text>
-              </Pressable>
-            </View>
-
-            {importMode === 'csv' && (
-              <Pressable style={styles.sampleRow} onPress={() => setShowSampleCSV(!showSampleCSV)}>
-                <Info size={14} color={Colors.gradientPink} />
-                <Text style={styles.sampleRowText}>{showSampleCSV ? 'Hide' : 'View'} expected CSV format</Text>
-              </Pressable>
-            )}
-
-            {showSampleCSV && importMode === 'csv' && (
-              <View style={styles.sampleBox}>
-                <Text style={styles.sampleText} selectable>{generateSampleCSV()}</Text>
-              </View>
-            )}
-
             <Text style={styles.importHint}>
-              {importMode === 'csv'
-                ? 'Select a CSV file with headers: sport, betType, odds, stake, result, team, league, sportsbook, note, isFreeBet, date'
-                : 'Select a JSON file exported from Summr or containing an array of bet objects'}
+              Select a JSON file exported from this app or containing an array of bet objects
             </Text>
 
             <Pressable style={styles.filePicker} onPress={handlePickFile} disabled={isPickingFile} testID="file-picker-btn">
@@ -364,7 +323,7 @@ export default function SettingsScreen() {
               testID="import-submit-btn"
             >
               <Upload size={18} color={Colors.white} />
-              <Text style={styles.importBtnText}>Import {importMode === 'csv' ? 'CSV' : 'JSON'}</Text>
+              <Text style={styles.importBtnText}>Import Bets</Text>
             </Pressable>
           </View>
         </View>

@@ -17,6 +17,7 @@ import {
   getOpenWagers,
   getPotentialPayout,
   formatCurrency,
+  formatCurrencyAbs,
   formatUnits,
 } from '@/utils/calculations';
 import StatCard from '@/components/StatCard';
@@ -58,7 +59,7 @@ export default function DashboardScreen() {
       return formatUnits(amount, settings.unitSize);
     }
     if (!showSign) {
-      return `$${Math.abs(amount).toFixed(2)}`;
+      return formatCurrencyAbs(amount);
     }
     return formatCurrency(amount);
   };
@@ -118,7 +119,7 @@ export default function DashboardScreen() {
         <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
           <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
           <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-          <StatCard label="Bets" value={`${settledCount}`} />
+          <StatCard label="Bets" value={settledCount.toLocaleString()} />
         </Animated.View>
 
         {bets.length > 0 && (

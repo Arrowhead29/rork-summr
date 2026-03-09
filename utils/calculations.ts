@@ -163,8 +163,13 @@ export function generateId(): string {
 }
 
 export function formatCurrency(amount: number): string {
-  const sign = amount >= 0 ? '+' : '';
-  return `${sign}$${Math.abs(amount).toFixed(2)}`;
+  const sign = amount >= 0 ? '+' : '-';
+  const formatted = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${sign}${formatted}`;
+}
+
+export function formatCurrencyAbs(amount: number): string {
+  return `${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatUnits(amount: number, unitSize: number): string {
