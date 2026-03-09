@@ -6,7 +6,7 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { SPORTSBOOKS } from '@/constants/sports';
 
-const BOOKS = SPORTSBOOKS.filter(s => s !== 'Other') as string[];
+const BOOKS = (SPORTSBOOKS.filter(s => s !== 'Other') as string[]).sort((a, b) => a.localeCompare(b));
 
 export default function SportsbooksScreen() {
   const { settings, updateSettings } = useApp();

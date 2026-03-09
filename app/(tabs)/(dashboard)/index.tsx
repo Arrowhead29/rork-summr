@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { TrendingUp, TrendingDown } from 'lucide-react-native';
+
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import {
@@ -71,11 +71,6 @@ export default function DashboardScreen() {
           >
             <Text style={styles.heroLabel}>Total Profit</Text>
             <View style={styles.profitRow}>
-              {isPositive ? (
-                <TrendingUp size={28} color={Colors.win} />
-              ) : (
-                <TrendingDown size={28} color={Colors.loss} />
-              )}
               <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
                 {profitDisplay}
               </Text>

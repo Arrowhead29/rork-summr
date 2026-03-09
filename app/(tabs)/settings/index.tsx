@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator } from 'react-native';
+import React, { useState, useCallback, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -24,6 +24,20 @@ export default function SettingsScreen() {
   const [isPickingFile, setIsPickingFile] = useState(false);
 
   const isUnits = settings.trackingMode === 'units';
+  const [unitSizeInput, setUnitSizeInput] = useState(String(settings.unitSize ?? 25));
+
+  useEffect(() => {
+    setUnitSizeInput(String(settings.unitSize ?? 25));
+  }, [settings.unitSize]);
+
+  const handleUnitSizeBlur = useCallback(() => {
+    const parsed = parseFloat(unitSizeInput);
+    if (!isNaN(parsed) && parsed > 0) {
+      updateSettings({ unitSize: parsed });
+    } else {
+      setUnitSizeInput(String(settings.unitSize ?? 25));
+    }
+  }, [unitSizeInput, settings.unitSize, updateSettings]);
 
   const handleTrackingToggle = useCallback((value: boolean) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -164,6 +178,33 @@ export default function SettingsScreen() {
               />
             </View>
           </View>
+
+          {isUnits && (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.menuRow}>
+                <View style={styles.menuLeft}>
+                  <View style={styles.unitDollarIcon}>
+                    <Text style={styles.unitDollarText}>$</Text>
+                  </View>
+                  <View>
+                    <Text style={styles.menuText}>Unit Size</Text>
+                    <Text style={styles.menuSub}>Dollar value per unit</Text>
+                  </View>
+                </View>
+                <TextInput
+                  style={styles.unitSizeInput}
+                  value={unitSizeInput}
+                  onChangeText={setUnitSizeInput}
+                  onBlur={handleUnitSizeBlur}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  onSubmitEditing={handleUnitSizeBlur}
+                  testID="unit-size-input"
+                />
+              </View>
+            </>
+          )}
 
           <View style={styles.divider} />
 
@@ -568,6 +609,32 @@ const styles = StyleSheet.create({
   },
   importBtnDisabled: {
     opacity: 0.4,
+  },
+  unitDollarIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: Colors.cardLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitDollarText: {
+    color: Colors.gradientPink,
+    fontSize: 16,
+    fontWeight: '700' as const,
+  },
+  unitSizeInput: {
+    backgroundColor: Colors.cardLight,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    color: Colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600' as const,
+    minWidth: 80,
+    textAlign: 'right' as const,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   importBtnText: {
     color: Colors.white,

@@ -4,7 +4,7 @@ import { Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
-import { LEAGUES, LEAGUE_TO_SPORT, SPORT_EMOJIS } from '@/constants/sports';
+import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
 
 const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
 
@@ -59,7 +59,6 @@ export default function LeaguesScreen() {
         {LEAGUES_BY_SPORT.map(({ sport, leagues }) => (
           <View key={sport} style={styles.section}>
             <View style={styles.sportHeader}>
-              <Text style={styles.sportEmoji}>{SPORT_EMOJIS[sport] ?? '🎯'}</Text>
               <Text style={styles.sportTitle}>{sport}</Text>
             </View>
             <View style={styles.card}>
