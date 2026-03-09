@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Share, Platform, Modal, ActivityIndicator } from 'react-native';
-import { Stack } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FileText, Info, FolderOpen, CheckCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
@@ -9,22 +9,13 @@ import { useApp } from '@/providers/AppProvider';
 import { TrackingMode } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 import { generateSampleCSV } from '@/utils/csvImport';
-import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
-
-const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
-
-const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map(sport => ({
-  sport,
-  leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
-})).filter(g => g.leagues.length > 0);
 
 type ImportMode = 'csv' | 'json';
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { settings, updateSettings, isPro, exportData, importCSV, importJSON, betCount, freeBetLimit } = useApp();
   const [showPremium, setShowPremium] = useState(false);
-  const [editingUnit, setEditingUnit] = useState(false);
-  const [unitValue, setUnitValue] = useState(String(settings.unitSize));
   const [showImportModal, setShowImportModal] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode>('csv');
   const [importText, setImportText] = useState('');
@@ -32,35 +23,12 @@ export default function SettingsScreen() {
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [isPickingFile, setIsPickingFile] = useState(false);
 
-  const toggleLeague = useCallback((league: string) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const current = settings.enabledLeagues ?? [];
-    const updated = current.includes(league)
-      ? current.filter(l => l !== league)
-      : [...current, league];
-    updateSettings({ enabledLeagues: updated });
-  }, [settings.enabledLeagues, updateSettings]);
+  const isUnits = settings.trackingMode === 'units';
 
-  const toggleSportsbook = useCallback((sportsbook: string) => {
+  const handleTrackingToggle = useCallback((value: boolean) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const current = settings.enabledSportsbooks ?? [];
-    const updated = current.includes(sportsbook)
-      ? current.filter(s => s !== sportsbook)
-      : [...current, sportsbook];
-    updateSettings({ enabledSportsbooks: updated });
-  }, [settings.enabledSportsbooks, updateSettings]);
-
-  const handleTrackingMode = useCallback((mode: TrackingMode) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    updateSettings({ trackingMode: mode });
+    updateSettings({ trackingMode: (value ? 'units' : 'dollars') as TrackingMode });
   }, [updateSettings]);
-
-  const handleSaveUnit = useCallback(() => {
-    const val = parseFloat(unitValue) || 25;
-    updateSettings({ unitSize: val });
-    setEditingUnit(false);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-  }, [unitValue, updateSettings]);
 
   const handleExport = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -107,10 +75,7 @@ export default function SettingsScreen() {
       setSelectedFileName(null);
     } else {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert(
-        'Import Failed',
-        result.errors.join('\n')
-      );
+      Alert.alert('Import Failed', result.errors.join('\n'));
     }
   }, [importText, importMode, importCSV, importJSON]);
 
@@ -126,9 +91,7 @@ export default function SettingsScreen() {
         copyToCacheDirectory: true,
       });
 
-      if (pickerResult.canceled || !pickerResult.assets?.length) {
-        return;
-      }
+      if (pickerResult.canceled || !pickerResult.assets?.length) return;
 
       const asset = pickerResult.assets[0];
       console.log('[Import] Picked file:', asset.name, asset.uri);
@@ -156,6 +119,9 @@ export default function SettingsScreen() {
     setShowImportModal(true);
   }, []);
 
+  const enabledLeaguesCount = (settings.enabledLeagues ?? []).length;
+  const enabledSportsbooksCount = (settings.enabledSportsbooks ?? []).length;
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Settings', headerShown: true }} />
@@ -174,97 +140,76 @@ export default function SettingsScreen() {
           </Pressable>
         )}
 
-        <Text style={styles.sectionTitle}>Tracking</Text>
+        <Text style={styles.sectionTitle}>Preferences</Text>
         <View style={styles.card}>
-          <Text style={styles.label}>Tracking Mode</Text>
-          <View style={styles.toggleRow}>
-            <Pressable
-              style={[styles.toggleBtn, settings.trackingMode === 'dollars' && styles.toggleBtnActive]}
-              onPress={() => handleTrackingMode('dollars')}
-            >
-              <DollarSign size={16} color={settings.trackingMode === 'dollars' ? Colors.white : Colors.textMuted} />
-              <Text style={[styles.toggleText, settings.trackingMode === 'dollars' && styles.toggleTextActive]}>
-                Dollars
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.toggleBtn, settings.trackingMode === 'units' && styles.toggleBtnActive]}
-              onPress={() => handleTrackingMode('units')}
-            >
-              <Hash size={16} color={settings.trackingMode === 'units' ? Colors.white : Colors.textMuted} />
-              <Text style={[styles.toggleText, settings.trackingMode === 'units' && styles.toggleTextActive]}>
-                Units
-              </Text>
-            </Pressable>
-          </View>
-
-          {settings.trackingMode === 'units' && (
-            <View style={styles.unitRow}>
-              <Text style={styles.label}>Unit Size</Text>
-              {editingUnit ? (
-                <View style={styles.unitEditRow}>
-                  <TextInput
-                    style={styles.unitInput}
-                    value={unitValue}
-                    onChangeText={setUnitValue}
-                    keyboardType="numeric"
-                    autoFocus
-                    testID="unit-size-edit"
-                  />
-                  <Pressable style={styles.saveBtn} onPress={handleSaveUnit}>
-                    <Text style={styles.saveBtnText}>Save</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable onPress={() => { setEditingUnit(true); setUnitValue(String(settings.unitSize)); }}>
-                  <Text style={styles.valueText}>${settings.unitSize}</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-        </View>
-
-        <Text style={styles.sectionTitle}>Leagues</Text>
-        <View style={styles.card}>
-          <Text style={styles.label}>Select which leagues appear in your drop-downs</Text>
-          {LEAGUES_BY_SPORT.map(({ sport, leagues }) => (
-            <View key={sport}>
-              <Text style={styles.sportHeader}>{sport}</Text>
-              <View style={styles.leagueGrid}>
-                {leagues.map(league => {
-                  const selected = (settings.enabledLeagues ?? []).includes(league);
-                  return (
-                    <Pressable
-                      key={league}
-                      style={[styles.leagueChip, selected && styles.leagueChipActive]}
-                      onPress={() => toggleLeague(league)}
-                    >
-                      <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{league}</Text>
-                    </Pressable>
-                  );
-                })}
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              {isUnits
+                ? <Hash size={18} color={Colors.gradientPink} />
+                : <DollarSign size={18} color={Colors.gradientPink} />
+              }
+              <View>
+                <Text style={styles.menuText}>Tracking Mode</Text>
+                <Text style={styles.menuSub}>{isUnits ? 'Units' : 'Dollars'}</Text>
               </View>
             </View>
-          ))}
-        </View>
-
-        <Text style={styles.sectionTitle}>Sportsbooks</Text>
-        <View style={styles.card}>
-          <Text style={styles.label}>Select which sportsbooks appear in your drop-downs</Text>
-          <View style={styles.leagueGrid}>
-            {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).map(book => {
-              const selected = (settings.enabledSportsbooks ?? []).includes(book);
-              return (
-                <Pressable
-                  key={book}
-                  style={[styles.leagueChip, selected && styles.leagueChipActive]}
-                  onPress={() => toggleSportsbook(book)}
-                >
-                  <Text style={[styles.leagueChipText, selected && styles.leagueChipTextActive]}>{book}</Text>
-                </Pressable>
-              );
-            })}
+            <View style={styles.toggleLabelRow}>
+              <Text style={styles.toggleLabel}>{isUnits ? 'Units' : 'Dollars'}</Text>
+              <Switch
+                value={isUnits}
+                onValueChange={handleTrackingToggle}
+                trackColor={{ false: Colors.cardLight, true: Colors.gradientPink + 'AA' }}
+                thumbColor={isUnits ? Colors.gradientPink : Colors.textMuted}
+                testID="tracking-mode-toggle"
+              />
+            </View>
           </View>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/(tabs)/settings/leagues' as never);
+            }}
+          >
+            <View style={styles.menuLeft}>
+              <View style={styles.iconBox}>
+                <Text style={styles.iconEmoji}>🏆</Text>
+              </View>
+              <View>
+                <Text style={styles.menuText}>Leagues</Text>
+                <Text style={styles.menuSub}>
+                  {enabledLeaguesCount > 0 ? `${enabledLeaguesCount} selected` : 'None selected'}
+                </Text>
+              </View>
+            </View>
+            <ChevronRight size={18} color={Colors.textMuted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/(tabs)/settings/sportsbooks' as never);
+            }}
+          >
+            <View style={styles.menuLeft}>
+              <View style={styles.iconBox}>
+                <Text style={styles.iconEmoji}>📊</Text>
+              </View>
+              <View>
+                <Text style={styles.menuText}>Sportsbooks</Text>
+                <Text style={styles.menuSub}>
+                  {enabledSportsbooksCount > 0 ? `${enabledSportsbooksCount} selected` : 'None selected'}
+                </Text>
+              </View>
+            </View>
+            <ChevronRight size={18} color={Colors.textMuted} />
+          </Pressable>
         </View>
 
         <Text style={styles.sectionTitle}>Data</Text>
@@ -308,11 +253,7 @@ export default function SettingsScreen() {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Import Bets</Text>
-              <Pressable
-                onPress={() => setShowImportModal(false)}
-                style={styles.modalCloseBtn}
-                hitSlop={12}
-              >
+              <Pressable onPress={() => setShowImportModal(false)} style={styles.modalCloseBtn} hitSlop={12}>
                 <X size={20} color={Colors.textMuted} />
               </Pressable>
             </View>
@@ -323,29 +264,20 @@ export default function SettingsScreen() {
                 onPress={() => { setImportMode('csv'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
                 <FileText size={14} color={importMode === 'csv' ? Colors.white : Colors.textMuted} />
-                <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>
-                  CSV
-                </Text>
+                <Text style={[styles.importModeTabText, importMode === 'csv' && styles.importModeTabTextActive]}>CSV</Text>
               </Pressable>
               <Pressable
                 style={[styles.importModeTab, importMode === 'json' && styles.importModeTabActive]}
                 onPress={() => { setImportMode('json'); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
               >
-                <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>
-                  {'{ }'} JSON
-                </Text>
+                <Text style={[styles.importModeTabText, importMode === 'json' && styles.importModeTabTextActive]}>{'{ }'} JSON</Text>
               </Pressable>
             </View>
 
             {importMode === 'csv' && (
-              <Pressable
-                style={styles.sampleRow}
-                onPress={() => setShowSampleCSV(!showSampleCSV)}
-              >
+              <Pressable style={styles.sampleRow} onPress={() => setShowSampleCSV(!showSampleCSV)}>
                 <Info size={14} color={Colors.gradientPink} />
-                <Text style={styles.sampleRowText}>
-                  {showSampleCSV ? 'Hide' : 'View'} expected CSV format
-                </Text>
+                <Text style={styles.sampleRowText}>{showSampleCSV ? 'Hide' : 'View'} expected CSV format</Text>
               </Pressable>
             )}
 
@@ -361,12 +293,7 @@ export default function SettingsScreen() {
                 : 'Select a JSON file exported from Summr or containing an array of bet objects'}
             </Text>
 
-            <Pressable
-              style={styles.filePicker}
-              onPress={handlePickFile}
-              disabled={isPickingFile}
-              testID="file-picker-btn"
-            >
+            <Pressable style={styles.filePicker} onPress={handlePickFile} disabled={isPickingFile} testID="file-picker-btn">
               {isPickingFile ? (
                 <ActivityIndicator size="small" color={Colors.gradientPink} />
               ) : selectedFileName ? (
@@ -383,10 +310,7 @@ export default function SettingsScreen() {
                 )}
               </View>
               {selectedFileName && !isPickingFile && (
-                <Pressable
-                  hitSlop={12}
-                  onPress={() => { setImportText(''); setSelectedFileName(null); }}
-                >
+                <Pressable hitSlop={12} onPress={() => { setImportText(''); setSelectedFileName(null); }}>
                   <X size={16} color={Colors.textMuted} />
                 </Pressable>
               )}
@@ -399,9 +323,7 @@ export default function SettingsScreen() {
               testID="import-submit-btn"
             >
               <Upload size={18} color={Colors.white} />
-              <Text style={styles.importBtnText}>
-                Import {importMode === 'csv' ? 'CSV' : 'JSON'}
-              </Text>
+              <Text style={styles.importBtnText}>Import {importMode === 'csv' ? 'CSV' : 'JSON'}</Text>
             </Pressable>
           </View>
         </View>
@@ -458,95 +380,57 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderRadius: 16,
-    padding: 16,
     marginBottom: 24,
-    gap: 14,
-  },
-  label: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500' as const,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: Colors.cardLight,
-  },
-  toggleBtnActive: {
-    backgroundColor: Colors.gradientPink,
-  },
-  toggleText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  toggleTextActive: {
-    color: Colors.white,
-  },
-  unitRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  unitEditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  unitInput: {
-    backgroundColor: Colors.cardLight,
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600' as const,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    minWidth: 70,
-    textAlign: 'center',
-  },
-  saveBtn: {
-    backgroundColor: Colors.gradientPink,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  saveBtnText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '700' as const,
-  },
-  valueText: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
+    overflow: 'hidden',
   },
   menuRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
   menuLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
   },
   menuText: {
     color: Colors.textPrimary,
     fontSize: 15,
+    fontWeight: '500' as const,
+  },
+  menuSub: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginLeft: 16,
+  },
+  toggleLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  toggleLabel: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    fontWeight: '500' as const,
+  },
+  iconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: Colors.cardLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconEmoji: {
+    fontSize: 16,
   },
   proBadge: {
     flexDirection: 'row',
@@ -559,41 +443,6 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
     fontSize: 14,
     fontWeight: '700' as const,
-  },
-  sportHeader: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  leagueGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  leagueChip: {
-    backgroundColor: Colors.cardLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  leagueChipActive: {
-    borderColor: Colors.gradientPink,
-    backgroundColor: Colors.gradientPink + '15',
-  },
-  leagueChipText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    fontWeight: '600' as const,
-  },
-  leagueChipTextActive: {
-    color: Colors.textPrimary,
   },
   bottomSpacer: {
     height: 40,
@@ -676,7 +525,6 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     lineHeight: 16,
   },
-
   importHint: {
     color: Colors.textMuted,
     fontSize: 12,
