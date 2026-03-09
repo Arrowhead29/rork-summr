@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AppSettings, DEFAULT_SETTINGS, Bet } from '@/types/bet';
+import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg } from '@/types/bet';
 import { calculateProfit, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
 
@@ -133,19 +133,98 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const importJSON = useCallback((jsonText: string): { imported: number; errors: string[] } => {
     try {
       const parsed = JSON.parse(jsonText);
-      const importedBets: Bet[] = parsed.bets || parsed;
-      if (!Array.isArray(importedBets)) {
+      const rawBets: unknown[] = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.bets) ? parsed.bets : []);
+
+      if (rawBets.length === 0) {
         return { imported: 0, errors: ['Invalid JSON format: expected array of bets or { bets: [...] }'] };
       }
-      const validBets = importedBets.filter(b => b.sport && b.odds && b.stakeAmount);
-      if (validBets.length === 0) {
-        return { imported: 0, errors: ['No valid bets found in JSON'] };
+
+      const errors: string[] = [];
+      const now = new Date().toISOString();
+      const mappedBets: Bet[] = [];
+
+      rawBets.forEach((raw: unknown, idx: number) => {
+        const b = raw as Record<string, unknown>;
+
+        const stakeAmount =
+          typeof b.amount === 'number' ? b.amount :
+          typeof b.stakeAmount === 'number' ? b.stakeAmount :
+          typeof b.amount === 'string' ? parseFloat(b.amount) :
+          typeof b.stakeAmount === 'string' ? parseFloat(b.stakeAmount as string) : NaN;
+
+        const sport = typeof b.sport === 'string' ? b.sport : '';
+        const odds = typeof b.odds === 'string' ? b.odds :
+                     typeof b.odds === 'number' ? String(b.odds) : '';
+
+        if (!sport || !odds || isNaN(stakeAmount) || stakeAmount <= 0) {
+          errors.push(`Item ${idx + 1}: missing required fields (sport, odds, amount)`);
+          return;
+        }
+
+        const statusRaw = typeof b.status === 'string' ? b.status.toLowerCase() : '';
+        let result: BetResult = 'pending';
+        if (statusRaw === 'won' || statusRaw === 'win' || statusRaw === 'w') result = 'win';
+        else if (statusRaw === 'lost' || statusRaw === 'loss' || statusRaw === 'lose' || statusRaw === 'l') result = 'loss';
+        else if (statusRaw === 'push' || statusRaw === 'draw' || statusRaw === 'tie' || statusRaw === 'p') result = 'push';
+
+        const rawLegs = Array.isArray(b.parlayLegs) ? b.parlayLegs : null;
+        const parlayLegs: ParlayLeg[] | null = rawLegs && rawLegs.length > 0
+          ? rawLegs.map((leg: unknown) => {
+              const l = leg as Record<string, unknown>;
+              const legStatusRaw = typeof l.status === 'string' ? l.status.toLowerCase() : '';
+              let legStatus: BetResult = 'pending';
+              if (legStatusRaw === 'won' || legStatusRaw === 'win') legStatus = 'win';
+              else if (legStatusRaw === 'lost' || legStatusRaw === 'loss' || legStatusRaw === 'lose') legStatus = 'loss';
+              else if (legStatusRaw === 'push') legStatus = 'push';
+              return {
+                id: typeof l.id === 'string' ? l.id : generateId(),
+                team: typeof l.team === 'string' ? l.team : '',
+                betType: typeof l.betType === 'string' ? l.betType : '',
+                status: legStatus,
+              };
+            })
+          : null;
+
+        const isParlay = parlayLegs !== null && parlayLegs.length > 0;
+
+        const placedAt = typeof b.date === 'string' ? b.date :
+                         typeof b.placedAt === 'string' ? b.placedAt : now;
+
+        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> = {
+          sport,
+          league: typeof b.league === 'string' && b.league ? b.league : null,
+          team: typeof b.team === 'string' && b.team ? b.team : null,
+          betType: typeof b.betType === 'string' && b.betType ? b.betType : 'Other',
+          odds,
+          stakeAmount,
+          result,
+          sportsbook: typeof b.sportsbook === 'string' && b.sportsbook ? b.sportsbook : null,
+          isFreeBet: typeof b.isFreeBet === 'boolean' ? b.isFreeBet : false,
+          isParlay,
+          parlayLegs,
+          note: typeof b.note === 'string' && b.note ? b.note : null,
+          placedAt,
+        };
+
+        mappedBets.push({
+          ...betData,
+          id: typeof b.id === 'string' ? b.id : generateId(),
+          profit: calculateProfit(betData),
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+
+      if (mappedBets.length === 0) {
+        return { imported: 0, errors: errors.length > 0 ? errors : ['No valid bets found in JSON'] };
       }
-      const updated = [...validBets, ...bets];
+
+      const updated = [...mappedBets, ...bets];
       setBets(updated);
       saveBetsMutation.mutate(updated);
-      return { imported: validBets.length, errors: [] };
-    } catch {
+      return { imported: mappedBets.length, errors };
+    } catch (e) {
+      console.error('[importJSON] parse error', e);
       return { imported: 0, errors: ['Failed to parse JSON'] };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
