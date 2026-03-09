@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { ClipboardList } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -69,6 +69,7 @@ export default function BetsScreen() {
   const [dateFilter, setDateFilter] = useState<DateRange>('all');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -171,147 +172,179 @@ export default function BetsScreen() {
     return Colors.textMuted;
   }, [profitStats]);
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (statusFilter !== 'all') count++;
+    if (dateFilter !== 'all') count++;
+    if (leagueFilter !== 'all') count++;
+    if (sportsbookFilter !== 'all') count++;
+    return count;
+  }, [statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
+
   const ListHeader = useMemo(() => (
-    <View style={styles.profitCard}>
-      {profitStats.type === 'pending' ? (
-        <View style={styles.profitRow}>
-          <View style={styles.profitItem}>
-            <Text style={styles.profitItemLabel}>Open Wagers</Text>
-            <Text style={[styles.profitItemValue, { color: Colors.push }]}>
-              ${fmtMoney(profitStats.openWagers)}
-            </Text>
+    <View>
+      <View style={styles.profitCard}>
+        {profitStats.type === 'pending' ? (
+          <View style={styles.profitRow}>
+            <View style={styles.profitItem}>
+              <Text style={styles.profitItemLabel}>Open Wagers</Text>
+              <Text style={[styles.profitItemValue, { color: Colors.push }]}>
+                ${fmtMoney(profitStats.openWagers)}
+              </Text>
+            </View>
+            <View style={styles.profitDividerV} />
+            <View style={styles.profitItem}>
+              <Text style={styles.profitItemLabel}>Potential Payout</Text>
+              <Text style={[styles.profitItemValue, { color: Colors.win }]}>
+                +${fmtMoney(profitStats.potentialPayout)}
+              </Text>
+            </View>
+            <View style={styles.profitDividerV} />
+            <View style={styles.profitItem}>
+              <Text style={styles.profitItemLabel}>Open Bets</Text>
+              <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
+                {profitStats.count.toLocaleString()}
+              </Text>
+            </View>
           </View>
-          <View style={styles.profitDividerV} />
-          <View style={styles.profitItem}>
-            <Text style={styles.profitItemLabel}>Potential Payout</Text>
-            <Text style={[styles.profitItemValue, { color: Colors.win }]}>
-              +${fmtMoney(profitStats.potentialPayout)}
-            </Text>
+        ) : (
+          <View style={styles.profitRow}>
+            <View style={styles.profitItem}>
+              <Text style={styles.profitItemLabel}>
+                {statusFilter === 'all' ? 'All-Time Profit' :
+                 statusFilter === 'win' ? 'Total Winnings' :
+                 statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
+              </Text>
+              <Text style={[styles.profitMainValue, { color: profitColor }]}>
+                {formatAmount(profitStats.totalProfit)}
+              </Text>
+            </View>
+            {statusFilter === 'all' && profitStats.openWagers !== null && (
+              <>
+                <View style={styles.profitDividerV} />
+                <View style={styles.profitItem}>
+                  <Text style={styles.profitItemLabel}>Open Wagers</Text>
+                  <Text style={[styles.profitItemValue, { color: Colors.push }]}>
+                    ${fmtMoney(profitStats.openWagers)}
+                  </Text>
+                </View>
+              </>
+            )}
+            <View style={styles.profitDividerV} />
+            <View style={styles.profitItem}>
+              <Text style={styles.profitItemLabel}>Bets</Text>
+              <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
+                {profitStats.count.toLocaleString()}
+              </Text>
+            </View>
           </View>
-          <View style={styles.profitDividerV} />
-          <View style={styles.profitItem}>
-            <Text style={styles.profitItemLabel}>Open Bets</Text>
-            <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-              {profitStats.count.toLocaleString()}
-            </Text>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.profitRow}>
-          <View style={styles.profitItem}>
-            <Text style={styles.profitItemLabel}>
-              {statusFilter === 'all' ? 'All-Time Profit' :
-               statusFilter === 'win' ? 'Total Winnings' :
-               statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
-            </Text>
-            <Text style={[styles.profitMainValue, { color: profitColor }]}>
-              {formatAmount(profitStats.totalProfit)}
-            </Text>
-          </View>
-          {statusFilter === 'all' && profitStats.openWagers !== null && (
-            <>
-              <View style={styles.profitDividerV} />
-              <View style={styles.profitItem}>
-                <Text style={styles.profitItemLabel}>Open Wagers</Text>
-                <Text style={[styles.profitItemValue, { color: Colors.push }]}>
-                  ${fmtMoney(profitStats.openWagers)}
+        )}
+      </View>
+
+      <Pressable
+        style={styles.filtersToggle}
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setFiltersExpanded(e => !e);
+        }}
+        testID="filters-toggle"
+      >
+        <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary} />
+        <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
+          Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+        </Text>
+        <ChevronDown
+          size={14}
+          color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary}
+          style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
+        />
+      </Pressable>
+
+      {filtersExpanded && (
+        <View style={styles.filtersContainer}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {STATUS_FILTERS.map(f => (
+              <Pressable
+                key={f.value}
+                style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+                onPress={() => handleStatusFilter(f.value)}
+              >
+                <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                  {f.label}
                 </Text>
-              </View>
-            </>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {DATE_FILTERS.map(f => (
+              <Pressable
+                key={f.value}
+                style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+                onPress={() => handleDateFilter(f.value)}
+              >
+                <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          {availableLeagues.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              <Pressable
+                style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
+                onPress={() => handleLeagueFilter('all')}
+              >
+                <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>
+                  All Leagues
+                </Text>
+              </Pressable>
+              {availableLeagues.map(l => (
+                <Pressable
+                  key={l}
+                  style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
+                  onPress={() => handleLeagueFilter(l)}
+                >
+                  <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>
+                    {l}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           )}
-          <View style={styles.profitDividerV} />
-          <View style={styles.profitItem}>
-            <Text style={styles.profitItemLabel}>Bets</Text>
-            <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
-              {profitStats.count.toLocaleString()}
-            </Text>
-          </View>
+
+          {availableSportsbooks.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              <Pressable
+                style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
+                onPress={() => handleSportsbookFilter('all')}
+              >
+                <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>
+                  All Books
+                </Text>
+              </Pressable>
+              {availableSportsbooks.map(s => (
+                <Pressable
+                  key={s}
+                  style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
+                  onPress={() => handleSportsbookFilter(s)}
+                >
+                  <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>
+                    {s}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
         </View>
       )}
     </View>
-  ), [profitStats, profitColor, statusFilter, formatAmount]);
+  ), [profitStats, profitColor, statusFilter, formatAmount, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter]);
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
-
-      <View style={styles.filtersContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {STATUS_FILTERS.map(f => (
-            <Pressable
-              key={f.value}
-              style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
-              onPress={() => handleStatusFilter(f.value)}
-            >
-              <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
-                {f.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {DATE_FILTERS.map(f => (
-            <Pressable
-              key={f.value}
-              style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-              onPress={() => handleDateFilter(f.value)}
-            >
-              <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
-                {f.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {availableLeagues.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            <Pressable
-              style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
-              onPress={() => handleLeagueFilter('all')}
-            >
-              <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>
-                All Leagues
-              </Text>
-            </Pressable>
-            {availableLeagues.map(l => (
-              <Pressable
-                key={l}
-                style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
-                onPress={() => handleLeagueFilter(l)}
-              >
-                <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>
-                  {l}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-
-        {availableSportsbooks.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            <Pressable
-              style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
-              onPress={() => handleSportsbookFilter('all')}
-            >
-              <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>
-                All Books
-              </Text>
-            </Pressable>
-            {availableSportsbooks.map(s => (
-              <Pressable
-                key={s}
-                style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
-                onPress={() => handleSportsbookFilter(s)}
-              >
-                <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>
-                  {s}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-      </View>
 
       <FlatList
         data={filteredBets}
@@ -339,14 +372,30 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  filtersToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    marginBottom: 4,
+  },
+  filtersToggleText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600' as const,
+    flex: 1,
+  },
+  filtersToggleTextActive: {
+    color: Colors.gradientPink,
+  },
   filtersContainer: {
-    paddingTop: 8,
-    gap: 4,
+    gap: 2,
+    marginBottom: 8,
   },
   filterRow: {
     flexDirection: 'row',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingVertical: 3,
     gap: 6,
   },
   filterChip: {
@@ -369,7 +418,7 @@ const styles = StyleSheet.create({
   profitCard: {
     backgroundColor: Colors.card,
     borderRadius: 16,
-    marginBottom: 12,
+    marginBottom: 4,
     paddingVertical: 16,
     paddingHorizontal: 12,
   },

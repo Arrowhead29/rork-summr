@@ -265,10 +265,10 @@ const styles = StyleSheet.create({
     width: CELL_SIZE,
     height: CELL_SIZE,
     borderRadius: 8,
-    alignItems: 'flex-start',
-    justifyContent: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.backgroundLight,
-    padding: 3,
+    padding: 2,
   },
   todayCell: {
     borderWidth: 1.5,
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   dayNum: {
     color: Colors.textSecondary,
     fontSize: 9,
-    fontWeight: '600' as const,
+    fontWeight: '800' as const,
     lineHeight: 11,
   },
   todayDayNum: {
