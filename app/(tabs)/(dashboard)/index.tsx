@@ -70,7 +70,7 @@ export default function DashboardScreen() {
   );
 
   const isPositive = totalProfit >= 0;
-  const isTodayPositive = todayProfit >= 0;
+
 
   return (
     <View style={styles.container}>
@@ -84,7 +84,7 @@ export default function DashboardScreen() {
             colors={[Colors.cardLight, Colors.card]}
             style={styles.heroGradient}
           >
-            <Text style={styles.heroSectionLabel}>All-Time Profit</Text>
+            <Text style={styles.heroSectionLabel}>All-Time Net</Text>
             <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
               {fmt(totalProfit)}
             </Text>
@@ -93,8 +93,8 @@ export default function DashboardScreen() {
 
             <View style={styles.metricsRow}>
               <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Today's P&L</Text>
-                <Text style={[styles.metricValue, { color: isTodayPositive ? Colors.win : Colors.loss }]}>
+                <Text style={styles.metricLabel}>Today's Net</Text>
+                <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
                   {fmt(todayProfit)}
                 </Text>
               </View>
@@ -107,8 +107,8 @@ export default function DashboardScreen() {
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Pot. Payout</Text>
-                <Text style={[styles.metricValue, { color: Colors.push }]}>
+                <Text style={styles.metricLabel}>Potential</Text>
+                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
                   {fmt(potentialPayout, false)}
                 </Text>
               </View>

@@ -195,8 +195,8 @@ export default function BetsScreen() {
               <View style={styles.heroDivider} />
               <View style={styles.heroMetricsRow}>
                 <View style={styles.heroMetricItem}>
-                  <Text style={styles.heroMetricLabel}>Pot. Payout</Text>
-                  <Text style={[styles.heroMetricValue, { color: Colors.win }]}>
+                  <Text style={styles.heroMetricLabel}>Potential</Text>
+                  <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
                     +${fmtMoney(profitStats.potentialPayout)}
                   </Text>
                 </View>
@@ -212,7 +212,7 @@ export default function BetsScreen() {
           ) : (
             <>
               <Text style={styles.heroLabel}>
-                {statusFilter === 'all' ? 'All-Time Profit' :
+                {statusFilter === 'all' ? 'All-Time Net' :
                  statusFilter === 'win' ? 'Total Winnings' :
                  statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
               </Text>
