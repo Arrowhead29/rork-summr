@@ -319,17 +319,21 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         <Pressable style={styles.backdropPress} onPress={handleClose} />
       </Animated.View>
 
-      <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-        <View style={styles.handleBar} />
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        pointerEvents="box-none"
+      >
+        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+          <View style={styles.handleBar} />
 
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>Add Bet</Text>
-          <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-add-bet">
-            <X size={20} color={Colors.textMuted} />
-          </Pressable>
-        </View>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Add Bet</Text>
+            <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-add-bet">
+              <X size={20} color={Colors.textMuted} />
+            </Pressable>
+          </View>
 
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}>
           <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -468,8 +472,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               </Pressable>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
-      </Animated.View>
+        </Animated.View>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={activeModal !== null}
@@ -593,11 +597,12 @@ const styles = StyleSheet.create({
   backdropPress: {
     flex: 1,
   },
+  keyboardAvoidingContainer: {
+    flex: 1,
+    justifyContent: 'flex-end' as const,
+    pointerEvents: 'box-none' as const,
+  },
   sheetContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     maxHeight: '92%',
     backgroundColor: Colors.background,
     borderTopLeftRadius: 24,
