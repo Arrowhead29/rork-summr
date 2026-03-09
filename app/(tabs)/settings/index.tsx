@@ -217,7 +217,7 @@ export default function SettingsScreen() {
           >
             <View style={styles.menuLeft}>
               <View style={styles.iconBox}>
-                <Trophy size={16} color={Colors.gradientYellow} />
+                <Trophy size={16} color={Colors.gradientPink} />
               </View>
               <View>
                 <Text style={styles.menuText}>Leagues</Text>
@@ -257,7 +257,7 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
-              <Download size={18} color={Colors.gradientPink} />
+              <Upload size={18} color={Colors.gradientPink} />
               <Text style={styles.menuText}>Export Data (JSON)</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
@@ -267,7 +267,7 @@ export default function SettingsScreen() {
 
           <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
-              <Upload size={18} color={Colors.win} />
+              <Download size={18} color={Colors.gradientPink} />
               <Text style={styles.menuText}>Import Bets (CSV / JSON)</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />

@@ -7,6 +7,7 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
+import { calculateToWin } from '@/utils/calculations';
 
 const FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
@@ -27,6 +28,28 @@ export default function HistoryScreen() {
     if (filter === 'all') return sorted;
     return sorted.filter(b => b.result === filter);
   }, [bets, filter]);
+
+  const profitStats = useMemo(() => {
+    if (filter === 'pending') {
+      const openWagers = filteredBets.reduce((sum, b) => sum + b.stakeAmount, 0);
+      const potentialPayout = filteredBets.reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
+      return { type: 'pending' as const, openWagers, potentialPayout, count: filteredBets.length };
+    }
+    const settled = filteredBets.filter(b => b.result !== 'pending');
+    const totalProfit = settled.reduce((sum, b) => sum + b.profit, 0);
+    return { type: 'settled' as const, totalProfit, count: filteredBets.length };
+  }, [filteredBets, filter]);
+
+  const formatAmount = useCallback((amount: number) => {
+    if (settings.trackingMode === 'units') {
+      const unitSize = settings.unitSize ?? 25;
+      const units = unitSize > 0 ? amount / unitSize : 0;
+      const sign = units >= 0 ? '+' : '';
+      return `${sign}${units.toFixed(2)}u`;
+    }
+    const sign = amount >= 0 ? '+' : '-';
+    return `${sign}$${Math.abs(amount).toFixed(2)}`;
+  }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
@@ -50,6 +73,62 @@ export default function HistoryScreen() {
       onUpdateStatus={handleUpdateStatus}
     />
   ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus]);
+
+  const profitColor = useMemo(() => {
+    if (profitStats.type === 'pending') return Colors.push;
+    if (profitStats.totalProfit > 0) return Colors.win;
+    if (profitStats.totalProfit < 0) return Colors.loss;
+    return Colors.textMuted;
+  }, [profitStats]);
+
+  const ListHeader = useMemo(() => (
+    <View style={styles.profitCard}>
+      {profitStats.type === 'pending' ? (
+        <View style={styles.profitRow}>
+          <View style={styles.profitItem}>
+            <Text style={styles.profitItemLabel}>Open Wagers</Text>
+            <Text style={[styles.profitItemValue, { color: Colors.push }]}>
+              ${profitStats.openWagers.toFixed(2)}
+            </Text>
+          </View>
+          <View style={styles.profitDividerV} />
+          <View style={styles.profitItem}>
+            <Text style={styles.profitItemLabel}>Potential Payout</Text>
+            <Text style={[styles.profitItemValue, { color: Colors.win }]}>
+              +${profitStats.potentialPayout.toFixed(2)}
+            </Text>
+          </View>
+          <View style={styles.profitDividerV} />
+          <View style={styles.profitItem}>
+            <Text style={styles.profitItemLabel}>Open Bets</Text>
+            <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
+              {profitStats.count}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.profitRow}>
+          <View style={styles.profitItem}>
+            <Text style={styles.profitItemLabel}>
+              {filter === 'all' ? 'All-Time Profit' :
+               filter === 'win' ? 'Total Winnings' :
+               filter === 'loss' ? 'Total Losses' : 'Net Profit'}
+            </Text>
+            <Text style={[styles.profitMainValue, { color: profitColor }]}>
+              {formatAmount(profitStats.totalProfit)}
+            </Text>
+          </View>
+          <View style={styles.profitDividerV} />
+          <View style={styles.profitItem}>
+            <Text style={styles.profitItemLabel}>Bets</Text>
+            <Text style={[styles.profitItemValue, { color: Colors.textPrimary }]}>
+              {profitStats.count}
+            </Text>
+          </View>
+        </View>
+      )}
+    </View>
+  ), [profitStats, profitColor, filter, formatAmount]);
 
   return (
     <View style={styles.container}>
@@ -75,6 +154,7 @@ export default function HistoryScreen() {
         renderItem={renderBet}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={ListHeader}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
@@ -123,6 +203,44 @@ const styles = StyleSheet.create({
   },
   filterTextActive: {
     color: Colors.white,
+  },
+  profitCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    marginBottom: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+  },
+  profitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  profitItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+  profitDividerV: {
+    width: 1,
+    height: 36,
+    backgroundColor: Colors.border,
+  },
+  profitItemLabel: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '500' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.5,
+  },
+  profitItemValue: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+  },
+  profitMainValue: {
+    fontSize: 22,
+    fontWeight: '800' as const,
+    letterSpacing: -0.5,
   },
   listContent: {
     padding: 16,

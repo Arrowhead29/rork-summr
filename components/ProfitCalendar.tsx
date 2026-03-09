@@ -114,7 +114,8 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     return `${sign}$${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
-  const isMonthPositive = monthTotal >= 0;
+  const isMonthZero = monthTotal === 0;
+  const isMonthPositive = monthTotal > 0;
 
   const weeks: (number | null)[][] = [];
   for (let i = 0; i < calendarDays.length; i += 7) {
@@ -129,7 +130,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
-          <Text style={[styles.monthTotal, { color: isMonthPositive ? Colors.win : Colors.loss }]}>
+          <Text style={[styles.monthTotal, { color: isMonthZero ? Colors.textMuted : isMonthPositive ? Colors.win : Colors.loss }]}>
             {formatMonthTotal(monthTotal)}
           </Text>
         </View>
