@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { ClipboardList } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -13,7 +13,9 @@ function fmtMoney(amount: number): string {
   return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const FILTERS: { label: string; value: BetResult | 'all' }[] = [
+type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year';
+
+const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
   { label: 'Open', value: 'pending' },
   { label: 'Won', value: 'win' },
@@ -21,20 +23,87 @@ const FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'Pushed', value: 'push' },
 ];
 
-export default function HistoryScreen() {
+const DATE_FILTERS: { label: string; value: DateRange }[] = [
+  { label: 'All Time', value: 'all' },
+  { label: 'Today', value: 'today' },
+  { label: 'Yesterday', value: 'yesterday' },
+  { label: 'Prev Week', value: 'week' },
+  { label: 'Prev Month', value: 'month' },
+  { label: 'Prev Year', value: 'year' },
+];
+
+function isInDateRange(bet: Bet, range: DateRange): boolean {
+  if (range === 'all') return true;
+  const now = new Date();
+  const betDate = new Date(bet.placedAt);
+
+  if (range === 'today') {
+    return betDate.toDateString() === now.toDateString();
+  }
+  if (range === 'yesterday') {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    return betDate.toDateString() === yesterday.toDateString();
+  }
+  if (range === 'week') {
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - 7);
+    return betDate >= cutoff;
+  }
+  if (range === 'month') {
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - 30);
+    return betDate >= cutoff;
+  }
+  if (range === 'year') {
+    const cutoff = new Date(now);
+    cutoff.setFullYear(now.getFullYear() - 1);
+    return betDate >= cutoff;
+  }
+  return true;
+}
+
+export default function BetsScreen() {
   const { bets, settings, updateBet } = useApp();
-  const [filter, setFilter] = useState<BetResult | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
+  const [dateFilter, setDateFilter] = useState<DateRange>('all');
+  const [leagueFilter, setLeagueFilter] = useState<string>('all');
+  const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
+
+  const availableLeagues = useMemo(() => {
+    const set = new Set<string>();
+    bets.forEach(b => {
+      const l = b.league || b.sport;
+      if (l) set.add(l);
+    });
+    return Array.from(set).sort();
+  }, [bets]);
+
+  const availableSportsbooks = useMemo(() => {
+    const set = new Set<string>();
+    bets.forEach(b => {
+      if (b.sportsbook) set.add(b.sportsbook);
+    });
+    return Array.from(set).sort();
+  }, [bets]);
 
   const filteredBets = useMemo(() => {
-    const sorted = [...bets].sort(
+    let list = [...bets].sort(
       (a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()
     );
-    if (filter === 'all') return sorted;
-    return sorted.filter(b => b.result === filter);
-  }, [bets, filter]);
+    if (statusFilter !== 'all') list = list.filter(b => b.result === statusFilter);
+    list = list.filter(b => isInDateRange(b, dateFilter));
+    if (leagueFilter !== 'all') {
+      list = list.filter(b => (b.league || b.sport) === leagueFilter);
+    }
+    if (sportsbookFilter !== 'all') {
+      list = list.filter(b => b.sportsbook === sportsbookFilter);
+    }
+    return list;
+  }, [bets, statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
 
   const profitStats = useMemo(() => {
-    if (filter === 'pending') {
+    if (statusFilter === 'pending') {
       const openWagers = filteredBets.reduce((sum, b) => sum + b.stakeAmount, 0);
       const potentialPayout = filteredBets.reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
       return { type: 'pending' as const, openWagers, potentialPayout, count: filteredBets.length };
@@ -42,9 +111,9 @@ export default function HistoryScreen() {
     const settled = filteredBets.filter(b => b.result !== 'pending');
     const pending = filteredBets.filter(b => b.result === 'pending');
     const totalProfit = settled.reduce((sum, b) => sum + b.profit, 0);
-    const openWagers = filter === 'all' ? pending.reduce((sum, b) => sum + b.stakeAmount, 0) : 0;
-    return { type: 'settled' as const, totalProfit, count: filteredBets.length, openWagers: filter === 'all' ? openWagers : null };
-  }, [filteredBets, filter]);
+    const openWagers = statusFilter === 'all' ? pending.reduce((sum, b) => sum + b.stakeAmount, 0) : 0;
+    return { type: 'settled' as const, totalProfit, count: filteredBets.length, openWagers: statusFilter === 'all' ? openWagers : null };
+  }, [filteredBets, statusFilter]);
 
   const formatAmount = useCallback((amount: number) => {
     if (settings.trackingMode === 'units') {
@@ -54,16 +123,31 @@ export default function HistoryScreen() {
       return `${sign}${units.toFixed(2)}u`;
     }
     const sign = amount >= 0 ? '+' : '-';
-    return `${sign}${fmtMoney(amount)}`;
+    return `${sign}$${fmtMoney(amount)}`;
   }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, []);
 
-  const handleFilterChange = useCallback((value: BetResult | 'all') => {
+  const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setFilter(value);
+    setStatusFilter(value);
+  }, []);
+
+  const handleDateFilter = useCallback((value: DateRange) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDateFilter(value);
+  }, []);
+
+  const handleLeagueFilter = useCallback((value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLeagueFilter(value);
+  }, []);
+
+  const handleSportsbookFilter = useCallback((value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSportsbookFilter(value);
   }, []);
 
   const handleUpdateStatus = useCallback((id: string, result: BetResult) => {
@@ -116,15 +200,15 @@ export default function HistoryScreen() {
         <View style={styles.profitRow}>
           <View style={styles.profitItem}>
             <Text style={styles.profitItemLabel}>
-              {filter === 'all' ? 'All-Time Profit' :
-               filter === 'win' ? 'Total Winnings' :
-               filter === 'loss' ? 'Total Losses' : 'Net Profit'}
+              {statusFilter === 'all' ? 'All-Time Profit' :
+               statusFilter === 'win' ? 'Total Winnings' :
+               statusFilter === 'loss' ? 'Total Losses' : 'Net Profit'}
             </Text>
             <Text style={[styles.profitMainValue, { color: profitColor }]}>
               {formatAmount(profitStats.totalProfit)}
             </Text>
           </View>
-          {filter === 'all' && profitStats.openWagers !== null && (
+          {statusFilter === 'all' && profitStats.openWagers !== null && (
             <>
               <View style={styles.profitDividerV} />
               <View style={styles.profitItem}>
@@ -145,24 +229,88 @@ export default function HistoryScreen() {
         </View>
       )}
     </View>
-  ), [profitStats, profitColor, filter, formatAmount]);
+  ), [profitStats, profitColor, statusFilter, formatAmount]);
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
-      <View style={styles.filterRow}>
-        {FILTERS.map(f => (
-          <Pressable
-            key={f.value}
-            style={[styles.filterChip, filter === f.value && styles.filterChipActive]}
-            onPress={() => handleFilterChange(f.value)}
-          >
-            <Text style={[styles.filterText, filter === f.value && styles.filterTextActive]}>
-              {f.label}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={styles.filtersContainer}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {STATUS_FILTERS.map(f => (
+            <Pressable
+              key={f.value}
+              style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+              onPress={() => handleStatusFilter(f.value)}
+            >
+              <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                {f.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {DATE_FILTERS.map(f => (
+            <Pressable
+              key={f.value}
+              style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+              onPress={() => handleDateFilter(f.value)}
+            >
+              <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
+                {f.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {availableLeagues.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            <Pressable
+              style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
+              onPress={() => handleLeagueFilter('all')}
+            >
+              <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>
+                All Leagues
+              </Text>
+            </Pressable>
+            {availableLeagues.map(l => (
+              <Pressable
+                key={l}
+                style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
+                onPress={() => handleLeagueFilter(l)}
+              >
+                <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>
+                  {l}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+
+        {availableSportsbooks.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            <Pressable
+              style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
+              onPress={() => handleSportsbookFilter('all')}
+            >
+              <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>
+                All Books
+              </Text>
+            </Pressable>
+            {availableSportsbooks.map(s => (
+              <Pressable
+                key={s}
+                style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
+                onPress={() => handleSportsbookFilter(s)}
+              >
+                <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>
+                  {s}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       <FlatList
@@ -177,14 +325,8 @@ export default function HistoryScreen() {
             <View style={styles.emptyIcon}>
               <ClipboardList size={36} color={Colors.textMuted} />
             </View>
-            <Text style={styles.emptyTitle}>
-              {filter === 'all' ? 'No bets yet' : `No ${filter} bets`}
-            </Text>
-            <Text style={styles.emptySubtitle}>
-              {filter === 'all'
-                ? 'Add your first bet to get started'
-                : 'Try changing the filter'}
-            </Text>
+            <Text style={styles.emptyTitle}>No bets found</Text>
+            <Text style={styles.emptySubtitle}>Try adjusting your filters</Text>
           </View>
         }
       />
@@ -197,16 +339,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  filtersContainer: {
+    paddingTop: 8,
+    gap: 4,
+  },
   filterRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
     gap: 6,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: Colors.card,
   },
@@ -215,7 +360,7 @@ const styles = StyleSheet.create({
   },
   filterText: {
     color: Colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600' as const,
   },
   filterTextActive: {
@@ -261,7 +406,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
-    paddingTop: 4,
+    paddingTop: 8,
   },
   emptyState: {
     alignItems: 'center',

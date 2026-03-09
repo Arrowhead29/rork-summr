@@ -19,18 +19,18 @@ interface BetCardProps {
 
 function getCardTint(result: BetResult): string {
   switch (result) {
-    case 'win': return 'rgba(63, 233, 151, 0.08)';
-    case 'loss': return 'rgba(255, 107, 107, 0.08)';
-    case 'push': return 'rgba(251, 191, 36, 0.08)';
+    case 'win': return 'rgba(0, 178, 169, 0.08)';
+    case 'loss': return 'rgba(223, 28, 121, 0.08)';
+    case 'push': return 'rgba(244, 123, 32, 0.08)';
     default: return Colors.card;
   }
 }
 
 function getCardBorderColor(result: BetResult): string {
   switch (result) {
-    case 'win': return 'rgba(63, 233, 151, 0.30)';
-    case 'loss': return 'rgba(255, 107, 107, 0.30)';
-    case 'push': return 'rgba(251, 191, 36, 0.30)';
+    case 'win': return 'rgba(0, 178, 169, 0.30)';
+    case 'loss': return 'rgba(223, 28, 121, 0.30)';
+    case 'push': return 'rgba(244, 123, 32, 0.30)';
     default: return 'transparent';
   }
 }
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.loss,
   },
   dotPush: {
-    backgroundColor: '#FBBF24',
+    backgroundColor: Colors.push,
   },
   dotOpen: {
     backgroundColor: 'transparent',

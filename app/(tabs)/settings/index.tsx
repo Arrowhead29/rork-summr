@@ -206,9 +206,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <View style={styles.iconBox}>
-                <Trophy size={16} color={Colors.gradientPink} />
-              </View>
+              <Trophy size={18} color={Colors.gradientPink} />
               <View>
                 <Text style={styles.menuText}>Leagues</Text>
                 <Text style={styles.menuSub}>
@@ -229,9 +227,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <View style={styles.iconBox}>
-                <BarChart2 size={16} color={Colors.gradientPink} />
-              </View>
+              <BarChart2 size={18} color={Colors.gradientPink} />
               <View>
                 <Text style={styles.menuText}>Sportsbooks</Text>
                 <Text style={styles.menuSub}>
@@ -245,20 +241,20 @@ export default function SettingsScreen() {
 
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.card}>
-          <Pressable style={styles.menuRow} onPress={handleExport}>
+          <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
-              <Upload size={18} color={Colors.gradientPink} />
-              <Text style={styles.menuText}>Export Bets</Text>
+              <Download size={18} color={Colors.gradientPink} />
+              <Text style={styles.menuText}>Import Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
 
           <View style={styles.divider} />
 
-          <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
+          <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
-              <Download size={18} color={Colors.gradientPink} />
-              <Text style={styles.menuText}>Import Bets</Text>
+              <Upload size={18} color={Colors.gradientPink} />
+              <Text style={styles.menuText}>Export Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
@@ -556,7 +552,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   importBtn: {
-    backgroundColor: Colors.win,
+    backgroundColor: Colors.gradientPink,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

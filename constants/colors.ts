@@ -9,12 +9,12 @@ export const Colors = {
   gradientOrange: '#DF1C79',
   gradientYellow: '#F47B20',
 
-  win: '#3FE997',
-  winBg: 'rgba(74, 222, 128, 0.12)',
-  loss: '#FF6B6B',
-  lossBg: 'rgba(255, 107, 107, 0.12)',
-  push: '#FBBF24',
-  pushBg: 'rgba(251, 191, 36, 0.12)',
+  win: '#00B2A9',
+  winBg: 'rgba(0, 178, 169, 0.12)',
+  loss: '#DF1C79',
+  lossBg: 'rgba(223, 28, 121, 0.12)',
+  push: '#F47B20',
+  pushBg: 'rgba(244, 123, 32, 0.12)',
   pending: '#64748B',
   pendingBg: 'rgba(100, 116, 139, 0.12)',
 

@@ -7,7 +7,7 @@ const CHART_COLORS = [
   Colors.gradientPink,
   Colors.gradientOrange,
   Colors.gradientYellow,
-  Colors.win,
+  '#3FE997',
   '#818CF8',
   '#38BDF8',
   '#FB923C',

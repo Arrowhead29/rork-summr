@@ -276,10 +276,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244,123,32,0.08)',
   },
   winCell: {
-    backgroundColor: 'rgba(63,233,151,0.12)',
+    backgroundColor: 'rgba(0,178,169,0.12)',
   },
   lossCell: {
-    backgroundColor: 'rgba(255,107,107,0.12)',
+    backgroundColor: 'rgba(223,28,121,0.12)',
   },
   dayNum: {
     color: Colors.textSecondary,
