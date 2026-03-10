@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Stack } from 'expo-router';
 import { Plus, X, ChevronDown, Check, Tag, Pencil, Trash2, Percent, DollarSign } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
@@ -324,6 +325,11 @@ function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
     ]);
   }, [promo.id, onDelete]);
 
+  const metaParts: string[] = [];
+  if (promo.leagues.length > 0) metaParts.push(promo.leagues.join(', '));
+  metaParts.push(`${promo.percentage}%`);
+  if (promo.details) metaParts.push(promo.details);
+
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
       <Pressable
@@ -333,64 +339,29 @@ function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
         onPress={() => onEdit(promo)}
       >
         <View style={styles.promoCardTop}>
-          <View style={styles.promoCardLeft}>
-            <Text style={styles.promoSportsbook}>{promo.sportsbook}</Text>
-            {promo.leagues.length > 0 && (
-              <View style={styles.leagueChips}>
-                {promo.leagues.map(league => (
-                  <View key={league} style={styles.leagueChip}>
-                    <Text style={styles.leagueChipText}>{league}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-
-          <View style={styles.promoBoostBadge}>
-            <LinearGradient
-              colors={[Colors.gradientPink, Colors.gradientOrange]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.boostGradient}
-            >
-              <Text style={styles.boostPercentage}>{promo.percentage}%</Text>
-              <Text style={styles.boostLabel}>Boost</Text>
-            </LinearGradient>
-          </View>
-        </View>
-
-        <View style={styles.promoCardDivider} />
-
-        <View style={styles.promoCardBottom}>
-          <View style={styles.promoMetaRow}>
-            <View style={styles.promoMetaItem}>
-              <Text style={styles.promoMetaLabel}>Max Bet</Text>
-              <Text style={styles.promoMetaValue}>{formatCurrency(promo.maxBet)}</Text>
+          <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
+          <View style={styles.promoTopRight}>
+            <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>
+            <View style={styles.promoActions}>
+              <Pressable
+                style={styles.promoActionBtn}
+                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onEdit(promo); }}
+                hitSlop={8}
+              >
+                <Pencil size={15} color={Colors.gradientYellow} />
+              </Pressable>
+              <Pressable
+                style={styles.promoActionBtn}
+                onPress={handleDelete}
+                hitSlop={8}
+              >
+                <Trash2 size={15} color={Colors.loss} />
+              </Pressable>
             </View>
-            {promo.details ? (
-              <View style={[styles.promoMetaItem, styles.promoDetailsItem]}>
-                <Text style={styles.promoDetailsText} numberOfLines={2}>{promo.details}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.promoActions}>
-            <Pressable
-              style={styles.promoActionBtn}
-              onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onEdit(promo); }}
-              hitSlop={8}
-            >
-              <Pencil size={16} color={Colors.gradientYellow} />
-            </Pressable>
-            <Pressable
-              style={styles.promoActionBtn}
-              onPress={handleDelete}
-              hitSlop={8}
-            >
-              <Trash2 size={16} color={Colors.loss} />
-            </Pressable>
           </View>
         </View>
+
+        <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -424,24 +395,26 @@ export default function PromosScreen() {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Tag size={20} color={Colors.gradientPink} />
-            <Text style={styles.headerTitle}>Promos</Text>
-          </View>
-          <Pressable style={styles.addButton} onPress={handleAddPromo} testID="add-promo-btn">
-            <LinearGradient
-              colors={[Colors.gradientPink, Colors.gradientOrange]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.addButtonGradient}
-            >
-              <Plus size={18} color={Colors.white} strokeWidth={2.5} />
-              <Text style={styles.addButtonText}>Add Promo</Text>
-            </LinearGradient>
-          </Pressable>
-        </View>
+      <Stack.Screen
+        options={{
+          title: 'Promos',
+          headerShown: true,
+          headerRight: () => (
+            <Pressable style={styles.addButton} onPress={handleAddPromo} testID="add-promo-btn">
+              <LinearGradient
+                colors={[Colors.gradientPink, Colors.gradientOrange]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.addButtonGradient}
+              >
+                <Plus size={18} color={Colors.white} strokeWidth={2.5} />
+                <Text style={styles.addButtonText}>Add Promo</Text>
+              </LinearGradient>
+            </Pressable>
+          ),
+        }}
+      />
+      <SafeAreaView style={styles.safeArea} edges={[]}>
 
         {sortedPromos.length === 0 ? (
           <View style={styles.emptyState}>
@@ -493,26 +466,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerTitle: {
-    color: Colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '700' as const,
-  },
   addButton: {
     borderRadius: 20,
     overflow: 'hidden',
@@ -536,102 +489,37 @@ const styles = StyleSheet.create({
   },
   promoCard: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderWidth: 0.5,
     borderColor: Colors.border,
   },
   promoCardTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-  },
-  promoCardLeft: {
-    flex: 1,
     gap: 8,
+    marginBottom: 6,
   },
   promoSportsbook: {
-    color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '700' as const,
-    letterSpacing: -0.3,
-  },
-  leagueChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  leagueChip: {
-    backgroundColor: Colors.cardLight,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderWidth: 0.5,
-    borderColor: Colors.border,
-  },
-  leagueChipText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500' as const,
-  },
-  promoBoostBadge: {
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  boostGradient: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 12,
-    minWidth: 70,
-  },
-  boostPercentage: {
-    color: Colors.white,
-    fontSize: 22,
-    fontWeight: '800' as const,
-    letterSpacing: -0.5,
-  },
-  boostLabel: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 11,
-    fontWeight: '600' as const,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase' as const,
-  },
-  promoCardDivider: {
-    height: 0.5,
-    backgroundColor: Colors.border,
-    marginVertical: 12,
-  },
-  promoCardBottom: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-  },
-  promoMetaRow: {
     flex: 1,
-    gap: 4,
+    color: Colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700' as const,
+    letterSpacing: -0.2,
   },
-  promoMetaItem: {
-    gap: 1,
+  promoTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  promoDetailsItem: {
-    marginTop: 4,
-  },
-  promoMetaLabel: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
-  },
-  promoMetaValue: {
+  promoMaxBet: {
     color: Colors.win,
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '700' as const,
   },
-  promoDetailsText: {
+  promoMetaLine: {
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
@@ -639,10 +527,10 @@ const styles = StyleSheet.create({
   promoActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   promoActionBtn: {
-    padding: 4,
+    padding: 3,
   },
   emptyState: {
     flex: 1,
