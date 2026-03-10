@@ -44,7 +44,7 @@ export default function DashboardScreen() {
   const potentialPayout = useMemo(() => getPotentialPayout(bets), [bets]);
   const roi = useMemo(() => calculateROI(bets), [bets]);
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
-  const settledCount = useMemo(() => bets.filter(b => b.status !== 'pending').length, [bets]);
+  const totalCount = useMemo(() => bets.length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
   const profitByLeague = useMemo(() => getProfitByLeague(bets), [bets]);
   const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);
@@ -119,7 +119,7 @@ export default function DashboardScreen() {
         <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
           <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
           <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-          <StatCard label="Bets" value={settledCount.toLocaleString()} />
+          <StatCard label="Bets" value={totalCount.toLocaleString()} />
         </Animated.View>
 
         {bets.length > 0 && (

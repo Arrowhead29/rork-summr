@@ -225,7 +225,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const getModalTitle = (): string => {
     switch (activeModal) {
       case 'sportsbook': return 'Select Sportsbook';
-      case 'league': return 'Select Leagues';
+      case 'league': return 'Select League(s)';
       default: return '';
     }
   };
@@ -344,19 +344,21 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               <ChevronDown size={16} color={Colors.textMuted} />
             </Pressable>
 
-            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('sportsbook')}>
-              <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder}>
-                {sportsbook || 'Sportsbook'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
+            <View style={[styles.row, styles.fieldGap]}>
+              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
+                <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                  {sportsbook || 'Sportsbook'}
+                </Text>
+                <ChevronDown size={18} color={Colors.textMuted} />
+              </Pressable>
 
-            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('league')}>
-              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-                {leaguesDisplay || 'League'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
+              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+                <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                  {leaguesDisplay || 'League(s)'}
+                </Text>
+                <ChevronDown size={18} color={Colors.textMuted} />
+              </Pressable>
+            </View>
 
             <View style={[styles.legsContainer, styles.fieldGap]}>
               {legs.map((leg, i) => {
@@ -376,7 +378,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                         style={styles.legInput}
                         value={leg.betType}
                         onChangeText={v => updateLeg(leg.id, 'betType', v)}
-                        placeholder="Bet Type"
+                        placeholder="Line"
                         placeholderTextColor={Colors.placeholder}
                         testID={`leg-bettype-${i}`}
                       />
