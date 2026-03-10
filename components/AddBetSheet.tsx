@@ -734,12 +734,13 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
   },
   legsContainer: {
+    backgroundColor: Colors.cardLight,
+    borderRadius: 12,
+    padding: 12,
     gap: 10,
   },
   legCard: {
-    backgroundColor: Colors.cardLight,
     borderRadius: 10,
-    padding: 12,
     gap: 8,
   },
   saveLegBtn: {

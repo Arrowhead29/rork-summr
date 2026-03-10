@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -67,27 +67,6 @@ export default function BetDetailScreen() {
     ]);
   };
 
-  const resultColor = {
-    pending: Colors.pending,
-    win: Colors.win,
-    loss: Colors.loss,
-    push: Colors.push,
-  }[bet.status];
-
-  const resultBg = {
-    pending: Colors.pendingBg,
-    win: Colors.winBg,
-    loss: Colors.lossBg,
-    push: Colors.pushBg,
-  }[bet.status];
-
-  const resultLabel = {
-    pending: 'OPEN',
-    win: 'WON',
-    loss: 'LOST',
-    push: 'PUSHED',
-  }[bet.status];
-
   const profitDisplay = settings.trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, settings.unitSize);
@@ -116,39 +95,27 @@ export default function BetDetailScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
 
           <View style={styles.statusRow}>
-            <Pressable
-              onLongPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                if (Platform.OS === 'ios') {
-                  ActionSheetIOS.showActionSheetWithOptions(
-                    {
-                      options: ['Cancel', 'Open', 'Win', 'Loss', 'Push'],
-                      cancelButtonIndex: 0,
-                    },
-                    (buttonIndex) => {
-                      const mapping: BetResult[] = ['pending', 'win', 'loss', 'push'];
-                      if (buttonIndex > 0 && buttonIndex <= mapping.length) {
-                        updateBet(bet.id, { status: mapping[buttonIndex - 1] });
-                      }
-                    }
-                  );
-                } else {
-                  Alert.alert('Update Status', 'Select new bet status', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open', onPress: () => updateBet(bet.id, { status: 'pending' }) },
-                    { text: 'Win', onPress: () => updateBet(bet.id, { status: 'win' }) },
-                    { text: 'Loss', onPress: () => updateBet(bet.id, { status: 'loss' }) },
-                    { text: 'Push', onPress: () => updateBet(bet.id, { status: 'push' }) },
-                  ]);
-                }
-              }}
-              style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
-              testID="toggle-bet-status"
-            >
-              <Text style={[styles.resultBadgeText, { color: resultColor }]}>
-                {resultLabel}
-              </Text>
-            </Pressable>
+            {(['pending', 'win', 'loss', 'push'] as BetResult[]).map((s) => {
+              const label = { pending: 'OPEN', win: 'WON', loss: 'LOST', push: 'PUSHED' }[s];
+              const color = { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[s];
+              const bg = { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[s];
+              const isSelected = bet.status === s;
+              return (
+                <Pressable
+                  key={s}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    updateBet(bet.id, { status: s });
+                  }}
+                  style={[styles.statusOption, isSelected && { backgroundColor: bg }]}
+                  testID={`status-${s}`}
+                >
+                  <Text style={[styles.statusOptionText, { color: isSelected ? color : Colors.textMuted }, !isSelected && styles.statusOptionDimmed]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {bet.status !== 'pending' && (
@@ -322,17 +289,23 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   statusRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 16,
+    gap: 8,
   },
-  resultBadgeLarge: {
-    paddingHorizontal: 20,
+  statusOption: {
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  resultBadgeText: {
-    fontSize: 14,
+  statusOptionText: {
+    fontSize: 13,
     fontWeight: '800' as const,
+  },
+  statusOptionDimmed: {
+    opacity: 0.4,
   },
   profitCard: {
     backgroundColor: Colors.card,
