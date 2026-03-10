@@ -8,7 +8,6 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-import { calculateToWin } from '@/utils/calculations';
 
 function fmtMoney(amount: number): string {
   return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -36,7 +35,7 @@ const DATE_FILTERS: { label: string; value: DateRange }[] = [
 function isInDateRange(bet: Bet, range: DateRange): boolean {
   if (range === 'all') return true;
   const now = new Date();
-  const betDate = new Date(bet.placedAt);
+  const betDate = new Date(bet.date);
 
   if (range === 'today') {
     return betDate.toDateString() === now.toDateString();
@@ -91,9 +90,9 @@ export default function BetsScreen() {
 
   const filteredBets = useMemo(() => {
     let list = [...bets].sort(
-      (a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
     );
-    if (statusFilter !== 'all') list = list.filter(b => b.result === statusFilter);
+    if (statusFilter !== 'all') list = list.filter(b => b.status === statusFilter);
     list = list.filter(b => isInDateRange(b, dateFilter));
     if (leagueFilter !== 'all') {
       list = list.filter(b => (b.league || b.sport) === leagueFilter);
@@ -105,22 +104,19 @@ export default function BetsScreen() {
   }, [bets, statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
 
   const cardStats = useMemo(() => {
-    const allSettled = bets.filter(b => b.result !== 'pending');
+    const allSettled = bets.filter(b => b.status !== 'pending');
     const allTimeProfit = allSettled.reduce((sum, b) => sum + b.profit, 0);
 
     const now = new Date();
-    const todaySettled = allSettled.filter(b => new Date(b.placedAt).toDateString() === now.toDateString());
+    const todaySettled = allSettled.filter(b => new Date(b.date).toDateString() === now.toDateString());
     const todayProfit = todaySettled.reduce((sum, b) => sum + b.profit, 0);
 
-    const filteredSettled = filteredBets.filter(b => b.result !== 'pending');
+    const filteredSettled = filteredBets.filter(b => b.status !== 'pending');
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
-    const datePending = bets.filter(b => b.result === 'pending' && isInDateRange(b, dateFilter));
-    const openWagers = datePending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.stakeAmount, 0);
-    const potentialPayout = datePending.reduce(
-      (sum, b) => sum + calculateToWin(b.odds, b.stakeAmount),
-      0
-    );
+    const datePending = bets.filter(b => b.status === 'pending' && isInDateRange(b, dateFilter));
+    const openWagers = datePending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.amount, 0);
+    const potentialPayout = datePending.reduce((sum, b) => sum + b.toWin, 0);
 
     return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
   }, [bets, filteredBets, dateFilter]);
@@ -180,8 +176,8 @@ export default function BetsScreen() {
     setSportsbookFilter(value);
   }, []);
 
-  const handleUpdateStatus = useCallback((id: string, result: BetResult) => {
-    updateBet(id, { result });
+  const handleUpdateStatus = useCallback((id: string, status: BetResult) => {
+    updateBet(id, { status });
   }, [updateBet]);
 
   const renderBet = useCallback(({ item }: { item: Bet }) => (

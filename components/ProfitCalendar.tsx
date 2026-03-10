@@ -22,9 +22,9 @@ const MONTHS = [
 function getDailyProfitMap(bets: Bet[]): Map<string, number> {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
-      const day = b.placedAt.split('T')[0];
+      const day = b.date.split('T')[0];
       map.set(day, (map.get(day) ?? 0) + b.profit);
     });
   return map;
@@ -33,9 +33,9 @@ function getDailyProfitMap(bets: Bet[]): Map<string, number> {
 function getDailyBetDays(bets: Bet[]): Set<string> {
   const set = new Set<string>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
-      set.add(b.placedAt.split('T')[0]);
+      set.add(b.date.split('T')[0]);
     });
   return set;
 }

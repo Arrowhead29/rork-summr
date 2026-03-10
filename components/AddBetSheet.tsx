@@ -145,17 +145,18 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       sport: sports.join(', '),
       betType: primaryLeg.betType,
       odds: calculatedOdds,
-      stakeAmount: parseFloat(stake),
+      amount: parseFloat(stake),
       toWin: parseFloat(toWinInput),
-      result: 'pending',
+      status: 'pending',
       team: primaryLeg.team || null,
+      player: null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
       note: note || null,
       isFreeBet,
       isParlay,
       parlayLegs,
-      placedAt: placedDate.toISOString(),
+      date: placedDate.toISOString(),
     });
 
     handleClose();

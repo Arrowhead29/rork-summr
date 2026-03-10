@@ -17,8 +17,8 @@ interface BetCardProps {
 
 
 
-function getCardTint(result: BetResult): string {
-  switch (result) {
+function getCardTint(status: BetResult): string {
+  switch (status) {
     case 'win': return 'rgba(0, 178, 169, 0.08)';
     case 'loss': return 'rgba(223, 28, 121, 0.08)';
     case 'push': return 'rgba(244, 123, 32, 0.08)';
@@ -26,8 +26,8 @@ function getCardTint(result: BetResult): string {
   }
 }
 
-function getCardBorderColor(result: BetResult): string {
-  switch (result) {
+function getCardBorderColor(status: BetResult): string {
+  switch (status) {
     case 'win': return 'rgba(0, 178, 169, 0.30)';
     case 'loss': return 'rgba(223, 28, 121, 0.30)';
     case 'push': return 'rgba(244, 123, 32, 0.30)';
@@ -78,10 +78,10 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
     }
   };
 
-  const d = new Date(bet.placedAt);
+  const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
-  const statusLabel = bet.result === 'pending' ? 'Open' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Pushed';
+  const statusLabel = bet.status === 'pending' ? 'Open' : bet.status === 'win' ? 'Won' : bet.status === 'loss' ? 'Lost' : 'Pushed';
 
   const toWin = bet.toWin;
 
@@ -90,12 +90,12 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
     return Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
   };
 
-  const cardBg = bet.result !== 'pending' ? getCardTint(bet.result) : Colors.card;
-  const cardBorder = bet.result !== 'pending' ? getCardBorderColor(bet.result) : 'transparent';
+  const cardBg = bet.status !== 'pending' ? getCardTint(bet.status) : Colors.card;
+  const cardBorder = bet.status !== 'pending' ? getCardBorderColor(bet.status) : 'transparent';
 
-  const statusColor = bet.result === 'win' ? Colors.win
-    : bet.result === 'loss' ? Colors.loss
-    : bet.result === 'push' ? Colors.push
+  const statusColor = bet.status === 'win' ? Colors.win
+    : bet.status === 'loss' ? Colors.loss
+    : bet.status === 'push' ? Colors.push
     : Colors.textMuted;
 
   return (
@@ -114,7 +114,7 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
         </View>
         <View style={styles.betInfo}>
           <View style={styles.topRow}>
-            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.stakeAmount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
+            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
             {bet.isFreeBet && (
               <View style={styles.freeBadge}>
                 <Text style={styles.freeBadgeText}>FREE</Text>

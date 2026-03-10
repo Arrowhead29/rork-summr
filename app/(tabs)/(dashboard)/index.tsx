@@ -44,7 +44,7 @@ export default function DashboardScreen() {
   const potentialPayout = useMemo(() => getPotentialPayout(bets), [bets]);
   const roi = useMemo(() => calculateROI(bets), [bets]);
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
-  const settledCount = useMemo(() => bets.filter(b => b.result !== 'pending').length, [bets]);
+  const settledCount = useMemo(() => bets.filter(b => b.status !== 'pending').length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
   const profitByLeague = useMemo(() => getProfitByLeague(bets), [bets]);
   const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);

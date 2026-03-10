@@ -76,19 +76,19 @@ export default function EditBetScreen() {
     return bet.toWin > 0 ? String(bet.toWin) : '';
   }, [bet]);
 
-  const [placedDate, setPlacedDate] = useState(() => bet ? new Date(bet.placedAt) : new Date());
+  const [placedDate, setPlacedDate] = useState(() => bet ? new Date(bet.date) : new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [tempDate, setTempDate] = useState(() => bet ? new Date(bet.placedAt) : new Date());
+  const [tempDate, setTempDate] = useState(() => bet ? new Date(bet.date) : new Date());
   const [sportsbook, setSportsbook] = useState(bet?.sportsbook ?? '');
   const [sports, setSports] = useState<string[]>(initialSports);
   const [leagues, setLeagues] = useState<string[]>(initialLeagues);
   const [isFreeBet, setIsFreeBet] = useState(bet?.isFreeBet ?? false);
   const [legs, setLegs] = useState<BetLeg[]>(initialLegs);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
-  const [stake, setStake] = useState(bet ? String(bet.stakeAmount) : '');
+  const [stake, setStake] = useState(bet ? String(bet.amount) : '');
   const [toWinInput, setToWinInput] = useState(initialToWin);
   const [note, setNote] = useState(bet?.note ?? '');
-  const [result, setResult] = useState<BetResult>(bet?.result ?? 'pending');
+  const [result, setResult] = useState<BetResult>(bet?.status ?? 'pending');
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
   const calculatedOdds = useMemo(() => {
@@ -132,9 +132,9 @@ export default function EditBetScreen() {
       sport: sports.join(', '),
       betType: primaryLeg.betType,
       odds: calculatedOdds,
-      stakeAmount: parseFloat(stake),
+      amount: parseFloat(stake),
       toWin: parseFloat(toWinInput),
-      result,
+      status: result,
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
@@ -142,7 +142,7 @@ export default function EditBetScreen() {
       isFreeBet,
       isParlay,
       parlayLegs,
-      placedAt: placedDate.toISOString(),
+      date: placedDate.toISOString(),
     });
 
     router.back();

@@ -43,18 +43,19 @@ const HEADER_MAP: Record<string, string> = {
   sport: 'sport',
   league: 'league',
   team: 'team',
+  player: 'player',
   bettype: 'betType',
   bet_type: 'betType',
   type: 'betType',
   odds: 'odds',
-  stake: 'stakeAmount',
-  stakeamount: 'stakeAmount',
-  stake_amount: 'stakeAmount',
-  wager: 'stakeAmount',
-  amount: 'stakeAmount',
-  result: 'result',
-  outcome: 'result',
-  status: 'result',
+  stake: 'amount',
+  stakeamount: 'amount',
+  stake_amount: 'amount',
+  wager: 'amount',
+  amount: 'amount',
+  result: 'status',
+  outcome: 'status',
+  status: 'status',
   sportsbook: 'sportsbook',
   book: 'sportsbook',
   freebet: 'isFreeBet',
@@ -64,10 +65,10 @@ const HEADER_MAP: Record<string, string> = {
   isparlay: 'isParlay',
   note: 'note',
   notes: 'note',
-  date: 'placedAt',
-  placedat: 'placedAt',
-  placed_at: 'placedAt',
-  dateplace: 'placedAt',
+  date: 'date',
+  placedat: 'date',
+  placed_at: 'date',
+  dateplace: 'date',
 };
 
 function mapHeaders(headers: string[]): Record<number, string> {
@@ -125,7 +126,7 @@ export function parseCSV(csvText: string): CSVParseResult {
   if (!mappedFields.includes('sport')) {
     errors.push('Missing required column: sport');
   }
-  if (!mappedFields.includes('stakeAmount')) {
+  if (!mappedFields.includes('amount')) {
     errors.push('Missing required column: stake/amount');
   }
   if (!mappedFields.includes('odds')) {
@@ -146,35 +147,36 @@ export function parseCSV(csvText: string): CSVParseResult {
       row[field] = values[parseInt(colIndex)] ?? '';
     });
 
-    if (!row.sport || !row.stakeAmount || !row.odds) {
+    if (!row.sport || !row.amount || !row.odds) {
       errors.push(`Row ${i}: missing required fields (sport, stake, or odds)`);
       continue;
     }
 
-    const stakeAmount = parseFloat(sanitizeNumeric(row.stakeAmount));
-    if (isNaN(stakeAmount) || stakeAmount <= 0) {
-      errors.push(`Row ${i}: invalid stake amount "${row.stakeAmount}"`);
+    const amount = parseFloat(sanitizeNumeric(row.amount));
+    if (isNaN(amount) || amount <= 0) {
+      errors.push(`Row ${i}: invalid stake amount "${row.amount}"`);
       continue;
     }
 
-    const result = row.result ? parseResult(row.result) : 'pending';
+    const status = row.status ? parseResult(row.status) : 'pending';
+    const toWin = calculateToWin(row.odds, amount);
 
-    const toWin = calculateToWin(row.odds, stakeAmount);
     bets.push({
       sport: row.sport,
       betType: row.betType || 'Other',
       odds: row.odds,
-      stakeAmount,
+      amount,
       toWin,
-      result,
+      status,
       team: row.team || null,
+      player: row.player || null,
       league: row.league || null,
       sportsbook: row.sportsbook || null,
       note: row.note || null,
       isFreeBet: row.isFreeBet ? parseBool(row.isFreeBet) : false,
       isParlay: row.isParlay ? parseBool(row.isParlay) : false,
       parlayLegs: null,
-      placedAt: parseDate(row.placedAt),
+      date: parseDate(row.date),
     });
   }
 
@@ -198,7 +200,7 @@ export function convertParsedBetsToFull(
 }
 
 export function generateSampleCSV(): string {
-  return `sport,betType,odds,stake,result,team,league,sportsbook,note,isFreeBet,date
+  return `sport,betType,odds,amount,status,team,league,sportsbook,note,isFreeBet,date
 Football,Spread,-110,50,win,Chiefs,NFL,DraftKings,,false,2024-01-15
 Basketball,Moneyline,+150,25,loss,Lakers,NBA,FanDuel,,false,2024-01-16
 Soccer,Over/Under,-120,100,pending,,EPL,BetMGM,Over 2.5 goals,false,2024-01-17`;

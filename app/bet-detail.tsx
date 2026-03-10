@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
+import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,29 +72,27 @@ export default function BetDetailScreen() {
     win: Colors.win,
     loss: Colors.loss,
     push: Colors.push,
-  }[bet.result];
+  }[bet.status];
 
   const resultBg = {
     pending: Colors.pendingBg,
     win: Colors.winBg,
     loss: Colors.lossBg,
     push: Colors.pushBg,
-  }[bet.result];
+  }[bet.status];
 
   const resultLabel = {
     pending: 'OPEN',
     win: 'WON',
     loss: 'LOST',
     push: 'PUSHED',
-  }[bet.result];
+  }[bet.status];
 
   const profitDisplay = settings.trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, settings.unitSize);
 
-  const toWin = calculateToWin(bet.odds, bet.stakeAmount);
-
-  const d = new Date(bet.placedAt);
+  const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
   return (
@@ -130,17 +128,17 @@ export default function BetDetailScreen() {
                     (buttonIndex) => {
                       const mapping: BetResult[] = ['pending', 'win', 'loss', 'push'];
                       if (buttonIndex > 0 && buttonIndex <= mapping.length) {
-                        updateBet(bet.id, { result: mapping[buttonIndex - 1] });
+                        updateBet(bet.id, { status: mapping[buttonIndex - 1] });
                       }
                     }
                   );
                 } else {
                   Alert.alert('Update Status', 'Select new bet status', [
                     { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open', onPress: () => updateBet(bet.id, { result: 'pending' }) },
-                    { text: 'Win', onPress: () => updateBet(bet.id, { result: 'win' }) },
-                    { text: 'Loss', onPress: () => updateBet(bet.id, { result: 'loss' }) },
-                    { text: 'Push', onPress: () => updateBet(bet.id, { result: 'push' }) },
+                    { text: 'Open', onPress: () => updateBet(bet.id, { status: 'pending' }) },
+                    { text: 'Win', onPress: () => updateBet(bet.id, { status: 'win' }) },
+                    { text: 'Loss', onPress: () => updateBet(bet.id, { status: 'loss' }) },
+                    { text: 'Push', onPress: () => updateBet(bet.id, { status: 'push' }) },
                   ]);
                 }
               }}
@@ -153,7 +151,7 @@ export default function BetDetailScreen() {
             </Pressable>
           </View>
 
-          {bet.result !== 'pending' && (
+          {bet.status !== 'pending' && (
             <View style={styles.profitCard}>
               <Text style={styles.profitLabel}>Profit / Loss</Text>
               <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
@@ -171,8 +169,8 @@ export default function BetDetailScreen() {
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
             {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
-            <DetailRow label="Stake" value={`${bet.stakeAmount.toFixed(2)}`} />
-            <DetailRow label="To Win" value={`${toWin.toFixed(2)}`} />
+            <DetailRow label="Stake" value={`${bet.amount.toFixed(2)}`} />
+            <DetailRow label="To Win" value={`${bet.toWin.toFixed(2)}`} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
           </View>
 
