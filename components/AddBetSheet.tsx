@@ -382,11 +382,9 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                         placeholderTextColor={Colors.placeholder}
                         testID={`leg-bettype-${i}`}
                       />
-                      {legs.length > 1 && (
-                        <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
+                      <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
                           <Text style={styles.saveLegText}>Save Leg</Text>
                         </Pressable>
-                      )}
                     </View>
                   );
                 }
