@@ -115,7 +115,7 @@ export default function BetsScreen() {
       const l = b.league || b.sport;
       if (l) set.add(l);
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   }, [bets]);
 
   const availableSportsbooks = useMemo(() => {
@@ -123,7 +123,7 @@ export default function BetsScreen() {
     bets.forEach(b => {
       if (b.sportsbook) set.add(b.sportsbook);
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   }, [bets]);
 
   const filteredBets = useMemo(() => {
@@ -337,18 +337,18 @@ export default function BetsScreen() {
         <View style={styles.profitCardWrap}>
           <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
             <View style={styles.heroHeader}>
-              <Text style={styles.heroLabel}>All-Time Net</Text>
+              {!privacyMode && <Text style={styles.heroLabel}>All-Time Net</Text>}
               <Pressable
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setPrivacyMode(p => !p);
                 }}
-                style={styles.privacyBtn}
+                style={[styles.privacyBtn, privacyMode && styles.privacyBtnCollapsed]}
                 testID="privacy-mode-toggle"
               >
                 {privacyMode
-                  ? <EyeOff size={16} color={Colors.textMuted} />
-                  : <Eye size={16} color={Colors.textMuted} />}
+                  ? <EyeOff size={20} color={Colors.gradientOrange} />
+                  : <Eye size={20} color={Colors.gradientOrange} />}
               </Pressable>
             </View>
             {!privacyMode && (
@@ -652,6 +652,9 @@ const styles = StyleSheet.create({
   },
   privacyBtn: {
     padding: 4,
+  },
+  privacyBtnCollapsed: {
+    marginLeft: 'auto' as const,
   },
   heroValue: {
     fontSize: 38,
