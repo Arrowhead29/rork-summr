@@ -855,14 +855,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   cancelLegBtn: {
-    backgroundColor: Colors.textMuted + '20',
+    backgroundColor: '#FF6B0020',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     paddingHorizontal: 16,
   },
   cancelLegText: {
-    color: Colors.textMuted,
+    color: '#FF6B00',
     fontSize: 14,
     fontWeight: '600' as const,
   },
