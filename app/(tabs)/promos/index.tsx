@@ -17,7 +17,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Plus, X, ChevronDown, Check, Tag, Pencil, Trash2, Percent, DollarSign } from 'lucide-react-native';
+import { Plus, X, ChevronDown, Check, Tag, Percent, DollarSign } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -308,6 +308,7 @@ interface PromoCardProps {
 
 function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const [showActionSheet, setShowActionSheet] = useState(false);
 
   const handlePressIn = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 20 }).start();
@@ -317,12 +318,22 @@ function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
 
-  const handleDelete = useCallback(() => {
+  const handleLongPress = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert('Delete Promo', 'Remove this promo?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => onDelete(promo.id) },
-    ]);
+    setShowActionSheet(true);
+  }, []);
+
+  const handleEdit = useCallback(() => {
+    setShowActionSheet(false);
+    setTimeout(() => onEdit(promo), 100);
+  }, [promo, onEdit]);
+
+  const handleDelete = useCallback(() => {
+    setShowActionSheet(false);
+    setTimeout(() => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      onDelete(promo.id);
+    }, 100);
   }, [promo.id, onDelete]);
 
   const metaParts: string[] = [];
@@ -331,39 +342,50 @@ function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
   if (promo.details) metaParts.push(promo.details);
 
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-      <Pressable
-        style={styles.promoCard}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        onPress={() => onEdit(promo)}
-      >
-        <View style={styles.promoCardTop}>
-          <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
-          <View style={styles.promoTopRight}>
+    <>
+      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        <Pressable
+          style={styles.promoCard}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          onLongPress={handleLongPress}
+          delayLongPress={350}
+        >
+          <View style={styles.promoCardTop}>
+            <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
             <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>
-            <View style={styles.promoActions}>
+          </View>
+          <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
+        </Pressable>
+      </Animated.View>
+
+      <Modal visible={showActionSheet} transparent animationType="fade" onRequestClose={() => setShowActionSheet(false)}>
+        <Pressable style={styles.actionSheetOverlay} onPress={() => setShowActionSheet(false)}>
+          <Pressable style={styles.actionSheetContainer} onPress={() => {}}>
+            <View style={styles.actionSheetCard}>
+              <Text style={styles.actionSheetTitle}>{promo.sportsbook}</Text>
+              <View style={styles.actionSheetDivider} />
               <Pressable
-                style={styles.promoActionBtn}
-                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onEdit(promo); }}
-                hitSlop={8}
+                style={styles.actionSheetOption}
+                onPress={handleEdit}
               >
-                <Pencil size={15} color={Colors.gradientYellow} />
+                <Text style={styles.actionSheetOptionText}>Edit</Text>
               </Pressable>
+              <View style={styles.actionSheetDivider} />
               <Pressable
-                style={styles.promoActionBtn}
+                style={styles.actionSheetOption}
                 onPress={handleDelete}
-                hitSlop={8}
               >
-                <Trash2 size={15} color={Colors.loss} />
+                <Text style={styles.actionSheetDestructiveText}>Delete</Text>
               </Pressable>
             </View>
-          </View>
-        </View>
-
-        <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
-      </Pressable>
-    </Animated.View>
+            <Pressable style={styles.actionSheetCancelBtn} onPress={() => setShowActionSheet(false)}>
+              <Text style={styles.actionSheetCancelText}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -509,11 +531,6 @@ const styles = StyleSheet.create({
     fontWeight: '700' as const,
     letterSpacing: -0.2,
   },
-  promoTopRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
   promoMaxBet: {
     color: Colors.win,
     fontSize: 15,
@@ -524,13 +541,60 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  promoActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  actionSheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 12,
+    paddingBottom: 32,
+  },
+  actionSheetContainer: {
     gap: 10,
   },
-  promoActionBtn: {
-    padding: 3,
+  actionSheetCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 0.5,
+    borderColor: Colors.border,
+  },
+  actionSheetTitle: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    textAlign: 'center' as const,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+  },
+  actionSheetDivider: {
+    height: 0.5,
+    backgroundColor: Colors.border,
+  },
+  actionSheetOption: {
+    paddingVertical: 18,
+    alignItems: 'center' as const,
+  },
+  actionSheetOptionText: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '400' as const,
+  },
+  actionSheetDestructiveText: {
+    color: Colors.loss,
+    fontSize: 17,
+    fontWeight: '400' as const,
+  },
+  actionSheetCancelBtn: {
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    paddingVertical: 18,
+    alignItems: 'center' as const,
+    borderWidth: 0.5,
+    borderColor: Colors.border,
+  },
+  actionSheetCancelText: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '600' as const,
   },
   emptyState: {
     flex: 1,
