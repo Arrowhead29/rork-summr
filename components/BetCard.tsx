@@ -109,17 +109,17 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
     >
       <Animated.View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, transform: [{ scale: scaleAnim }] }]}>
         <View style={styles.infoRow}>
-          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}</Text>
+          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
           <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
         </View>
         <View style={styles.betInfo}>
           <View style={styles.topRow}>
-            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
             {bet.isFreeBet && (
               <View style={styles.freeBadge}>
                 <Text style={styles.freeBadgeText}>FREE</Text>
               </View>
             )}
+            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
             {bet.note ? (
               <View style={styles.noteBadge}>
                 <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
