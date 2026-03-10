@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet, BetResult } from '@/types/bet';
 
-import { formatOdds, calculateToWin } from '@/utils/calculations';
+import { formatOdds } from '@/utils/calculations';
 
 interface BetCardProps {
   bet: Bet;
@@ -83,7 +83,7 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const statusLabel = bet.result === 'pending' ? 'Open' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Pushed';
 
-  const toWin = bet.toWin ?? calculateToWin(bet.odds, bet.stakeAmount);
+  const toWin = bet.toWin;
 
   const fmt = (n: number) => Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
 

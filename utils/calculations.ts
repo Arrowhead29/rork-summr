@@ -12,8 +12,7 @@ export function calculateToWin(odds: string, stake: number): number {
 }
 
 export function calculateProfit(bet: Partial<Bet>): number {
-  const { odds = '0', stakeAmount = 0, result = 'pending', isFreeBet = false } = bet;
-  const toWin = calculateToWin(odds, stakeAmount);
+  const { stakeAmount = 0, result = 'pending', isFreeBet = false, toWin = 0 } = bet;
 
   switch (result) {
     case 'win':
@@ -144,7 +143,7 @@ export function getOpenWagers(bets: Bet[]): number {
 export function getPotentialPayout(bets: Bet[]): number {
   return bets
     .filter(b => b.result === 'pending')
-    .reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
+    .reduce((sum, b) => sum + b.toWin, 0);
 }
 
 export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): string {

@@ -146,6 +146,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       betType: primaryLeg.betType,
       odds: calculatedOdds,
       stakeAmount: parseFloat(stake),
+      toWin: parseFloat(toWinInput),
       result: 'pending',
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
@@ -158,7 +159,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     });
 
     handleClose();
-  }, [sports, legs, calculatedOdds, stake, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

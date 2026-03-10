@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg } from '@/types/bet';
-import { calculateProfit, generateId } from '@/utils/calculations';
+import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
 
 const SETTINGS_KEY = '@summr_settings';
@@ -202,13 +202,18 @@ export const [AppProvider, useApp] = createContextHook(() => {
           typeof b.toWin === 'number' ? b.toWin :
           typeof b.toWin === 'string' ? parseFloat(b.toWin) : null;
 
-        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> & { toWin?: number } = {
+        const toWin = (toWinFromData !== null && !isNaN(toWinFromData))
+          ? toWinFromData
+          : calculateToWin(odds, stakeAmount);
+
+        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> = {
           sport,
           league: typeof b.league === 'string' && b.league ? b.league : null,
           team: typeof b.team === 'string' && b.team ? b.team : null,
           betType: typeof b.betType === 'string' && b.betType ? b.betType : 'Other',
           odds,
           stakeAmount,
+          toWin,
           result,
           sportsbook: typeof b.sportsbook === 'string' && b.sportsbook ? b.sportsbook : null,
           isFreeBet,
@@ -216,17 +221,9 @@ export const [AppProvider, useApp] = createContextHook(() => {
           parlayLegs,
           note: typeof b.note === 'string' && b.note ? b.note : null,
           placedAt,
-          ...(toWinFromData !== null && !isNaN(toWinFromData) ? { toWin: toWinFromData } : {}),
         };
 
-        let profit: number;
-        if (toWinFromData !== null && !isNaN(toWinFromData)) {
-          if (result === 'win') profit = toWinFromData;
-          else if (result === 'loss') profit = isFreeBet ? 0 : -stakeAmount;
-          else profit = 0;
-        } else {
-          profit = calculateProfit(betData);
-        }
+        const profit = calculateProfit(betData);
 
         mappedBets.push({
           ...betData,

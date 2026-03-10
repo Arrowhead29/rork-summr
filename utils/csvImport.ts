@@ -1,5 +1,5 @@
 import { Bet, BetResult } from '@/types/bet';
-import { calculateProfit, generateId } from '@/utils/calculations';
+import { calculateToWin, calculateProfit, generateId } from '@/utils/calculations';
 
 interface CSVParseResult {
   bets: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'>[];
@@ -159,11 +159,13 @@ export function parseCSV(csvText: string): CSVParseResult {
 
     const result = row.result ? parseResult(row.result) : 'pending';
 
+    const toWin = calculateToWin(row.odds, stakeAmount);
     bets.push({
       sport: row.sport,
       betType: row.betType || 'Other',
       odds: row.odds,
       stakeAmount,
+      toWin,
       result,
       team: row.team || null,
       league: row.league || null,

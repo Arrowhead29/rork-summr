@@ -9,7 +9,7 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
-import { generateId, calculateOddsFromStakeAndToWin, calculateToWin } from '@/utils/calculations';
+import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 
 interface BetLeg {
   id: string;
@@ -73,8 +73,7 @@ export default function EditBetScreen() {
 
   const initialToWin = useMemo(() => {
     if (!bet) return '';
-    const tw = calculateToWin(bet.odds, bet.stakeAmount);
-    return tw > 0 ? tw.toFixed(2) : '';
+    return bet.toWin > 0 ? String(bet.toWin) : '';
   }, [bet]);
 
   const [placedDate, setPlacedDate] = useState(() => bet ? new Date(bet.placedAt) : new Date());
@@ -134,6 +133,7 @@ export default function EditBetScreen() {
       betType: primaryLeg.betType,
       odds: calculatedOdds,
       stakeAmount: parseFloat(stake),
+      toWin: parseFloat(toWinInput),
       result,
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
@@ -146,7 +146,7 @@ export default function EditBetScreen() {
     });
 
     router.back();
-  }, [bet, sports, legs, calculatedOdds, stake, leagues, sportsbook, note, isFreeBet, result, placedDate, updateBet]);
+  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, result, placedDate, updateBet]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
