@@ -21,6 +21,9 @@ interface BetLeg {
   team: string;
   betType: string;
   saved: boolean;
+  wasEverSaved: boolean;
+  savedTeam: string;
+  savedBetType: string;
 }
 
 type PickerMode = 'sportsbook' | 'league' | null;
@@ -55,7 +58,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const [sports, setSports] = useState<string[]>([]);
   const [leagues, setLeagues] = useState<string[]>([]);
   const [isFreeBet, setIsFreeBet] = useState(false);
-  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false }]);
+  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
@@ -126,7 +129,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setSports([]);
     setLeagues([]);
     setIsFreeBet(false);
-    setLegs([{ id: generateId(), team: '', betType: '', saved: false }]);
+    setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
     setToWinInput('');
@@ -222,7 +225,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const newId = generateId();
-    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false }]);
+    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(newId);
   }, []);
 
@@ -233,7 +236,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true } : l));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
   }, [legs]);
 
@@ -245,6 +248,21 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
 
   const updateLeg = useCallback((id: string, field: keyof BetLeg, value: string) => {
     setLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
+  }, []);
+
+  const cancelLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => {
+      const leg = prev.find(l => l.id === id);
+      if (!leg) return prev;
+      if (leg.wasEverSaved) {
+        return prev.map(l => l.id === id ? { ...l, team: l.savedTeam, betType: l.savedBetType, saved: true } : l);
+      } else {
+        const filtered = prev.filter(l => l.id !== id);
+        return filtered.length > 0 ? filtered : prev;
+      }
+    });
+    setEditingLegId(null);
   }, []);
 
   const removeLeg = useCallback((id: string) => {
@@ -441,9 +459,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                           placeholderTextColor={Colors.placeholder}
                           testID={`leg-bettype-${i}`}
                         />
-                        <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
-                          <Text style={styles.saveLegText}>Save Leg</Text>
-                        </Pressable>
+                        <View style={styles.legEditActions}>
+                          {(leg.wasEverSaved || legs.length > 1) && (
+                            <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                              <Text style={styles.cancelLegText}>Cancel</Text>
+                            </Pressable>
+                          )}
+                          <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFlex]} onPress={() => saveLeg(leg.id)}>
+                            <Text style={styles.saveLegText}>Save Leg</Text>
+                          </Pressable>
+                        </View>
                       </View>
                     );
                   }
@@ -824,12 +849,33 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  legEditActions: {
+    flexDirection: 'row' as const,
+    gap: 8,
+    marginTop: 2,
+  },
+  cancelLegBtn: {
+    backgroundColor: Colors.textMuted + '20',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  cancelLegText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
   saveLegBtn: {
     backgroundColor: Colors.gradientPink + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 2,
+  },
+  saveLegBtnFlex: {
+    flex: 1,
+    marginTop: 0,
   },
   saveLegText: {
     color: Colors.gradientPink,

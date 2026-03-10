@@ -1,8 +1,8 @@
-import React, { useMemo, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, GripVertical, ArrowUpDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -63,13 +63,46 @@ function isInDateRange(bet: Bet, range: DateRange): boolean {
   return true;
 }
 
+function formatGroupLabel(d: Date): string {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (target.getTime() === today.getTime()) return 'Today';
+  if (target.getTime() === yesterday.getTime()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+interface DateGroup {
+  dateKey: string;
+  label: string;
+  bets: Bet[];
+}
+
+interface DragInfo {
+  dateKey: string;
+  fromIdx: number;
+  toIdx: number;
+}
+
+const CARD_HEIGHT = 92;
+
 export default function BetsScreen() {
-  const { bets, settings, updateBet, deleteBet } = useApp();
+  const { bets, settings, updateBet, deleteBet, reorderBets } = useApp();
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [reorderMode, setReorderMode] = useState(false);
+  const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const dragInfoRef = useRef<DragInfo | null>(null);
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -89,9 +122,7 @@ export default function BetsScreen() {
   }, [bets]);
 
   const filteredBets = useMemo(() => {
-    let list = [...bets].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
+    let list = [...bets];
     if (statusFilter !== 'all') list = list.filter(b => b.status === statusFilter);
     list = list.filter(b => isInDateRange(b, dateFilter));
     if (leagueFilter !== 'all') {
@@ -100,8 +131,29 @@ export default function BetsScreen() {
     if (sportsbookFilter !== 'all') {
       list = list.filter(b => b.sportsbook === sportsbookFilter);
     }
+    list.sort((a, b) => {
+      const da = new Date(a.date), db = new Date(b.date);
+      const dayA = new Date(da.getFullYear(), da.getMonth(), da.getDate()).getTime();
+      const dayB = new Date(db.getFullYear(), db.getMonth(), db.getDate()).getTime();
+      return dayB - dayA;
+    });
     return list;
   }, [bets, statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
+
+  const groupedBets = useMemo((): DateGroup[] => {
+    const groups: DateGroup[] = [];
+    const keyToIdx: Record<string, number> = {};
+    filteredBets.forEach(bet => {
+      const d = new Date(bet.date);
+      const k = dayKey(d);
+      if (keyToIdx[k] === undefined) {
+        keyToIdx[k] = groups.length;
+        groups.push({ dateKey: k, label: formatGroupLabel(d), bets: [] });
+      }
+      groups[keyToIdx[k]].bets.push(bet);
+    });
+    return groups;
+  }, [filteredBets]);
 
   const cardStats = useMemo(() => {
     const allSettled = bets.filter(b => b.status !== 'pending');
@@ -153,8 +205,9 @@ export default function BetsScreen() {
   }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
+    if (reorderMode) return;
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
-  }, []);
+  }, [reorderMode]);
 
   const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -184,16 +237,60 @@ export default function BetsScreen() {
     deleteBet(id);
   }, [deleteBet]);
 
-  const renderBet = useCallback(({ item }: { item: Bet }) => (
-    <BetCard
-      bet={item}
-      trackingMode={settings.trackingMode}
-      unitSize={settings.unitSize}
-      onPress={() => handleBetPress(item)}
-      onUpdateStatus={handleUpdateStatus}
-      onDelete={handleDeleteBet}
-    />
-  ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus, handleDeleteBet]);
+  const reorderGroupInBets = useCallback((dateKey: string, newGroupBets: Bet[]) => {
+    const groupIds = new Set(newGroupBets.map(b => b.id));
+    const positions: number[] = [];
+    bets.forEach((b, idx) => {
+      if (groupIds.has(b.id)) positions.push(idx);
+    });
+    const newBets = [...bets];
+    positions.forEach((pos, i) => {
+      newBets[pos] = newGroupBets[i];
+    });
+    reorderBets(newBets);
+  }, [bets, reorderBets]);
+
+  const makeDragPanResponder = useCallback((dateKey: string, fromIdx: number, groupSize: number, groupBets: Bet[]) => {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        const info: DragInfo = { dateKey, fromIdx, toIdx: fromIdx };
+        dragInfoRef.current = info;
+        setDragInfo(info);
+        setScrollEnabled(false);
+      },
+      onPanResponderMove: (_, gs) => {
+        const delta = Math.round(gs.dy / CARD_HEIGHT);
+        const newTo = Math.max(0, Math.min(groupSize - 1, fromIdx + delta));
+        if (dragInfoRef.current && newTo !== dragInfoRef.current.toIdx) {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          const updated: DragInfo = { ...dragInfoRef.current, toIdx: newTo };
+          dragInfoRef.current = updated;
+          setDragInfo(updated);
+        }
+      },
+      onPanResponderRelease: () => {
+        const info = dragInfoRef.current;
+        if (info && info.fromIdx !== info.toIdx) {
+          const newGroup = [...groupBets];
+          const [removed] = newGroup.splice(info.fromIdx, 1);
+          newGroup.splice(info.toIdx, 0, removed);
+          reorderGroupInBets(info.dateKey, newGroup);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+        dragInfoRef.current = null;
+        setDragInfo(null);
+        setScrollEnabled(true);
+      },
+      onPanResponderTerminate: () => {
+        dragInfoRef.current = null;
+        setDragInfo(null);
+        setScrollEnabled(true);
+      },
+    });
+  }, [reorderGroupInBets]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -208,153 +305,156 @@ export default function BetsScreen() {
   const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
   const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
 
-  const ListHeader = useMemo(() => (
-    <View>
-      <View style={styles.profitCardWrap}>
-        <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-          <Text style={styles.heroLabel}>All-Time Net</Text>
-          <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
-            {formatAmount(cardStats.allTimeProfit)}
-          </Text>
-          <View style={styles.heroDivider} />
-          <View style={styles.heroMetricsRow}>
-            <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
-              <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
-                {formatAmount(displayedPeriodProfit)}
-              </Text>
-            </View>
-            <View style={styles.heroMetricDivider} />
-            <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>Open Wagers</Text>
-              <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                {formatAmountAbs(cardStats.openWagers)}
-              </Text>
-            </View>
-            <View style={styles.heroMetricDivider} />
-            <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>Potential</Text>
-              <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                {formatAmountAbs(cardStats.potentialPayout)}
-              </Text>
-            </View>
-          </View>
-        </LinearGradient>
-      </View>
-
-      <Pressable
-        style={styles.filtersToggle}
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          setFiltersExpanded(e => !e);
-        }}
-        testID="filters-toggle"
-      >
-        <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary} />
-        <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
-          Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-        </Text>
-        <ChevronDown
-          size={14}
-          color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary}
-          style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
-        />
-      </Pressable>
-
-      {filtersExpanded && (
-        <View style={styles.filtersContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {DATE_FILTERS.map(f => (
-              <Pressable
-                key={f.value}
-                style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-                onPress={() => handleDateFilter(f.value)}
-              >
-                <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
-                  {f.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {STATUS_FILTERS.map(f => (
-              <Pressable
-                key={f.value}
-                style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
-                onPress={() => handleStatusFilter(f.value)}
-              >
-                <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
-                  {f.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          {availableLeagues.length > 0 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              <Pressable
-                style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
-                onPress={() => handleLeagueFilter('all')}
-              >
-                <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>
-                  All
-                </Text>
-              </Pressable>
-              {availableLeagues.map(l => (
-                <Pressable
-                  key={l}
-                  style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
-                  onPress={() => handleLeagueFilter(l)}
-                >
-                  <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>
-                    {l}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          )}
-
-          {availableSportsbooks.length > 0 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              <Pressable
-                style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
-                onPress={() => handleSportsbookFilter('all')}
-              >
-                <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>
-                  All
-                </Text>
-              </Pressable>
-              {availableSportsbooks.map(s => (
-                <Pressable
-                  key={s}
-                  style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
-                  onPress={() => handleSportsbookFilter(s)}
-                >
-                  <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>
-                    {s}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-      )}
-    </View>
-  ), [cardStats, allTimeProfitColor, periodProfitColor, periodLabel, displayedPeriodProfit, formatAmount, formatAmountAbs, filtersExpanded, activeFilterCount, handleStatusFilter, handleDateFilter, handleLeagueFilter, handleSportsbookFilter, availableLeagues, availableSportsbooks, dateFilter, leagueFilter, sportsbookFilter, statusFilter]);
-
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
-      <FlatList
-        data={filteredBets}
-        keyExtractor={item => item.id}
-        renderItem={renderBet}
+      <ScrollView
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={ListHeader}
-        ListEmptyComponent={
+        scrollEnabled={scrollEnabled}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.profitCardWrap}>
+          <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
+            <Text style={styles.heroLabel}>All-Time Net</Text>
+            <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
+              {formatAmount(cardStats.allTimeProfit)}
+            </Text>
+            <View style={styles.heroDivider} />
+            <View style={styles.heroMetricsRow}>
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
+                <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
+                  {formatAmount(displayedPeriodProfit)}
+                </Text>
+              </View>
+              <View style={styles.heroMetricDivider} />
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                  {formatAmountAbs(cardStats.openWagers)}
+                </Text>
+              </View>
+              <View style={styles.heroMetricDivider} />
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>Potential</Text>
+                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                  {formatAmountAbs(cardStats.potentialPayout)}
+                </Text>
+              </View>
+            </View>
+          </LinearGradient>
+        </View>
+
+        <View style={styles.toolbarRow}>
+          <Pressable
+            style={styles.filtersToggle}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setFiltersExpanded(e => !e);
+            }}
+            testID="filters-toggle"
+          >
+            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary} />
+            <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </Text>
+            <ChevronDown
+              size={14}
+              color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary}
+              style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
+            />
+          </Pressable>
+
+          <Pressable
+            style={[styles.reorderToggleBtn, reorderMode && styles.reorderToggleBtnActive]}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setReorderMode(r => !r);
+            }}
+            testID="reorder-toggle"
+          >
+            <ArrowUpDown size={13} color={reorderMode ? Colors.gradientPink : Colors.textSecondary} />
+            <Text style={[styles.reorderToggleText, reorderMode && styles.reorderToggleTextActive]}>
+              {reorderMode ? 'Done' : 'Reorder'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {filtersExpanded && (
+          <View style={styles.filtersContainer}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {DATE_FILTERS.map(f => (
+                <Pressable
+                  key={f.value}
+                  style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+                  onPress={() => handleDateFilter(f.value)}
+                >
+                  <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
+                    {f.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {STATUS_FILTERS.map(f => (
+                <Pressable
+                  key={f.value}
+                  style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+                  onPress={() => handleStatusFilter(f.value)}
+                >
+                  <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                    {f.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {availableLeagues.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                <Pressable
+                  style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
+                  onPress={() => handleLeagueFilter('all')}
+                >
+                  <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>All</Text>
+                </Pressable>
+                {availableLeagues.map(l => (
+                  <Pressable
+                    key={l}
+                    style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
+                    onPress={() => handleLeagueFilter(l)}
+                  >
+                    <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+
+            {availableSportsbooks.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                <Pressable
+                  style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
+                  onPress={() => handleSportsbookFilter('all')}
+                >
+                  <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>All</Text>
+                </Pressable>
+                {availableSportsbooks.map(s => (
+                  <Pressable
+                    key={s}
+                    style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
+                    onPress={() => handleSportsbookFilter(s)}
+                  >
+                    <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>{s}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        )}
+
+        {groupedBets.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
               <ClipboardList size={36} color={Colors.textMuted} />
@@ -362,8 +462,55 @@ export default function BetsScreen() {
             <Text style={styles.emptyTitle}>No bets found</Text>
             <Text style={styles.emptySubtitle}>Try adjusting your filters</Text>
           </View>
-        }
-      />
+        ) : (
+          groupedBets.map(group => (
+            <View key={group.dateKey} style={styles.dateGroup}>
+              <Text style={styles.dateGroupLabel}>{group.label}</Text>
+              {group.bets.map((bet, betIdx) => {
+                const isDragging = dragInfo?.dateKey === group.dateKey && dragInfo.fromIdx === betIdx;
+                const isDropTarget = dragInfo?.dateKey === group.dateKey && dragInfo.toIdx === betIdx && dragInfo.fromIdx !== betIdx;
+                const panResponder = reorderMode
+                  ? makeDragPanResponder(group.dateKey, betIdx, group.bets.length, group.bets)
+                  : null;
+
+                return (
+                  <View key={bet.id} style={styles.betRow}>
+                    {isDropTarget && betIdx < (dragInfo?.fromIdx ?? -1) && (
+                      <View style={styles.dropIndicator} />
+                    )}
+                    <Animated.View style={[
+                      styles.betRowInner,
+                      isDragging && styles.betRowDragging,
+                    ]}>
+                      {reorderMode && (
+                        <View
+                          {...(panResponder?.panHandlers ?? {})}
+                          style={styles.dragHandle}
+                        >
+                          <GripVertical size={18} color={isDragging ? Colors.gradientPink : Colors.textMuted} />
+                        </View>
+                      )}
+                      <View style={styles.betCardWrap}>
+                        <BetCard
+                          bet={bet}
+                          trackingMode={settings.trackingMode}
+                          unitSize={settings.unitSize}
+                          onPress={() => handleBetPress(bet)}
+                          onUpdateStatus={handleUpdateStatus}
+                          onDelete={handleDeleteBet}
+                        />
+                      </View>
+                    </Animated.View>
+                    {isDropTarget && betIdx > (dragInfo?.fromIdx ?? -1) && (
+                      <View style={styles.dropIndicator} />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          ))
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -373,13 +520,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  toolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   filtersToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 4,
     paddingVertical: 8,
-    marginBottom: 4,
+    flex: 1,
   },
   filtersToggleText: {
     color: Colors.textSecondary,
@@ -388,6 +540,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   filtersToggleTextActive: {
+    color: Colors.gradientPink,
+  },
+  reorderToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.card,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  reorderToggleBtnActive: {
+    borderColor: Colors.gradientPink,
+    backgroundColor: Colors.cardLight,
+  },
+  reorderToggleText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600' as const,
+  },
+  reorderToggleTextActive: {
     color: Colors.gradientPink,
   },
   filtersContainer: {
@@ -473,6 +648,46 @@ const styles = StyleSheet.create({
   listContent: {
     padding: 16,
     paddingTop: 16,
+    paddingBottom: 40,
+  },
+  dateGroup: {
+    marginBottom: 8,
+  },
+  dateGroupLabel: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 6,
+    marginLeft: 2,
+  },
+  betRow: {
+    position: 'relative',
+  },
+  betRowInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  betRowDragging: {
+    opacity: 0.45,
+  },
+  betCardWrap: {
+    flex: 1,
+  },
+  dragHandle: {
+    paddingRight: 8,
+    paddingVertical: 8,
+    paddingLeft: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dropIndicator: {
+    height: 2,
+    backgroundColor: Colors.gradientPink,
+    borderRadius: 1,
+    marginVertical: 2,
+    marginHorizontal: 4,
   },
   emptyState: {
     alignItems: 'center',

@@ -194,6 +194,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const reorderBets = useCallback((newBets: Bet[]) => {
+    setBets(newBets);
+    saveBetsMutation.mutate(newBets);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const exportData = useCallback(() => {
     return JSON.stringify({ bets, settings, exportedAt: new Date().toISOString() }, null, 2);
   }, [bets, settings]);
@@ -279,6 +285,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     exportData,
     importCSV,
     importJSON,
+    reorderBets,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [settings, bets, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading]);
 });
