@@ -1,0 +1,508 @@
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Pressable,
+  Alert,
+  Platform,
+  KeyboardAvoidingView,
+  Modal,
+  FlatList,
+  Animated,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { X, ChevronDown, Check, Percent, DollarSign, Trash2 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Colors } from '@/constants/colors';
+import { useApp } from '@/providers/AppProvider';
+import { Promo } from '@/types/bet';
+import { LEAGUES, SPORTSBOOKS } from '@/constants/sports';
+
+type PickerMode = 'sportsbook' | 'leagues' | null;
+
+function parseCurrencyInput(text: string): string {
+  return text.replace(/[^0-9.]/g, '');
+}
+
+export interface PromoSheetProps {
+  visible: boolean;
+  editingPromo: Promo | null;
+  onClose: () => void;
+  onDelete?: (id: string) => void;
+}
+
+export default function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
+  const { addPromo, updatePromo, settings } = useApp();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const slideAnim = useRef(new Animated.Value(screenHeight)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  const [sportsbook, setSportsbook] = useState('');
+  const [selectedLeagues, setSelectedLeagues] = useState<string[]>([]);
+  const [percentage, setPercentage] = useState('');
+  const [maxBetRaw, setMaxBetRaw] = useState('');
+  const [details, setDetails] = useState('');
+  const [activeModal, setActiveModal] = useState<PickerMode>(null);
+
+  const enabledSportsbooksList = useMemo(() => {
+    const enabled = settings.enabledSportsbooks ?? [];
+    return (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
+  }, [settings.enabledSportsbooks]);
+
+  const enabledLeaguesList = useMemo(() => {
+    const enabled = settings.enabledLeagues ?? [];
+    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
+  }, [settings.enabledLeagues]);
+
+  const resetForm = useCallback(() => {
+    if (editingPromo) {
+      setSportsbook(editingPromo.sportsbook);
+      setSelectedLeagues(editingPromo.leagues);
+      setPercentage(String(editingPromo.percentage));
+      setMaxBetRaw(String(editingPromo.maxBet));
+      setDetails(editingPromo.details);
+    } else {
+      setSportsbook('');
+      setSelectedLeagues([]);
+      setPercentage('');
+      setMaxBetRaw('');
+      setDetails('');
+    }
+  }, [editingPromo]);
+
+  useEffect(() => {
+    if (visible) {
+      resetForm();
+      Animated.parallel([
+        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+        Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
+        Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [visible, screenHeight, slideAnim, backdropAnim, resetForm]);
+
+  const handleClose = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
+      Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+    ]).start(() => onClose());
+  }, [slideAnim, backdropAnim, screenHeight, onClose]);
+
+  const handleSave = useCallback(() => {
+    if (!sportsbook) {
+      Alert.alert('Required', 'Please select a sportsbook');
+      return;
+    }
+    if (!percentage || parseFloat(percentage) <= 0) {
+      Alert.alert('Required', 'Please enter a valid percentage');
+      return;
+    }
+    if (!maxBetRaw || parseFloat(maxBetRaw) <= 0) {
+      Alert.alert('Required', 'Please enter a valid max bet amount');
+      return;
+    }
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const promoData = {
+      sportsbook,
+      leagues: selectedLeagues,
+      percentage: parseFloat(percentage),
+      maxBet: parseFloat(maxBetRaw),
+      details: details.trim(),
+    };
+
+    if (editingPromo) {
+      updatePromo(editingPromo.id, promoData);
+    } else {
+      addPromo(promoData);
+    }
+
+    handleClose();
+  }, [sportsbook, selectedLeagues, percentage, maxBetRaw, details, editingPromo, addPromo, updatePromo, handleClose]);
+
+  const handleLeagueSelect = useCallback((league: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSelectedLeagues(prev =>
+      prev.includes(league) ? prev.filter(l => l !== league) : [...prev, league]
+    );
+  }, []);
+
+  const leaguesDisplay = selectedLeagues.length > 0 ? selectedLeagues.join(', ') : '';
+
+  if (!visible) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
+      <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        pointerEvents="box-none"
+      >
+        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+          <View style={styles.handleBar} />
+
+          <View style={styles.sheetHeader}>
+            {editingPromo && onDelete ? (
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  handleClose();
+                  setTimeout(() => onDelete(editingPromo.id), 300);
+                }}
+                style={styles.deleteBtn}
+              >
+                <Trash2 size={20} color={Colors.loss} />
+              </Pressable>
+            ) : <View style={styles.deleteBtnPlaceholder} />}
+            <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
+            <Pressable onPress={handleClose} style={styles.closeBtn}>
+              <X size={20} color={Colors.textMuted} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+
+            <View style={styles.row}>
+              <Pressable style={[styles.pickerBtn, styles.flex]} onPress={() => setActiveModal('sportsbook')}>
+                <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                  {sportsbook || 'Sportsbook'}
+                </Text>
+                <ChevronDown size={18} color={Colors.textMuted} />
+              </Pressable>
+            </View>
+
+            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')}>
+              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                {leaguesDisplay || 'League(s) — Optional'}
+              </Text>
+              <ChevronDown size={18} color={Colors.textMuted} />
+            </Pressable>
+
+            <View style={[styles.row, styles.fieldGap]}>
+              <View style={[styles.inputWrapper, styles.flex]}>
+                <View style={styles.inputPrefix}>
+                  <Percent size={15} color={Colors.textMuted} />
+                </View>
+                <TextInput
+                  style={[styles.input, styles.inputWithPrefix]}
+                  value={percentage}
+                  onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))}
+                  placeholder="Percentage"
+                  placeholderTextColor={Colors.placeholder}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={[styles.inputWrapper, styles.flex]}>
+                <View style={styles.inputPrefix}>
+                  <DollarSign size={15} color={Colors.textMuted} />
+                </View>
+                <TextInput
+                  style={[styles.input, styles.inputWithPrefix]}
+                  value={maxBetRaw}
+                  onChangeText={v => setMaxBetRaw(parseCurrencyInput(v))}
+                  placeholder="Max Bet"
+                  placeholderTextColor={Colors.placeholder}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <TextInput
+              style={[styles.input, styles.fieldGap, styles.detailsInput]}
+              value={details}
+              onChangeText={setDetails}
+              placeholder="Details (Optional)"
+              placeholderTextColor={Colors.placeholder}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+
+            <View style={styles.saveSection}>
+              <Pressable onPress={handleSave}>
+                <LinearGradient
+                  colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                  locations={[0, 0.35, 1]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.saveBtn}
+                >
+                  <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+
+      <Modal
+        visible={activeModal !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setActiveModal(null)}>
+          <Pressable style={styles.modalContent} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <View style={styles.modalTitleRow}>
+              <Text style={styles.modalTitle}>
+                {activeModal === 'sportsbook' ? 'Sportsbook' : 'Leagues'}
+              </Text>
+              <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
+                <Text style={styles.modalDoneText}>Done</Text>
+              </Pressable>
+            </View>
+            <FlatList
+              data={activeModal === 'sportsbook' ? enabledSportsbooksList : (enabledLeaguesList as unknown as string[])}
+              keyExtractor={item => item}
+              renderItem={({ item }) => {
+                const isSelected = activeModal === 'sportsbook'
+                  ? sportsbook === item
+                  : selectedLeagues.includes(item);
+                return (
+                  <Pressable
+                    style={[styles.modalOption, isSelected && styles.modalOptionSelected]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      if (activeModal === 'sportsbook') {
+                        setSportsbook(item);
+                        setActiveModal(null);
+                      } else {
+                        handleLeagueSelect(item);
+                      }
+                    }}
+                  >
+                    <Text style={[styles.modalOptionText, isSelected && styles.modalOptionTextSelected]}>
+                      {item}
+                    </Text>
+                    {activeModal === 'leagues' && isSelected && (
+                      <Check size={18} color={Colors.gradientPink} />
+                    )}
+                  </Pressable>
+                );
+              }}
+              showsVerticalScrollIndicator={false}
+              style={styles.modalList}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  keyboardAvoidingContainer: {
+    flex: 1,
+    justifyContent: 'flex-end' as const,
+    pointerEvents: 'box-none' as const,
+  },
+  sheetContainer: {
+    maxHeight: '90%',
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  handleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  sheetTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: 20,
+    top: 12,
+    padding: 4,
+  },
+  deleteBtn: {
+    position: 'absolute',
+    left: 20,
+    top: 12,
+    padding: 4,
+  },
+  deleteBtnPlaceholder: {
+    position: 'absolute',
+    left: 20,
+    top: 12,
+    width: 28,
+    height: 28,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 30,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flex: {
+    flex: 1,
+  },
+  fieldGap: {
+    marginTop: 12,
+  },
+  pickerBtn: {
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  pickerValue: {
+    color: Colors.inputText,
+    fontSize: 15,
+    flex: 1,
+    marginRight: 8,
+  },
+  pickerPlaceholder: {
+    color: Colors.placeholder,
+    fontSize: 15,
+    flex: 1,
+  },
+  inputWrapper: {
+    position: 'relative',
+  },
+  inputPrefix: {
+    position: 'absolute',
+    left: 14,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  input: {
+    backgroundColor: Colors.inputBg,
+    color: Colors.inputText,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  inputWithPrefix: {
+    paddingLeft: 38,
+  },
+  detailsInput: {
+    minHeight: 90,
+    paddingTop: 14,
+  },
+  saveSection: {
+    marginTop: 24,
+  },
+  saveBtn: {
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  saveBtnText: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700' as const,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.backgroundLight,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '70%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.textMuted,
+    alignSelf: 'center',
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  modalTitle: {
+    color: Colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700' as const,
+  },
+  modalDoneBtn: {
+    padding: 4,
+  },
+  modalDoneText: {
+    color: Colors.gradientPink,
+    fontSize: 15,
+    fontWeight: '600' as const,
+  },
+  modalList: {
+    paddingBottom: 20,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.border,
+  },
+  modalOptionSelected: {
+    backgroundColor: Colors.gradientPink + '15',
+  },
+  modalOptionText: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+  },
+  modalOptionTextSelected: {
+    color: Colors.gradientPink,
+    fontWeight: '600' as const,
+  },
+});
