@@ -17,7 +17,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Plus, X, ChevronDown, Check, Tag, Percent, DollarSign } from 'lucide-react-native';
+import { Plus, X, ChevronDown, Check, Tag, Percent, DollarSign, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -40,9 +40,10 @@ interface PromoSheetProps {
   visible: boolean;
   editingPromo: Promo | null;
   onClose: () => void;
+  onDelete?: (id: string) => void;
 }
 
-function PromoSheet({ visible, editingPromo, onClose }: PromoSheetProps) {
+function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
   const { addPromo, updatePromo, settings } = useApp();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -163,6 +164,18 @@ function PromoSheet({ visible, editingPromo, onClose }: PromoSheetProps) {
           <View style={styles.handleBar} />
 
           <View style={styles.sheetHeader}>
+            {editingPromo && onDelete ? (
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  handleClose();
+                  setTimeout(() => onDelete(editingPromo.id), 300);
+                }}
+                style={styles.deleteBtn}
+              >
+                <Trash2 size={20} color={Colors.loss} />
+              </Pressable>
+            ) : <View style={styles.deleteBtnPlaceholder} />}
             <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
             <Pressable onPress={handleClose} style={styles.closeBtn}>
               <X size={20} color={Colors.textMuted} />
@@ -302,13 +315,11 @@ function PromoSheet({ visible, editingPromo, onClose }: PromoSheetProps) {
 
 interface PromoCardProps {
   promo: Promo;
-  onEdit: (promo: Promo) => void;
-  onDelete: (id: string) => void;
+  onPress: (promo: Promo) => void;
 }
 
-function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
+function PromoCard({ promo, onPress }: PromoCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
-  const [showActionSheet, setShowActionSheet] = useState(false);
 
   const handlePressIn = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 20 }).start();
@@ -318,74 +329,28 @@ function PromoCard({ promo, onEdit, onDelete }: PromoCardProps) {
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
 
-  const handleLongPress = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setShowActionSheet(true);
-  }, []);
-
-  const handleEdit = useCallback(() => {
-    setShowActionSheet(false);
-    setTimeout(() => onEdit(promo), 100);
-  }, [promo, onEdit]);
-
-  const handleDelete = useCallback(() => {
-    setShowActionSheet(false);
-    setTimeout(() => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      onDelete(promo.id);
-    }, 100);
-  }, [promo.id, onDelete]);
-
   const metaParts: string[] = [];
   if (promo.leagues.length > 0) metaParts.push(promo.leagues.join(', '));
   metaParts.push(`${promo.percentage}%`);
   if (promo.details) metaParts.push(promo.details);
 
   return (
-    <>
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-        <Pressable
-          style={styles.promoCard}
-          onPressIn={handlePressIn}
-          onPressOut={handlePressOut}
-          onLongPress={handleLongPress}
-          delayLongPress={350}
-        >
-          <View style={styles.promoCardTop}>
-            <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
-            <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>
-          </View>
-          <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
-        </Pressable>
-      </Animated.View>
-
-      <Modal visible={showActionSheet} transparent animationType="fade" onRequestClose={() => setShowActionSheet(false)}>
-        <Pressable style={styles.actionSheetOverlay} onPress={() => setShowActionSheet(false)}>
-          <Pressable style={styles.actionSheetContainer} onPress={() => {}}>
-            <View style={styles.actionSheetCard}>
-              <Text style={styles.actionSheetTitle}>{promo.sportsbook}</Text>
-              <View style={styles.actionSheetDivider} />
-              <Pressable
-                style={styles.actionSheetOption}
-                onPress={handleEdit}
-              >
-                <Text style={styles.actionSheetOptionText}>Edit</Text>
-              </Pressable>
-              <View style={styles.actionSheetDivider} />
-              <Pressable
-                style={styles.actionSheetOption}
-                onPress={handleDelete}
-              >
-                <Text style={styles.actionSheetDestructiveText}>Delete</Text>
-              </Pressable>
-            </View>
-            <Pressable style={styles.actionSheetCancelBtn} onPress={() => setShowActionSheet(false)}>
-              <Text style={styles.actionSheetCancelText}>Cancel</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
+    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <Pressable
+        style={styles.promoCard}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={() => onPress(promo)}
+        onLongPress={() => onPress(promo)}
+        delayLongPress={350}
+      >
+        <View style={styles.promoCardTop}>
+          <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
+          <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>
+        </View>
+        <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -405,6 +370,12 @@ export default function PromosScreen() {
     setEditingPromo(promo);
     setShowSheet(true);
   }, []);
+
+  const handleDeletePromo = useCallback((id: string) => {
+    deletePromo(id);
+    setShowSheet(false);
+    setEditingPromo(null);
+  }, [deletePromo]);
 
   const handleCloseSheet = useCallback(() => {
     setShowSheet(false);
@@ -461,8 +432,7 @@ export default function PromosScreen() {
             renderItem={({ item }) => (
               <PromoCard
                 promo={item}
-                onEdit={handleEditPromo}
-                onDelete={deletePromo}
+                onPress={handleEditPromo}
               />
             )}
             contentContainerStyle={styles.listContent}
@@ -475,6 +445,7 @@ export default function PromosScreen() {
         visible={showSheet}
         editingPromo={editingPromo}
         onClose={handleCloseSheet}
+        onDelete={handleDeletePromo}
       />
     </View>
   );
@@ -540,61 +511,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
-  },
-  actionSheetOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 12,
-    paddingBottom: 32,
-  },
-  actionSheetContainer: {
-    gap: 10,
-  },
-  actionSheetCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: Colors.border,
-  },
-  actionSheetTitle: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    textAlign: 'center' as const,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-  },
-  actionSheetDivider: {
-    height: 0.5,
-    backgroundColor: Colors.border,
-  },
-  actionSheetOption: {
-    paddingVertical: 18,
-    alignItems: 'center' as const,
-  },
-  actionSheetOptionText: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '400' as const,
-  },
-  actionSheetDestructiveText: {
-    color: Colors.loss,
-    fontSize: 17,
-    fontWeight: '400' as const,
-  },
-  actionSheetCancelBtn: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    paddingVertical: 18,
-    alignItems: 'center' as const,
-    borderWidth: 0.5,
-    borderColor: Colors.border,
-  },
-  actionSheetCancelText: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '600' as const,
   },
   emptyState: {
     flex: 1,
@@ -681,6 +597,19 @@ const styles = StyleSheet.create({
     right: 20,
     top: 12,
     padding: 4,
+  },
+  deleteBtn: {
+    position: 'absolute',
+    left: 20,
+    top: 12,
+    padding: 4,
+  },
+  deleteBtnPlaceholder: {
+    position: 'absolute',
+    left: 20,
+    top: 12,
+    width: 28,
+    height: 28,
   },
   scrollContent: {
     padding: 20,
