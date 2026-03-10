@@ -347,8 +347,8 @@ export default function BetsScreen() {
                 testID="privacy-mode-toggle"
               >
                 {privacyMode
-                  ? <EyeOff size={20} color={Colors.gradientOrange} />
-                  : <Eye size={20} color={Colors.gradientOrange} />}
+                  ? <EyeOff size={20} color="#888888" />
+                  : <Eye size={20} color="#888888" />}
               </Pressable>
             </View>
             {!privacyMode && (
