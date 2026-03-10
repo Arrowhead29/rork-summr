@@ -90,6 +90,10 @@ function parseResult(value: string): BetResult {
   return 'pending';
 }
 
+function sanitizeNumeric(value: string): string {
+  return value.replace(/[$,\s]/g, '');
+}
+
 function parseBool(value: string): boolean {
   const lower = value.toLowerCase().trim();
   return lower === 'true' || lower === 'yes' || lower === '1' || lower === 'y';
@@ -147,7 +151,7 @@ export function parseCSV(csvText: string): CSVParseResult {
       continue;
     }
 
-    const stakeAmount = parseFloat(row.stakeAmount);
+    const stakeAmount = parseFloat(sanitizeNumeric(row.stakeAmount));
     if (isNaN(stakeAmount) || stakeAmount <= 0) {
       errors.push(`Row ${i}: invalid stake amount "${row.stakeAmount}"`);
       continue;

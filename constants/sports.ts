@@ -96,7 +96,7 @@ export const SPORTSBOOKS = [
   'Fanatics',
   'BetRivers',
   'theScore',
-  'Bet365',
+  'bet365',
   'Bovada',
   'PrizePicks',
   'DraftKings P6',

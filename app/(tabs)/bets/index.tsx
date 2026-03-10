@@ -115,15 +115,15 @@ export default function BetsScreen() {
     const filteredSettled = filteredBets.filter(b => b.result !== 'pending');
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
-    const allPending = bets.filter(b => b.result === 'pending');
-    const openWagers = allPending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.stakeAmount, 0);
-    const potentialPayout = allPending.reduce(
+    const datePending = bets.filter(b => b.result === 'pending' && isInDateRange(b, dateFilter));
+    const openWagers = datePending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.stakeAmount, 0);
+    const potentialPayout = datePending.reduce(
       (sum, b) => sum + calculateToWin(b.odds, b.stakeAmount),
       0
     );
 
     return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
-  }, [bets, filteredBets]);
+  }, [bets, filteredBets, dateFilter]);
 
   const periodLabel = useMemo(() => {
     switch (dateFilter) {

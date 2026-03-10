@@ -129,9 +129,9 @@ export function getProfitByLeague(bets: Bet[]): { league: string; profit: number
 }
 
 export function getTodayProfit(bets: Bet[]): number {
-  const todayKey = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toDateString();
   return bets
-    .filter(b => b.result !== 'pending' && b.placedAt.startsWith(todayKey))
+    .filter(b => b.result !== 'pending' && new Date(b.placedAt).toDateString() === todayStr)
     .reduce((sum, b) => sum + b.profit, 0);
 }
 
