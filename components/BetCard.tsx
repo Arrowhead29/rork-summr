@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, Pressable, Animated, Alert, ActionSheetIOS, Pla
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet, BetResult } from '@/types/bet';
-
+import { router } from 'expo-router';
 import { formatOdds } from '@/utils/calculations';
 
 interface BetCardProps {
@@ -13,6 +13,7 @@ interface BetCardProps {
   unitSize: number;
   onPress: () => void;
   onUpdateStatus?: (id: string, result: BetResult) => void;
+  onDelete?: (id: string) => void;
 }
 
 
@@ -35,7 +36,7 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onUpdateStatus, onDelete }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -52,27 +53,42 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
   };
 
   const handleLongPress = () => {
-    if (!onUpdateStatus) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const handleEdit = () => {
+      router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+    };
+
+    const handleDelete = () => {
+      Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(bet.id) },
+      ]);
+    };
 
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: 'Update Bet Status',
-          options: ['Cancel', 'Open', 'Won', 'Lost', 'Push'],
+          title: 'Bet Actions',
+          options: ['Cancel', 'Open', 'Won', 'Lost', 'Pushed', 'Edit Bet', 'Delete'],
           cancelButtonIndex: 0,
+          destructiveButtonIndex: 6,
         },
         (index) => {
-          const map: Record<number, BetResult> = { 1: 'pending', 2: 'win', 3: 'loss', 4: 'push' };
-          if (map[index]) onUpdateStatus(bet.id, map[index]);
+          const statusMap: Record<number, BetResult> = { 1: 'pending', 2: 'win', 3: 'loss', 4: 'push' };
+          if (statusMap[index] && onUpdateStatus) onUpdateStatus(bet.id, statusMap[index]);
+          else if (index === 5) handleEdit();
+          else if (index === 6) handleDelete();
         }
       );
     } else {
-      Alert.alert('Update Bet Status', undefined, [
-        { text: 'Open', onPress: () => onUpdateStatus(bet.id, 'pending') },
-        { text: 'Won', onPress: () => onUpdateStatus(bet.id, 'win') },
-        { text: 'Lost', onPress: () => onUpdateStatus(bet.id, 'loss') },
-        { text: 'Push', onPress: () => onUpdateStatus(bet.id, 'push') },
+      Alert.alert('Bet Actions', undefined, [
+        { text: 'Open', onPress: () => onUpdateStatus?.(bet.id, 'pending') },
+        { text: 'Won', onPress: () => onUpdateStatus?.(bet.id, 'win') },
+        { text: 'Lost', onPress: () => onUpdateStatus?.(bet.id, 'loss') },
+        { text: 'Pushed', onPress: () => onUpdateStatus?.(bet.id, 'push') },
+        { text: 'Edit Bet', onPress: handleEdit },
+        { text: 'Delete', style: 'destructive', onPress: handleDelete },
         { text: 'Cancel', style: 'cancel' },
       ]);
     }

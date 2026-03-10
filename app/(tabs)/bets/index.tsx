@@ -64,7 +64,7 @@ function isInDateRange(bet: Bet, range: DateRange): boolean {
 }
 
 export default function BetsScreen() {
-  const { bets, settings, updateBet } = useApp();
+  const { bets, settings, updateBet, deleteBet } = useApp();
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
@@ -180,6 +180,10 @@ export default function BetsScreen() {
     updateBet(id, { status });
   }, [updateBet]);
 
+  const handleDeleteBet = useCallback((id: string) => {
+    deleteBet(id);
+  }, [deleteBet]);
+
   const renderBet = useCallback(({ item }: { item: Bet }) => (
     <BetCard
       bet={item}
@@ -187,8 +191,9 @@ export default function BetsScreen() {
       unitSize={settings.unitSize}
       onPress={() => handleBetPress(item)}
       onUpdateStatus={handleUpdateStatus}
+      onDelete={handleDeleteBet}
     />
-  ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus]);
+  ), [settings.trackingMode, settings.unitSize, handleBetPress, handleUpdateStatus, handleDeleteBet]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;

@@ -96,7 +96,7 @@ export default function BetDetailScreen() {
               style={styles.editIconBtn}
               testID="edit-bet-icon"
             >
-              <Pencil size={20} color={Colors.gradientOrange} />
+              <Pencil size={20} color="#F47B20" />
             </Pressable>
           </View>
           <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
@@ -148,8 +148,8 @@ export default function BetDetailScreen() {
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
             {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
-            <DetailRow label="Stake" value={`${bet.amount.toFixed(2)}`} />
-            <DetailRow label="To Win" value={`${bet.toWin.toFixed(2)}`} />
+            <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
           </View>
 
