@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   freeBadge: {
-    backgroundColor: Colors.gradientOrange,
+    backgroundColor: Colors.gradientFuschia,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     fontWeight: '700' as const,
   },
   noteBadge: {
-    backgroundColor: Colors.gradientYellow,
+    backgroundColor: Colors.gradientOrange,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,

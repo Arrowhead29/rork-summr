@@ -13,7 +13,7 @@ function AddButton() {
   return (
     <View style={fabStyles.wrapper}>
       <LinearGradient
-        colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+        colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={fabStyles.button}
@@ -41,7 +41,7 @@ const fabStyles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: Colors.gradientOrange,
+    shadowColor: Colors.gradientFuschia,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,

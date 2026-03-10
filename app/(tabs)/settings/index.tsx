@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Ticket } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
@@ -34,11 +34,6 @@ export default function SettingsScreen() {
       setUnitSizeInput(String(settings.unitSize ?? 25));
     }
   }, [unitSizeInput, settings.unitSize, updateSettings]);
-
-  const handleTrackingToggle = useCallback((value: boolean) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    updateSettings({ trackingMode: (value ? 'units' : 'dollars') as TrackingMode });
-  }, [updateSettings]);
 
   const handleExport = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -134,7 +129,7 @@ export default function SettingsScreen() {
         {!isPro && (
           <Pressable style={styles.proCard} onPress={() => setShowPremium(true)}>
             <View style={styles.proLeft}>
-              <Crown size={20} color={Colors.gradientYellow} />
+              <Crown size={20} color={Colors.gradientOrange} />
               <View>
                 <Text style={styles.proTitle}>Upgrade to Pro</Text>
                 <Text style={styles.proSubtitle}>{betCount}/{freeBetLimit} free bets used</Text>
@@ -148,24 +143,67 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
+              <LayoutDashboard size={18} color={Colors.gradientTeal} />
+              <View>
+                <Text style={styles.menuText}>Default Tab</Text>
+                <Text style={styles.menuSub}>Tab shown on launch</Text>
+              </View>
+            </View>
+            <View style={styles.segmentRow}>
+              <Pressable
+                style={[styles.segmentBtn, settings.defaultTab === 'dashboard' && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ defaultTab: 'dashboard' as DefaultTab });
+                }}
+              >
+                <Text style={[styles.segmentText, settings.defaultTab === 'dashboard' && styles.segmentTextActive]}>Dashboard</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, settings.defaultTab === 'bets' && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ defaultTab: 'bets' as DefaultTab });
+                }}
+              >
+                <Text style={[styles.segmentText, settings.defaultTab === 'bets' && styles.segmentTextActive]}>Bets</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
               {isUnits
-                ? <Hash size={18} color={Colors.gradientPink} />
-                : <DollarSign size={18} color={Colors.gradientPink} />
+                ? <Hash size={18} color={Colors.gradientTeal} />
+                : <DollarSign size={18} color={Colors.gradientTeal} />
               }
               <View>
                 <Text style={styles.menuText}>Tracking Mode</Text>
                 <Text style={styles.menuSub}>{isUnits ? 'Units' : 'Dollars'}</Text>
               </View>
             </View>
-            <View style={styles.toggleLabelRow}>
-              <Text style={styles.toggleLabel}>{isUnits ? 'Units' : 'Dollars'}</Text>
-              <Switch
-                value={isUnits}
-                onValueChange={handleTrackingToggle}
-                trackColor={{ false: Colors.cardLight, true: Colors.gradientPink + 'AA' }}
-                thumbColor={isUnits ? Colors.gradientPink : Colors.textMuted}
+            <View style={styles.segmentRow}>
+              <Pressable
+                style={[styles.segmentBtn, !isUnits && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ trackingMode: 'dollars' as TrackingMode });
+                }}
                 testID="tracking-mode-toggle"
-              />
+              >
+                <Text style={[styles.segmentText, !isUnits && styles.segmentTextActive]}>Dollars</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, isUnits && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ trackingMode: 'units' as TrackingMode });
+                }}
+              >
+                <Text style={[styles.segmentText, isUnits && styles.segmentTextActive]}>Units</Text>
+              </Pressable>
             </View>
           </View>
 
@@ -201,40 +239,6 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
-          <View style={styles.menuRow}>
-            <View style={styles.menuLeft}>
-              <LayoutDashboard size={18} color={Colors.gradientPink} />
-              <View>
-                <Text style={styles.menuText}>Default Tab</Text>
-                <Text style={styles.menuSub}>Tab shown on launch</Text>
-              </View>
-            </View>
-            <View style={styles.segmentRow}>
-              <Pressable
-                style={[styles.segmentBtn, settings.defaultTab === 'dashboard' && styles.segmentBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ defaultTab: 'dashboard' as DefaultTab });
-                }}
-              >
-                <LayoutDashboard size={12} color={settings.defaultTab === 'dashboard' ? Colors.gradientPink : Colors.textMuted} />
-                <Text style={[styles.segmentText, settings.defaultTab === 'dashboard' && styles.segmentTextActive]}>Dashboard</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.segmentBtn, settings.defaultTab === 'bets' && styles.segmentBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ defaultTab: 'bets' as DefaultTab });
-                }}
-              >
-                <Ticket size={12} color={settings.defaultTab === 'bets' ? Colors.gradientPink : Colors.textMuted} />
-                <Text style={[styles.segmentText, settings.defaultTab === 'bets' && styles.segmentTextActive]}>Bets</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
           <Pressable
             style={styles.menuRow}
             onPress={() => {
@@ -243,7 +247,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <Trophy size={18} color={Colors.gradientPink} />
+              <Trophy size={18} color={Colors.gradientTeal} />
               <View>
                 <Text style={styles.menuText}>Leagues</Text>
                 <Text style={styles.menuSub}>
@@ -264,7 +268,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <BarChart2 size={18} color={Colors.gradientPink} />
+              <BarChart2 size={18} color={Colors.gradientTeal} />
               <View>
                 <Text style={styles.menuText}>Sportsbooks</Text>
                 <Text style={styles.menuSub}>
@@ -280,7 +284,7 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
-              <Download size={18} color={Colors.gradientPink} />
+              <Download size={18} color={Colors.gradientTeal} />
               <Text style={styles.menuText}>Import Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
@@ -290,7 +294,7 @@ export default function SettingsScreen() {
 
           <Pressable style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
-              <Upload size={18} color={Colors.gradientPink} />
+              <Upload size={18} color={Colors.gradientTeal} />
               <Text style={styles.menuText}>Export Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
@@ -330,7 +334,7 @@ export default function SettingsScreen() {
 
         {isPro && (
           <View style={styles.proBadge}>
-            <Crown size={16} color={Colors.gradientYellow} />
+            <Crown size={16} color={Colors.gradientOrange} />
             <Text style={styles.proBadgeText}>Pro Active</Text>
           </View>
         )}
@@ -359,11 +363,11 @@ export default function SettingsScreen() {
 
             <Pressable style={styles.filePicker} onPress={handlePickFile} disabled={isPickingFile} testID="file-picker-btn">
               {isPickingFile ? (
-                <ActivityIndicator size="small" color={Colors.gradientPink} />
+                <ActivityIndicator size="small" color={Colors.gradientTeal} />
               ) : selectedFileName ? (
                 <CheckCircle size={20} color={Colors.win} />
               ) : (
-                <FolderOpen size={20} color={Colors.gradientPink} />
+                <FolderOpen size={20} color={Colors.gradientTeal} />
               )}
               <View style={styles.filePickerTextContainer}>
                 <Text style={styles.filePickerLabel}>
@@ -415,7 +419,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: Colors.gradientPink + '40',
+    borderColor: Colors.gradientTeal + '40',
   },
   proLeft: {
     flexDirection: 'row',
@@ -502,7 +506,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   proBadgeText: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
     fontSize: 14,
     fontWeight: '700' as const,
   },
@@ -552,7 +556,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardLight,
   },
   importModeTabActive: {
-    backgroundColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientTeal,
   },
   importModeTabText: {
     color: Colors.textMuted,
@@ -569,7 +573,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sampleRowText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 13,
     fontWeight: '500' as const,
   },
@@ -614,13 +618,13 @@ const styles = StyleSheet.create({
     fontWeight: '500' as const,
   },
   filePickerName: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 12,
     fontWeight: '600' as const,
     marginTop: 2,
   },
   importBtn: {
-    backgroundColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientTeal,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -638,7 +642,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   unitDollarText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '700' as const,
   },
@@ -680,7 +684,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   segmentBtnActive: {
-    borderColor: Colors.gradientPink,
+    borderColor: Colors.gradientTeal,
     backgroundColor: Colors.background,
   },
   segmentText: {
@@ -689,7 +693,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   segmentTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
   },
   deleteText: {
     color: Colors.loss,

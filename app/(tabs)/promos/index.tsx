@@ -109,10 +109,10 @@ export default function PromosScreen() {
           <View style={styles.emptyState}>
             <View style={styles.emptyIconWrapper}>
               <LinearGradient
-                colors={[Colors.gradientPink + '30', Colors.gradientOrange + '30']}
+                colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
                 style={styles.emptyIconBg}
               >
-                <Tag size={36} color={Colors.gradientPink} />
+                <Tag size={36} color={Colors.gradientTeal} />
               </LinearGradient>
             </View>
             <Text style={styles.emptyTitle}>No Promos Yet</Text>
@@ -222,15 +222,15 @@ const styles = StyleSheet.create({
   },
   emptyAddBtn: {
     marginTop: 8,
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.gradientPink + '40',
+    borderColor: Colors.gradientTeal + '40',
   },
   emptyAddBtnText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 15,
     fontWeight: '600' as const,
   },

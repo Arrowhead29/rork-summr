@@ -374,13 +374,13 @@ export default function BetsScreen() {
             }}
             testID="filters-toggle"
           >
-            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary} />
+            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
             <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
               Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </Text>
             <ChevronDown
               size={14}
-              color={activeFilterCount > 0 ? Colors.gradientPink : Colors.textSecondary}
+              color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary}
               style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
             />
           </Pressable>
@@ -393,7 +393,7 @@ export default function BetsScreen() {
             }}
             testID="reorder-toggle"
           >
-            <ArrowUpDown size={13} color={reorderMode ? Colors.gradientPink : Colors.textSecondary} />
+            <ArrowUpDown size={13} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
             <Text style={[styles.reorderToggleText, reorderMode && styles.reorderToggleTextActive]}>
               {reorderMode ? 'Done' : 'Reorder'}
             </Text>
@@ -503,7 +503,7 @@ export default function BetsScreen() {
                           {...(pr?.panHandlers ?? {})}
                           style={styles.dragHandle}
                         >
-                          <GripVertical size={18} color={isDragging ? Colors.gradientPink : Colors.textMuted} />
+                          <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
                         </View>
                       )}
                       <View style={styles.betCardWrap}>
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   filtersToggleTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
   },
   reorderToggleBtn: {
     flexDirection: 'row',
@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   reorderToggleBtnActive: {
-    borderColor: Colors.gradientPink,
+    borderColor: Colors.gradientTeal,
     backgroundColor: Colors.cardLight,
   },
   reorderToggleText: {
@@ -579,7 +579,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   reorderToggleTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
   },
   filtersContainer: {
     gap: 2,
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   filterChipActive: {
-    borderColor: Colors.gradientPink,
+    borderColor: Colors.gradientTeal,
     backgroundColor: Colors.cardLight,
   },
   filterText: {
@@ -700,7 +700,7 @@ const styles = StyleSheet.create({
   },
   dropIndicator: {
     height: 2,
-    backgroundColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientTeal,
     borderRadius: 1,
     marginVertical: 2,
     marginHorizontal: 4,

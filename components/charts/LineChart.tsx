@@ -152,13 +152,13 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
         <Svg width={width} height={height + X_LABEL_H}>
           <Defs>
             <LinearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={Colors.gradientPink} />
-              <Stop offset="0.5" stopColor={Colors.gradientPink} />
-              <Stop offset="1" stopColor={Colors.gradientYellow} />
+              <Stop offset="0" stopColor={Colors.gradientTeal} />
+              <Stop offset="0.5" stopColor={Colors.gradientTeal} />
+              <Stop offset="1" stopColor={Colors.gradientOrange} />
             </LinearGradient>
             <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={Colors.gradientPink} stopOpacity="0.3" />
-              <Stop offset="1" stopColor={Colors.gradientPink} stopOpacity="0" />
+              <Stop offset="0" stopColor={Colors.gradientTeal} stopOpacity="0.3" />
+              <Stop offset="1" stopColor={Colors.gradientTeal} stopOpacity="0" />
             </LinearGradient>
           </Defs>
           <Path d={areaPath} fill="url(#areaGrad)" />
@@ -176,14 +176,14 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
                 cx={selPoint.x}
                 cy={selPoint.y}
                 r={10}
-                fill={selIsPositive ? Colors.win : Colors.loss}
+                fill={Colors.gradientFuschia}
                 opacity={0.2}
               />
               <Circle
                 cx={selPoint.x}
                 cy={selPoint.y}
                 r={5}
-                fill={selIsPositive ? Colors.win : Colors.loss}
+                fill={Colors.gradientFuschia}
               />
             </>
           ) : (

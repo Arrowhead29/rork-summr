@@ -379,7 +379,7 @@ export default function EditBetScreen() {
                   </View>
                   <View style={styles.savedLegActions}>
                     <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                      <Pencil size={15} color={Colors.gradientYellow} />
+                      <Pencil size={15} color={Colors.gradientOrange} />
                     </Pressable>
                     <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
                       <Trash2 size={15} color={Colors.loss} />
@@ -390,7 +390,7 @@ export default function EditBetScreen() {
             })}
             {legs.every(l => l.saved) && (
               <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                <Plus size={16} color={Colors.gradientPink} />
+                <Plus size={16} color={Colors.gradientTeal} />
                 <Text style={styles.addLegText}>Add Leg</Text>
               </Pressable>
             )}
@@ -402,7 +402,7 @@ export default function EditBetScreen() {
               onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
               testID="free-bet-toggle"
             >
-              <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
+              <Gift size={16} color={isFreeBet ? Colors.gradientOrange : Colors.textMuted} />
               <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
             </Pressable>
           </View>
@@ -450,7 +450,7 @@ export default function EditBetScreen() {
           <View style={styles.saveSection}>
             <Pressable onPress={handleSave} testID="save-edit">
               <LinearGradient
-                colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.saveBtn}
@@ -517,7 +517,7 @@ export default function EditBetScreen() {
                       <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
                         {item.value}
                       </Text>
-                      {selected && <Check size={18} color={Colors.gradientPink} />}
+                      {selected && <Check size={18} color={Colors.gradientTeal} />}
                     </Pressable>
                   );
                 }}
@@ -723,7 +723,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   freeBetToggleActive: {
-    borderColor: Colors.gradientYellow,
+    borderColor: Colors.gradientOrange,
     backgroundColor: 'rgba(255, 217, 61, 0.1)',
   },
   freeBetText: {
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   freeBetTextActive: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
   },
   legsContainer: {
     backgroundColor: Colors.background,
@@ -744,25 +744,25 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   saveLegBtn: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 2,
   },
   saveLegText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 14,
     fontWeight: '600' as const,
   },
   cancelLegBtn: {
-    backgroundColor: Colors.gradientOrange + '20',
+    backgroundColor: Colors.gradientFuschia + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
   },
   cancelLegText: {
-    color: Colors.gradientOrange,
+    color: Colors.gradientFuschia,
     fontSize: 14,
     fontWeight: '600' as const,
   },
@@ -814,11 +814,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: Colors.gradientPink + '40',
+    borderColor: Colors.gradientTeal + '40',
     borderStyle: 'dashed',
   },
   addLegText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 13,
     fontWeight: '600' as const,
   },
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   modalDoneText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -929,14 +929,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalOptionSelected: {
-    backgroundColor: Colors.gradientPink + '15',
+    backgroundColor: Colors.gradientTeal + '15',
   },
   modalOptionText: {
     color: Colors.textPrimary,
     fontSize: 16,
   },
   modalOptionTextSelected: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '600' as const,
   },
   datePickerContent: {
@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   dateConfirmText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   dateCellActive: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
   },
   dateCellText: {
     color: Colors.textSecondary,
@@ -996,7 +996,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   dateCellTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '700' as const,
   },
   emptyState: {

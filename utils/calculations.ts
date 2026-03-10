@@ -103,14 +103,17 @@ export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: numbe
     .filter(b => b.status !== 'pending')
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  if (sorted.length === 0) return [];
+
+  const dayMap = new Map<string, number>();
   let cumProfit = 0;
-  return sorted.map(b => {
+  sorted.forEach(b => {
     cumProfit += b.profit;
-    return {
-      date: b.date.split('T')[0],
-      cumProfit,
-    };
+    const dateKey = b.date.split('T')[0];
+    dayMap.set(dateKey, cumProfit);
   });
+
+  return Array.from(dayMap.entries()).map(([date, profit]) => ({ date, cumProfit: profit }));
 }
 
 export function getProfitByLeague(bets: Bet[]): { league: string; profit: number }[] {

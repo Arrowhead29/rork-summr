@@ -235,7 +235,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave}>
                 <LinearGradient
-                  colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                  colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
                   locations={[0, 0.35, 1]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
@@ -290,7 +290,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                       {item}
                     </Text>
                     {activeModal === 'leagues' && isSelected && (
-                      <Check size={18} color={Colors.gradientPink} />
+                      <Check size={18} color={Colors.gradientTeal} />
                     )}
                   </Pressable>
                 );
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   modalDoneText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 15,
     fontWeight: '600' as const,
   },
@@ -495,14 +495,14 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   modalOptionSelected: {
-    backgroundColor: Colors.gradientPink + '15',
+    backgroundColor: Colors.gradientTeal + '15',
   },
   modalOptionText: {
     color: Colors.textPrimary,
     fontSize: 15,
   },
   modalOptionTextSelected: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '600' as const,
   },
 });

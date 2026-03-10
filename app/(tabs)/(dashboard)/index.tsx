@@ -141,7 +141,7 @@ export default function DashboardScreen() {
 
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit by League</Text>
-              <View style={styles.chartCenter}>
+              <View style={[styles.chartCenter, styles.barChartMargin]}>
                 <BarChart data={leagueBarData} width={CHART_W} height={160} />
               </View>
             </View>
@@ -279,5 +279,8 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     width: '100%' as const,
+  },
+  barChartMargin: {
+    marginTop: 12,
   },
 });

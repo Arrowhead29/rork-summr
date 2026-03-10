@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   },
   todayCell: {
     borderWidth: 1.5,
-    borderColor: Colors.gradientYellow,
+    borderColor: Colors.gradientOrange,
     backgroundColor: 'rgba(244,123,32,0.08)',
   },
   winCell: {
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   todayDayNum: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
   },
   winDayNum: {
     color: Colors.win,
