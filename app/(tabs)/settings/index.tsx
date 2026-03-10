@@ -1,12 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2 } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Ticket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
-import { TrackingMode } from '@/types/bet';
+import { TrackingMode, DefaultTab } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 
 
@@ -198,6 +198,40 @@ export default function SettingsScreen() {
               </View>
             </>
           )}
+
+          <View style={styles.divider} />
+
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              <LayoutDashboard size={18} color={Colors.gradientPink} />
+              <View>
+                <Text style={styles.menuText}>Default Tab</Text>
+                <Text style={styles.menuSub}>Tab shown on launch</Text>
+              </View>
+            </View>
+            <View style={styles.segmentRow}>
+              <Pressable
+                style={[styles.segmentBtn, settings.defaultTab === 'dashboard' && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ defaultTab: 'dashboard' as DefaultTab });
+                }}
+              >
+                <LayoutDashboard size={12} color={settings.defaultTab === 'dashboard' ? Colors.gradientPink : Colors.textMuted} />
+                <Text style={[styles.segmentText, settings.defaultTab === 'dashboard' && styles.segmentTextActive]}>Dashboard</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, settings.defaultTab === 'bets' && styles.segmentBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ defaultTab: 'bets' as DefaultTab });
+                }}
+              >
+                <Ticket size={12} color={settings.defaultTab === 'bets' ? Colors.gradientPink : Colors.textMuted} />
+                <Text style={[styles.segmentText, settings.defaultTab === 'bets' && styles.segmentTextActive]}>Bets</Text>
+              </Pressable>
+            </View>
+          </View>
 
           <View style={styles.divider} />
 
@@ -629,6 +663,33 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     width: 52,
     textAlign: 'center' as const,
+  },
+  segmentRow: {
+    flexDirection: 'row' as const,
+    gap: 6,
+  },
+  segmentBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.cardLight,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  segmentBtnActive: {
+    borderColor: Colors.gradientPink,
+    backgroundColor: Colors.background,
+  },
+  segmentText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600' as const,
+  },
+  segmentTextActive: {
+    color: Colors.gradientPink,
   },
   deleteText: {
     color: Colors.loss,

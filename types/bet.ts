@@ -33,6 +33,8 @@ export interface Bet {
   updatedAt: string;
 }
 
+export type DefaultTab = 'dashboard' | 'bets';
+
 export interface AppSettings {
   trackingMode: TrackingMode;
   unitSize: number;
@@ -42,6 +44,7 @@ export interface AppSettings {
   onboardingComplete: boolean;
   enabledLeagues: string[];
   enabledSportsbooks: string[];
+  defaultTab: DefaultTab;
 }
 
 export interface Promo {
@@ -64,4 +67,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingComplete: false,
   enabledLeagues: ['NFL', 'NCAA Football', 'NBA', 'NCAAM Basketball', 'MLB', 'NHL'],
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
+  defaultTab: 'dashboard',
 };

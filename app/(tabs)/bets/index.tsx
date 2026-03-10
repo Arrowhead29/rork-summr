@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, useRef } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
@@ -100,9 +100,13 @@ export default function BetsScreen() {
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
-  const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
+  const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
-  const dragInfoRef = useRef<DragInfo | null>(null);
+  const dragDataRef = useRef<DragInfo | null>(null);
+  const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
+  const groupedBetsRef = useRef<DateGroup[]>([]);
+  const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -242,47 +246,69 @@ export default function BetsScreen() {
     reorderBets(newBets);
   }, [bets, reorderBets]);
 
-  const makeDragPanResponder = useCallback((dateKey: string, fromIdx: number, groupSize: number, groupBets: Bet[]) => {
-    return PanResponder.create({
+  groupedBetsRef.current = groupedBets;
+  reorderGroupRef.current = reorderGroupInBets;
+
+  useEffect(() => {
+    if (!reorderMode) {
+      prCacheRef.current.clear();
+    }
+  }, [reorderMode]);
+
+  const getOrCreatePR = useCallback((betId: string, dateKey: string, fromIdx: number) => {
+    if (prCacheRef.current.has(betId)) {
+      return prCacheRef.current.get(betId)!;
+    }
+    const pr = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        const info: DragInfo = { dateKey, fromIdx, toIdx: fromIdx };
-        dragInfoRef.current = info;
-        setDragInfo(info);
+        dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
+        setDraggingBetId(betId);
         setScrollEnabled(false);
       },
       onPanResponderMove: (_, gs) => {
+        if (!dragDataRef.current) return;
+        const group = groupedBetsRef.current.find(g => g.dateKey === dateKey);
+        if (!group) return;
         const delta = Math.round(gs.dy / CARD_HEIGHT);
-        const newTo = Math.max(0, Math.min(groupSize - 1, fromIdx + delta));
-        if (dragInfoRef.current && newTo !== dragInfoRef.current.toIdx) {
+        const newTo = Math.max(0, Math.min(group.bets.length - 1, fromIdx + delta));
+        if (newTo !== dragDataRef.current.toIdx) {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          const updated: DragInfo = { ...dragInfoRef.current, toIdx: newTo };
-          dragInfoRef.current = updated;
-          setDragInfo(updated);
+          dragDataRef.current = { dateKey, fromIdx, toIdx: newTo };
+          setDropIndicator({ dateKey, fromIdx, toIdx: newTo });
         }
       },
       onPanResponderRelease: () => {
-        const info = dragInfoRef.current;
+        const info = dragDataRef.current;
         if (info && info.fromIdx !== info.toIdx) {
-          const newGroup = [...groupBets];
-          const [removed] = newGroup.splice(info.fromIdx, 1);
-          newGroup.splice(info.toIdx, 0, removed);
-          reorderGroupInBets(info.dateKey, newGroup);
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          const group = groupedBetsRef.current.find(g => g.dateKey === info.dateKey);
+          if (group) {
+            const newGroup = [...group.bets];
+            const [removed] = newGroup.splice(info.fromIdx, 1);
+            newGroup.splice(info.toIdx, 0, removed);
+            reorderGroupRef.current(info.dateKey, newGroup);
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          }
         }
-        dragInfoRef.current = null;
-        setDragInfo(null);
+        dragDataRef.current = null;
+        prCacheRef.current.clear();
+        setDropIndicator(null);
+        setDraggingBetId(null);
         setScrollEnabled(true);
       },
       onPanResponderTerminate: () => {
-        dragInfoRef.current = null;
-        setDragInfo(null);
+        dragDataRef.current = null;
+        prCacheRef.current.clear();
+        setDropIndicator(null);
+        setDraggingBetId(null);
         setScrollEnabled(true);
       },
     });
-  }, [reorderGroupInBets]);
+    prCacheRef.current.set(betId, pr);
+    return pr;
+  }, []);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -459,15 +485,13 @@ export default function BetsScreen() {
             <View key={group.dateKey} style={styles.dateGroup}>
               <Text style={styles.dateGroupLabel}>{group.label}</Text>
               {group.bets.map((bet, betIdx) => {
-                const isDragging = dragInfo?.dateKey === group.dateKey && dragInfo.fromIdx === betIdx;
-                const isDropTarget = dragInfo?.dateKey === group.dateKey && dragInfo.toIdx === betIdx && dragInfo.fromIdx !== betIdx;
-                const panResponder = reorderMode
-                  ? makeDragPanResponder(group.dateKey, betIdx, group.bets.length, group.bets)
-                  : null;
+                const isDragging = draggingBetId === bet.id;
+                const isDropTarget = dropIndicator?.dateKey === group.dateKey && dropIndicator.toIdx === betIdx && dropIndicator.fromIdx !== betIdx;
+                const pr = reorderMode ? getOrCreatePR(bet.id, group.dateKey, betIdx) : null;
 
                 return (
                   <View key={bet.id} style={styles.betRow}>
-                    {isDropTarget && betIdx < (dragInfo?.fromIdx ?? -1) && (
+                    {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
                       <View style={styles.dropIndicator} />
                     )}
                     <Animated.View style={[
@@ -476,7 +500,7 @@ export default function BetsScreen() {
                     ]}>
                       {reorderMode && (
                         <View
-                          {...(panResponder?.panHandlers ?? {})}
+                          {...(pr?.panHandlers ?? {})}
                           style={styles.dragHandle}
                         >
                           <GripVertical size={18} color={isDragging ? Colors.gradientPink : Colors.textMuted} />
@@ -491,7 +515,7 @@ export default function BetsScreen() {
                         />
                       </View>
                     </Animated.View>
-                    {isDropTarget && betIdx > (dragInfo?.fromIdx ?? -1) && (
+                    {isDropTarget && betIdx > (dropIndicator?.fromIdx ?? -1) && (
                       <View style={styles.dropIndicator} />
                     )}
                   </View>

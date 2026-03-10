@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { Tabs, usePathname } from 'expo-router';
+import { Tabs, usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, Ticket, Settings, Plus, Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
+import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
 
@@ -52,6 +53,19 @@ function TabLayoutInner() {
   const [showAddBet, setShowAddBet] = useState(false);
   const [showAddPromo, setShowAddPromo] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const { settings, isLoading } = useApp();
+  const hasInitialized = useRef(false);
+
+  useEffect(() => {
+    if (!isLoading && !hasInitialized.current) {
+      hasInitialized.current = true;
+      if (settings.defaultTab === 'bets') {
+        router.replace('/bets' as never);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading]);
 
   const handleFabPress = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
