@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Switch, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2 } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '@/constants/colors';
@@ -12,7 +12,7 @@ import PremiumModal from '@/components/PremiumModal';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { settings, updateSettings, isPro, exportData, importJSON, betCount, freeBetLimit } = useApp();
+  const { settings, updateSettings, isPro, exportData, importJSON, betCount, freeBetLimit, deleteAllBets } = useApp();
   const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
@@ -257,6 +257,37 @@ export default function SettingsScreen() {
               <Text style={styles.menuText}>Export Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
+          </Pressable>
+        </View>
+
+        <Text style={styles.sectionTitle}>Danger Zone</Text>
+        <View style={styles.card}>
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+              Alert.alert(
+                'Delete All Bets',
+                'This will permanently delete all your bets. This action cannot be undone.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete All',
+                    style: 'destructive',
+                    onPress: () => {
+                      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                      deleteAllBets();
+                    },
+                  },
+                ]
+              );
+            }}
+            testID="delete-all-bets-btn"
+          >
+            <View style={styles.menuLeft}>
+              <Trash2 size={18} color={Colors.loss} />
+              <Text style={styles.deleteText}>Delete All Bets</Text>
+            </View>
           </Pressable>
         </View>
 
@@ -586,6 +617,11 @@ const styles = StyleSheet.create({
     textAlign: 'center' as const,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  deleteText: {
+    color: Colors.loss,
+    fontSize: 15,
+    fontWeight: '500' as const,
   },
   importBtnText: {
     color: Colors.white,

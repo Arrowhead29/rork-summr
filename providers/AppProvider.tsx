@@ -113,6 +113,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bets]);
 
+  const deleteAllBets = useCallback(() => {
+    setBets([]);
+    saveBetsMutation.mutate([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const exportData = useCallback(() => {
     return JSON.stringify({ bets, settings, exportedAt: new Date().toISOString() }, null, 2);
   }, [bets, settings]);
@@ -237,6 +243,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     addBet,
     updateBet,
     deleteBet,
+    deleteAllBets,
     isPro,
     canAddBet,
     betCount: bets.length,
