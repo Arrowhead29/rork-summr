@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
-    backgroundColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientTeal,
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
@@ -146,8 +146,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxActive: {
-    backgroundColor: Colors.gradientPink,
-    borderColor: Colors.gradientPink,
+    backgroundColor: Colors.gradientTeal,
+    borderColor: Colors.gradientTeal,
   },
   checkmark: {
     color: Colors.white,

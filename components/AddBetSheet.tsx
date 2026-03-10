@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, PanResponder } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, GripVertical } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
@@ -21,6 +21,9 @@ interface BetLeg {
   team: string;
   betType: string;
   saved: boolean;
+  wasEverSaved: boolean;
+  savedTeam: string;
+  savedBetType: string;
 }
 
 type PickerMode = 'sportsbook' | 'league' | null;
@@ -55,13 +58,70 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const [sports, setSports] = useState<string[]>([]);
   const [leagues, setLeagues] = useState<string[]>([]);
   const [isFreeBet, setIsFreeBet] = useState(false);
-  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false }]);
+  const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [dragFrom, setDragFrom] = useState(-1);
+  const [dragTo, setDragTo] = useState(-1);
+  const dragFromRef = useRef(-1);
+  const dragToRef = useRef(-1);
+
+  const makeSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number) => {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        dragFromRef.current = savedIdx;
+        dragToRef.current = savedIdx;
+        setDragFrom(savedIdx);
+        setDragTo(savedIdx);
+        setScrollEnabled(false);
+      },
+      onPanResponderMove: (_, gestureState) => {
+        const LEG_HEIGHT = 56;
+        const delta = Math.round(gestureState.dy / LEG_HEIGHT);
+        const newTo = Math.max(0, Math.min(totalSaved - 1, savedIdx + delta));
+        if (newTo !== dragToRef.current) {
+          dragToRef.current = newTo;
+          setDragTo(newTo);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+      },
+      onPanResponderRelease: () => {
+        const from = dragFromRef.current;
+        const to = dragToRef.current;
+        if (from >= 0 && to >= 0 && from !== to) {
+          setLegs(prev => {
+            const saved = prev.filter(l => l.saved);
+            const unsaved = prev.filter(l => !l.saved);
+            const newSaved = [...saved];
+            const [removed] = newSaved.splice(from, 1);
+            newSaved.splice(to, 0, removed);
+            return [...newSaved, ...unsaved];
+          });
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+        dragFromRef.current = -1;
+        dragToRef.current = -1;
+        setDragFrom(-1);
+        setDragTo(-1);
+        setScrollEnabled(true);
+      },
+      onPanResponderTerminate: () => {
+        dragFromRef.current = -1;
+        dragToRef.current = -1;
+        setDragFrom(-1);
+        setDragTo(-1);
+        setScrollEnabled(true);
+      },
+    });
+  }, []);
 
   const resetForm = useCallback(() => {
     setPlacedDate(new Date());
@@ -69,7 +129,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setSports([]);
     setLeagues([]);
     setIsFreeBet(false);
-    setLegs([{ id: generateId(), team: '', betType: '', saved: false }]);
+    setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
     setToWinInput('');
@@ -145,25 +205,27 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       sport: sports.join(', '),
       betType: primaryLeg.betType,
       odds: calculatedOdds,
-      stakeAmount: parseFloat(stake),
-      result: 'pending',
+      amount: parseFloat(stake),
+      toWin: parseFloat(toWinInput),
+      status: 'pending',
       team: primaryLeg.team || null,
+      player: null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
       note: note || null,
       isFreeBet,
       isParlay,
       parlayLegs,
-      placedAt: placedDate.toISOString(),
+      date: placedDate.toISOString(),
     });
 
     handleClose();
-  }, [sports, legs, calculatedOdds, stake, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const newId = generateId();
-    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false }]);
+    setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(newId);
   }, []);
 
@@ -174,7 +236,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true } : l));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
   }, [legs]);
 
@@ -186,6 +248,21 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
 
   const updateLeg = useCallback((id: string, field: keyof BetLeg, value: string) => {
     setLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
+  }, []);
+
+  const cancelLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => {
+      const leg = prev.find(l => l.id === id);
+      if (!leg) return prev;
+      if (leg.wasEverSaved) {
+        return prev.map(l => l.id === id ? { ...l, team: l.savedTeam, betType: l.savedBetType, saved: true } : l);
+      } else {
+        const filtered = prev.filter(l => l.id !== id);
+        return filtered.length > 0 ? filtered : prev;
+      }
+    });
+    setEditingLegId(null);
   }, []);
 
   const removeLeg = useCallback((id: string) => {
@@ -209,7 +286,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
 
   const enabledSportsbooksList = useMemo(() => {
     const enabled = settings.enabledSportsbooks ?? [];
-    return SPORTSBOOKS.filter(s => enabled.includes(s)) as readonly string[];
+    return (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
   }, [settings.enabledSportsbooks]);
 
   const getModalOptions = (): readonly string[] => {
@@ -223,7 +300,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const getModalTitle = (): string => {
     switch (activeModal) {
       case 'sportsbook': return 'Select Sportsbook';
-      case 'league': return 'Select Leagues';
+      case 'league': return 'Select League(s)';
       default: return '';
     }
   };
@@ -334,7 +411,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEnabled={scrollEnabled}>
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
               <Calendar size={18} color={Colors.textMuted} />
@@ -342,68 +419,99 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               <ChevronDown size={16} color={Colors.textMuted} />
             </Pressable>
 
-            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('sportsbook')}>
-              <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder}>
-                {sportsbook || 'Sportsbook'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
+            <View style={[styles.row, styles.fieldGap]}>
+              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
+                <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                  {sportsbook || 'Sportsbook'}
+                </Text>
+                <ChevronDown size={18} color={Colors.textMuted} />
+              </Pressable>
 
-            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => openPicker('league')}>
-              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
-                {leaguesDisplay || 'League'}
-              </Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
+              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+                <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
+                  {leaguesDisplay || 'League(s)'}
+                </Text>
+                <ChevronDown size={18} color={Colors.textMuted} />
+              </Pressable>
+            </View>
 
-            <View style={[styles.legsContainer, styles.fieldGap]}>
-              {legs.map((leg, i) => {
-                const isEditing = !leg.saved || editingLegId === leg.id;
-                if (isEditing) {
+            <View style={styles.fieldGap}>
+              {(() => {
+                const savedLegs = legs.filter(l => l.saved);
+                return legs.map((leg, i) => {
+                  const isEditing = !leg.saved || editingLegId === leg.id;
+                  if (isEditing) {
+                    return (
+                      <View key={leg.id} style={{ gap: 10 }}>
+                        <TextInput
+                          style={styles.input}
+                          value={leg.team}
+                          onChangeText={v => updateLeg(leg.id, 'team', v)}
+                          placeholder="Player(s) / Team(s)"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-team-${i}`}
+                        />
+                        <TextInput
+                          style={styles.input}
+                          value={leg.betType}
+                          onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                          placeholder="Line"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-bettype-${i}`}
+                        />
+                        <View style={styles.legEditActions}>
+                          <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
+                            <Text style={styles.saveLegText}>Save Leg</Text>
+                          </Pressable>
+                          {(leg.wasEverSaved || legs.length > 1) && (
+                            <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                              <Text style={styles.cancelLegText}>Cancel</Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  }
+                  const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
+                  const panResponder = makeSavedLegPanResponder(savedIdx, savedLegs.length);
+                  const isDragging = dragFrom === savedIdx && dragFrom >= 0;
+                  const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
                   return (
-                    <View key={leg.id} style={styles.legCard}>
-                      <TextInput
-                        style={styles.legInput}
-                        value={leg.team}
-                        onChangeText={v => updateLeg(leg.id, 'team', v)}
-                        placeholder="Player(s) / Team(s)"
-                        placeholderTextColor={Colors.placeholder}
-                        testID={`leg-team-${i}`}
-                      />
-                      <TextInput
-                        style={styles.legInput}
-                        value={leg.betType}
-                        onChangeText={v => updateLeg(leg.id, 'betType', v)}
-                        placeholder="Bet Type"
-                        placeholderTextColor={Colors.placeholder}
-                        testID={`leg-bettype-${i}`}
-                      />
-                      <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
-                        <Text style={styles.saveLegText}>Save Leg</Text>
-                      </Pressable>
+                    <View key={leg.id} style={{ marginBottom: 10 }}>
+                      {isDropTarget && savedIdx < dragFrom && (
+                        <View style={styles.dropIndicator} />
+                      )}
+                      <View style={[
+                        styles.savedLegRow,
+                        isDragging && styles.savedLegDragging,
+                        isDropTarget && styles.savedLegDropTarget,
+                      ]}>
+                        <View {...panResponder.panHandlers} style={styles.grabHandle}>
+                          <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
+                        </View>
+                        <View style={styles.savedLegInfo}>
+                          <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
+                          <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                        </View>
+                        <View style={styles.savedLegActions}>
+                          <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                            <Pencil size={15} color={Colors.gradientOrange} />
+                          </Pressable>
+                          <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                            <Trash2 size={15} color={Colors.loss} />
+                          </Pressable>
+                        </View>
+                      </View>
+                      {isDropTarget && savedIdx > dragFrom && (
+                        <View style={styles.dropIndicator} />
+                      )}
                     </View>
                   );
-                }
-                return (
-                  <View key={leg.id} style={styles.savedLegRow}>
-                    <View style={styles.savedLegInfo}>
-                      <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
-                      <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
-                    </View>
-                    <View style={styles.savedLegActions}>
-                      <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                        <Pencil size={15} color={Colors.gradientYellow} />
-                      </Pressable>
-                      <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                        <Trash2 size={15} color={Colors.loss} />
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
+                });
+              })()}
               {legs.every(l => l.saved) && (
                 <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                  <Plus size={16} color={Colors.gradientPink} />
+                  <Plus size={16} color={Colors.gradientTeal} />
                   <Text style={styles.addLegText}>Add Leg</Text>
                 </Pressable>
               )}
@@ -461,7 +569,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave} testID="save-bet">
                 <LinearGradient
-                  colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                  colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
                   locations={[0, 0.35, 1]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
@@ -506,7 +614,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                       {item}
                     </Text>
                     {isMultiSelect && selected && (
-                      <Check size={18} color={Colors.gradientPink} />
+                      <Check size={18} color={Colors.gradientTeal} />
                     )}
                   </Pressable>
                 );
@@ -718,7 +826,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   freeBetToggleActive: {
-    borderColor: Colors.gradientYellow,
+    borderColor: Colors.gradientOrange,
     backgroundColor: 'rgba(255, 217, 61, 0.1)',
   },
   freeBetText: {
@@ -727,39 +835,83 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   freeBetTextActive: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
   },
   legsContainer: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    padding: 12,
     gap: 10,
   },
   legCard: {
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.background,
     borderRadius: 10,
     padding: 12,
     gap: 8,
   },
+  legEditActions: {
+    flexDirection: 'column' as const,
+    gap: 8,
+    marginTop: 2,
+  },
+  cancelLegBtn: {
+    backgroundColor: '#FF6B0020',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  cancelLegText: {
+    color: '#FF6B00',
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
   saveLegBtn: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 2,
   },
+  saveLegBtnFull: {
+    marginTop: 0,
+  },
   saveLegText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 14,
     fontWeight: '600' as const,
   },
   savedLegRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.background,
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  savedLegDragging: {
+    opacity: 0.45,
+    borderColor: Colors.gradientTeal,
+    borderStyle: 'dashed' as const,
+  },
+  savedLegDropTarget: {
+    borderColor: Colors.gradientTeal,
+    backgroundColor: Colors.gradientTeal + '12',
+  },
+  dropIndicator: {
+    height: 2,
+    backgroundColor: Colors.gradientTeal,
+    borderRadius: 1,
+    marginVertical: 4,
+    marginHorizontal: 4,
+  },
+  grabHandle: {
+    paddingRight: 10,
+    paddingVertical: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   savedLegInfo: {
     flex: 1,
@@ -798,15 +950,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    backgroundColor: Colors.gradientTeal + '20',
+    borderRadius: 8,
     paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.gradientPink + '40',
-    borderStyle: 'dashed',
+    marginTop: 2,
   },
   addLegText: {
-    color: Colors.gradientPink,
-    fontSize: 13,
+    color: Colors.gradientTeal,
+    fontSize: 14,
     fontWeight: '600' as const,
   },
   oddsDisplay: {
@@ -885,7 +1036,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   modalDoneText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -902,14 +1053,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalOptionSelected: {
-    backgroundColor: Colors.gradientPink + '15',
+    backgroundColor: Colors.gradientTeal + '15',
   },
   modalOptionText: {
     color: Colors.textPrimary,
     fontSize: 16,
   },
   modalOptionTextSelected: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '600' as const,
   },
   datePickerContent: {
@@ -937,7 +1088,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   dateConfirmText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -961,7 +1112,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   dateCellActive: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
   },
   dateCellText: {
     color: Colors.textSecondary,
@@ -969,7 +1120,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   dateCellTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '700' as const,
   },
 });

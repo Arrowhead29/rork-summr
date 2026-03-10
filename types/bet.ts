@@ -16,20 +16,24 @@ export interface Bet {
   sport: string;
   league: string | null;
   team: string | null;
+  player: string | null;
   betType: string;
   odds: string;
-  stakeAmount: number;
+  amount: number;
+  toWin: number;
   profit: number;
-  result: BetResult;
+  status: BetResult;
   sportsbook: string | null;
   isParlay: boolean;
   parlayLegs: ParlayLeg[] | null;
   note: string | null;
   isFreeBet: boolean;
-  placedAt: string;
+  date: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type DefaultTab = 'dashboard' | 'bets';
 
 export interface AppSettings {
   trackingMode: TrackingMode;
@@ -40,6 +44,18 @@ export interface AppSettings {
   onboardingComplete: boolean;
   enabledLeagues: string[];
   enabledSportsbooks: string[];
+  defaultTab: DefaultTab;
+}
+
+export interface Promo {
+  id: string;
+  sportsbook: string;
+  leagues: string[];
+  percentage: number;
+  maxBet: number;
+  details: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -49,6 +65,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasLifetimeUnlock: false,
   subscriptionActive: false,
   onboardingComplete: false,
-  enabledLeagues: ['NFL', 'NBA', 'MLB', 'NHL', 'NCAA Football', 'NCAAM Basketball', 'UFC', 'PGA Tour', 'MLS'],
-  enabledSportsbooks: ['DraftKings', 'FanDuel', 'BetMGM', 'Caesars', 'Bet365'],
+  enabledLeagues: ['NFL', 'NCAA Football', 'NBA', 'NCAAM Basketball', 'MLB', 'NHL'],
+  enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
+  defaultTab: 'dashboard',
 };

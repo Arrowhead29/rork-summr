@@ -19,12 +19,24 @@ const MONTHS = [
   'July','August','September','October','November','December',
 ];
 
+function getLocalDateKey(dateStr: string): string {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) {
+    const part = dateStr.split('T')[0];
+    return part.includes(' ') ? part.split(' ')[0] : part;
+  }
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function getDailyProfitMap(bets: Bet[]): Map<string, number> {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
-      const day = b.placedAt.split('T')[0];
+      const day = getLocalDateKey(b.date);
       map.set(day, (map.get(day) ?? 0) + b.profit);
     });
   return map;
@@ -33,9 +45,9 @@ function getDailyProfitMap(bets: Bet[]): Map<string, number> {
 function getDailyBetDays(bets: Bet[]): Set<string> {
   const set = new Set<string>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
-      set.add(b.placedAt.split('T')[0]);
+      set.add(getLocalDateKey(b.date));
     });
   return set;
 }
@@ -285,7 +297,7 @@ const styles = StyleSheet.create({
   },
   todayCell: {
     borderWidth: 1.5,
-    borderColor: Colors.gradientYellow,
+    borderColor: Colors.gradientOrange,
     backgroundColor: 'rgba(244,123,32,0.08)',
   },
   winCell: {
@@ -302,7 +314,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   todayDayNum: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
   },
   winDayNum: {
     color: Colors.win,

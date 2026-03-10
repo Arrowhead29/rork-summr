@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { useHeaderHeight } from '@react-navigation/elements';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,7 +8,7 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
-import { generateId, calculateOddsFromStakeAndToWin, calculateToWin } from '@/utils/calculations';
+import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 
 interface BetLeg {
   id: string;
@@ -25,13 +24,6 @@ type ModalItem = { kind: 'header'; label: string } | { kind: 'item'; value: stri
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
 const LEAGUE_SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA', 'Softball'];
 
-const RESULTS: { label: string; value: BetResult }[] = [
-  { label: 'Open', value: 'pending' },
-  { label: 'Win', value: 'win' },
-  { label: 'Loss', value: 'loss' },
-  { label: 'Push', value: 'push' },
-];
-
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
 }
@@ -44,7 +36,6 @@ function formatDateDisplay(date: Date): string {
 }
 
 export default function EditBetScreen() {
-  const headerHeight = useHeaderHeight();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, settings } = useApp();
 
@@ -73,23 +64,21 @@ export default function EditBetScreen() {
 
   const initialToWin = useMemo(() => {
     if (!bet) return '';
-    const tw = calculateToWin(bet.odds, bet.stakeAmount);
-    return tw > 0 ? tw.toFixed(2) : '';
+    return bet.toWin > 0 ? String(bet.toWin) : '';
   }, [bet]);
 
-  const [placedDate, setPlacedDate] = useState(() => bet ? new Date(bet.placedAt) : new Date());
+  const [placedDate, setPlacedDate] = useState(() => bet ? new Date(bet.date) : new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [tempDate, setTempDate] = useState(() => bet ? new Date(bet.placedAt) : new Date());
+  const [tempDate, setTempDate] = useState(() => bet ? new Date(bet.date) : new Date());
   const [sportsbook, setSportsbook] = useState(bet?.sportsbook ?? '');
   const [sports, setSports] = useState<string[]>(initialSports);
   const [leagues, setLeagues] = useState<string[]>(initialLeagues);
   const [isFreeBet, setIsFreeBet] = useState(bet?.isFreeBet ?? false);
   const [legs, setLegs] = useState<BetLeg[]>(initialLegs);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
-  const [stake, setStake] = useState(bet ? String(bet.stakeAmount) : '');
+  const [stake, setStake] = useState(bet ? String(bet.amount) : '');
   const [toWinInput, setToWinInput] = useState(initialToWin);
   const [note, setNote] = useState(bet?.note ?? '');
-  const [result, setResult] = useState<BetResult>(bet?.result ?? 'pending');
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
   const calculatedOdds = useMemo(() => {
@@ -133,8 +122,9 @@ export default function EditBetScreen() {
       sport: sports.join(', '),
       betType: primaryLeg.betType,
       odds: calculatedOdds,
-      stakeAmount: parseFloat(stake),
-      result,
+      amount: parseFloat(stake),
+      toWin: parseFloat(toWinInput),
+      status: bet.status,
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
@@ -142,11 +132,11 @@ export default function EditBetScreen() {
       isFreeBet,
       isParlay,
       parlayLegs,
-      placedAt: placedDate.toISOString(),
+      date: placedDate.toISOString(),
     });
 
     router.back();
-  }, [bet, sports, legs, calculatedOdds, stake, leagues, sportsbook, note, isFreeBet, result, placedDate, updateBet]);
+  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, updateBet]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -165,6 +155,15 @@ export default function EditBetScreen() {
     setLegs(prev => prev.map(l => l.id === legId ? { ...l, saved: true } : l));
     setEditingLegId(null);
   }, [legs]);
+
+  const cancelLeg = useCallback((legId: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => {
+      const filtered = prev.filter(l => l.id !== legId);
+      return filtered.length > 0 ? filtered : prev;
+    });
+    setEditingLegId(null);
+  }, []);
 
   const startEditLeg = useCallback((legId: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -192,7 +191,7 @@ export default function EditBetScreen() {
 
   const enabledSportsbooksList = useMemo((): string[] => {
     const enabled = settings.enabledSportsbooks ?? [];
-    const filtered = SPORTSBOOKS.filter(s => enabled.includes(s));
+    const filtered = (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
     if (!filtered.includes('Other')) filtered.push('Other');
     return filtered;
   }, [settings.enabledSportsbooks]);
@@ -295,7 +294,7 @@ export default function EditBetScreen() {
   if (!bet) {
     return (
       <View style={styles.container}>
-        <Stack.Screen options={{ title: 'Edit Bet', headerShown: true }} />
+        <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.emptyState}>
           <Text style={styles.emptyText}>Bet not found</Text>
         </View>
@@ -305,21 +304,20 @@ export default function EditBetScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: 'Edit Bet',
-          headerShown: true,
-          headerStyle: { backgroundColor: Colors.background },
-          headerTintColor: Colors.textPrimary,
-          headerShadowVisible: false,
-          headerLeft: () => (
-            <Pressable onPress={() => router.back()} style={styles.closeBtn}>
-              <X size={22} color={Colors.textPrimary} />
-            </Pressable>
-          ),
-        }}
-      />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <View style={styles.sheetHandle} />
+
+      <View style={styles.sheetHeader}>
+        <Text style={styles.sheetTitle}>Edit Bet</Text>
+        <Pressable onPress={() => router.back()} style={styles.closeBtn} hitSlop={10}>
+          <View style={styles.closeBtnInner}>
+            <X size={16} color={Colors.textSecondary} />
+          </View>
+        </Pressable>
+      </View>
+
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -339,7 +337,7 @@ export default function EditBetScreen() {
             <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
               {leaguesDisplay || 'League'}
             </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
+            <ChevronDown size={18} color={Colors.inputBorder} />
           </Pressable>
 
           <View style={[styles.legsContainer, styles.fieldGap]}>
@@ -367,6 +365,9 @@ export default function EditBetScreen() {
                     <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
                       <Text style={styles.saveLegText}>Save Leg</Text>
                     </Pressable>
+                    <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                      <Text style={styles.cancelLegText}>Cancel</Text>
+                    </Pressable>
                   </View>
                 );
               }
@@ -378,7 +379,7 @@ export default function EditBetScreen() {
                   </View>
                   <View style={styles.savedLegActions}>
                     <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                      <Pencil size={15} color={Colors.gradientYellow} />
+                      <Pencil size={15} color={Colors.gradientOrange} />
                     </Pressable>
                     <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
                       <Trash2 size={15} color={Colors.loss} />
@@ -389,7 +390,7 @@ export default function EditBetScreen() {
             })}
             {legs.every(l => l.saved) && (
               <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                <Plus size={16} color={Colors.gradientPink} />
+                <Plus size={16} color={Colors.gradientTeal} />
                 <Text style={styles.addLegText}>Add Leg</Text>
               </Pressable>
             )}
@@ -401,7 +402,7 @@ export default function EditBetScreen() {
               onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
               testID="free-bet-toggle"
             >
-              <Gift size={16} color={isFreeBet ? Colors.gradientYellow : Colors.textMuted} />
+              <Gift size={16} color={isFreeBet ? Colors.gradientOrange : Colors.textMuted} />
               <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
             </Pressable>
           </View>
@@ -446,45 +447,10 @@ export default function EditBetScreen() {
             testID="note-input"
           />
 
-          <View style={[styles.resultSection, styles.fieldGap]}>
-            <Text style={styles.resultLabel}>Result</Text>
-            <View style={styles.resultChips}>
-              {RESULTS.map(r => {
-                const colorMap: Record<BetResult, string> = {
-                  pending: Colors.pending,
-                  win: Colors.win,
-                  loss: Colors.loss,
-                  push: Colors.push,
-                };
-                const bgMap: Record<BetResult, string> = {
-                  pending: Colors.pendingBg,
-                  win: Colors.winBg,
-                  loss: Colors.lossBg,
-                  push: Colors.pushBg,
-                };
-                const isSelected = result === r.value;
-                return (
-                  <Pressable
-                    key={r.value}
-                    style={[
-                      styles.resultChip,
-                      isSelected && { borderColor: colorMap[r.value], backgroundColor: bgMap[r.value] },
-                    ]}
-                    onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setResult(r.value); }}
-                  >
-                    <Text style={[styles.resultChipText, isSelected && { color: colorMap[r.value] }]}>
-                      {r.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
           <View style={styles.saveSection}>
             <Pressable onPress={handleSave} testID="save-edit">
               <LinearGradient
-                colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.saveBtn}
@@ -551,7 +517,7 @@ export default function EditBetScreen() {
                       <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
                         {item.value}
                       </Text>
-                      {selected && <Check size={18} color={Colors.gradientPink} />}
+                      {selected && <Check size={18} color={Colors.gradientTeal} />}
                     </Pressable>
                   );
                 }}
@@ -635,17 +601,53 @@ export default function EditBetScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
   },
   flex: {
     flex: 1,
   },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    position: 'relative',
+  },
+  sheetTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
   closeBtn: {
-    padding: 4,
+    position: 'absolute',
+    right: 16,
+  },
+  closeBtnInner: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.cardLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingBottom: 48,
   },
   fieldGap: {
     marginTop: 12,
@@ -721,7 +723,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   freeBetToggleActive: {
-    borderColor: Colors.gradientYellow,
+    borderColor: Colors.gradientOrange,
     backgroundColor: 'rgba(255, 217, 61, 0.1)',
   },
   freeBetText: {
@@ -730,29 +732,37 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   freeBetTextActive: {
-    color: Colors.gradientYellow,
+    color: Colors.gradientOrange,
   },
   legsContainer: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.background,
     borderRadius: 14,
     padding: 14,
     gap: 10,
   },
   legCard: {
-    backgroundColor: Colors.cardLight,
-    borderRadius: 10,
-    padding: 12,
     gap: 8,
   },
   saveLegBtn: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 2,
   },
   saveLegText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  cancelLegBtn: {
+    backgroundColor: Colors.gradientFuschia + '20',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  cancelLegText: {
+    color: Colors.gradientFuschia,
     fontSize: 14,
     fontWeight: '600' as const,
   },
@@ -804,11 +814,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: Colors.gradientPink + '40',
+    borderColor: Colors.gradientTeal + '40',
     borderStyle: 'dashed',
   },
   addLegText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 13,
     fontWeight: '600' as const,
   },
@@ -833,37 +843,6 @@ const styles = StyleSheet.create({
   },
   noteInput: {
     textAlignVertical: 'top' as const,
-  },
-  resultSection: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 14,
-  },
-  resultLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    marginBottom: 10,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.6,
-  },
-  resultChips: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  resultChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  resultChipText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700' as const,
   },
   saveSection: {
     marginTop: 28,
@@ -933,7 +912,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   modalDoneText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -950,14 +929,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalOptionSelected: {
-    backgroundColor: Colors.gradientPink + '15',
+    backgroundColor: Colors.gradientTeal + '15',
   },
   modalOptionText: {
     color: Colors.textPrimary,
     fontSize: 16,
   },
   modalOptionTextSelected: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '600' as const,
   },
   datePickerContent: {
@@ -985,7 +964,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   dateConfirmText: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontSize: 16,
     fontWeight: '600' as const,
   },
@@ -1009,7 +988,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   dateCellActive: {
-    backgroundColor: Colors.gradientPink + '20',
+    backgroundColor: Colors.gradientTeal + '20',
   },
   dateCellText: {
     color: Colors.textSecondary,
@@ -1017,7 +996,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   dateCellTextActive: {
-    color: Colors.gradientPink,
+    color: Colors.gradientTeal,
     fontWeight: '700' as const,
   },
   emptyState: {

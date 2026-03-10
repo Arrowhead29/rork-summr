@@ -1,17 +1,19 @@
-import React, { useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions, ActionSheetIOS, Platform } from 'react-native';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2, X } from 'lucide-react-native';
+import { Trash2, X, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatCurrency, formatUnits, formatOdds, calculateToWin } from '@/utils/calculations';
+import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
+import EditBetSheet from '@/components/EditBetSheet';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, settings } = useApp();
+  const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 
@@ -67,34 +69,11 @@ export default function BetDetailScreen() {
     ]);
   };
 
-  const resultColor = {
-    pending: Colors.pending,
-    win: Colors.win,
-    loss: Colors.loss,
-    push: Colors.push,
-  }[bet.result];
-
-  const resultBg = {
-    pending: Colors.pendingBg,
-    win: Colors.winBg,
-    loss: Colors.lossBg,
-    push: Colors.pushBg,
-  }[bet.result];
-
-  const resultLabel = {
-    pending: 'OPEN',
-    win: 'WON',
-    loss: 'LOST',
-    push: 'PUSHED',
-  }[bet.result];
-
   const profitDisplay = settings.trackingMode === 'dollars'
     ? formatCurrency(bet.profit)
     : formatUnits(bet.profit, settings.unitSize);
 
-  const toWin = calculateToWin(bet.odds, bet.stakeAmount);
-
-  const d = new Date(bet.placedAt);
+  const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
   return (
@@ -107,9 +86,21 @@ export default function BetDetailScreen() {
         <View style={styles.handleBar} />
 
         <View style={styles.sheetHeader}>
-          <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
-            <Trash2 size={20} color={Colors.loss} />
-          </Pressable>
+          <View style={styles.headerLeft}>
+            <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
+              <Trash2 size={20} color={Colors.loss} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setEditSheetBetId(bet.id);
+              }}
+              style={styles.editIconBtn}
+              testID="edit-bet-icon"
+            >
+              <Pencil size={20} color="#F47B20" />
+            </Pressable>
+          </View>
           <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
             <X size={20} color={Colors.textMuted} />
           </Pressable>
@@ -118,44 +109,32 @@ export default function BetDetailScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
 
           <View style={styles.statusRow}>
-            <Pressable
-              onLongPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                if (Platform.OS === 'ios') {
-                  ActionSheetIOS.showActionSheetWithOptions(
-                    {
-                      options: ['Cancel', 'Open', 'Win', 'Loss', 'Push'],
-                      cancelButtonIndex: 0,
-                    },
-                    (buttonIndex) => {
-                      const mapping: BetResult[] = ['pending', 'win', 'loss', 'push'];
-                      if (buttonIndex > 0 && buttonIndex <= mapping.length) {
-                        updateBet(bet.id, { result: mapping[buttonIndex - 1] });
-                      }
-                    }
-                  );
-                } else {
-                  Alert.alert('Update Status', 'Select new bet status', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open', onPress: () => updateBet(bet.id, { result: 'pending' }) },
-                    { text: 'Win', onPress: () => updateBet(bet.id, { result: 'win' }) },
-                    { text: 'Loss', onPress: () => updateBet(bet.id, { result: 'loss' }) },
-                    { text: 'Push', onPress: () => updateBet(bet.id, { result: 'push' }) },
-                  ]);
-                }
-              }}
-              style={[styles.resultBadgeLarge, { backgroundColor: resultBg }]}
-              testID="toggle-bet-status"
-            >
-              <Text style={[styles.resultBadgeText, { color: resultColor }]}>
-                {resultLabel}
-              </Text>
-            </Pressable>
+            {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((s) => {
+              const label = { pending: 'OPEN', win: 'WON', loss: 'LOST', push: 'PUSHED' }[s];
+              const color = { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[s];
+              const bg = { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[s];
+              const isSelected = bet.status === s;
+              return (
+                <Pressable
+                  key={s}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    updateBet(bet.id, { status: s });
+                  }}
+                  style={[styles.statusOption, isSelected && { backgroundColor: bg }]}
+                  testID={`status-${s}`}
+                >
+                  <Text style={[styles.statusOptionText, { color: isSelected ? color : Colors.textMuted }, !isSelected && styles.statusOptionDimmed]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {bet.result !== 'pending' && (
+          {bet.status !== 'pending' && (
             <View style={styles.profitCard}>
-              <Text style={styles.profitLabel}>Profit / Loss</Text>
+              <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : 'Profit / Loss'}</Text>
               <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
                 {bet.profit === 0
                   ? (settings.trackingMode === 'dollars' ? '$0.00' : '0.00u')
@@ -166,16 +145,6 @@ export default function BetDetailScreen() {
             </View>
           )}
 
-          <View style={styles.detailsCard}>
-            <DetailRow label="Date" value={dateStr} />
-            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
-            {bet.league && <DetailRow label="League" value={bet.league} />}
-            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
-            <DetailRow label="Stake" value={`${bet.stakeAmount.toFixed(2)}`} />
-            <DetailRow label="To Win" value={`${toWin.toFixed(2)}`} />
-            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-          </View>
-
           <View style={styles.legsCard}>
             <Text style={styles.legsTitle}>Selections</Text>
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
@@ -185,7 +154,7 @@ export default function BetDetailScreen() {
                     {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
                   </Text>
                   <View style={styles.legStatusRow}>
-                    {(['pending', 'win', 'loss', 'push'] as BetResult[]).map((status) => (
+                    {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
                       <Pressable
                         key={status}
                         onPress={() => {
@@ -220,6 +189,16 @@ export default function BetDetailScreen() {
             )}
           </View>
 
+          <View style={styles.detailsCard}>
+            <DetailRow label="Date" value={dateStr} />
+            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
+            {bet.league && <DetailRow label="League" value={bet.league} />}
+            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
+            <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
+          </View>
+
           {bet.note && (
             <View style={styles.noteCard}>
               <Text style={styles.noteLabel}>Notes</Text>
@@ -227,20 +206,11 @@ export default function BetDetailScreen() {
             </View>
           )}
 
-          <Pressable
-            style={styles.editBtn}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push({ pathname: '/edit-bet', params: { id: bet.id } });
-            }}
-            testID="edit-bet-btn"
-          >
-            <Text style={styles.editBtnText}>Edit Bet</Text>
-          </Pressable>
-
           <View style={styles.bottomSpacer} />
         </ScrollView>
       </Animated.View>
+
+      <EditBetSheet betId={editSheetBetId} onClose={() => setEditSheetBetId(null)} />
     </View>
   );
 }
@@ -314,7 +284,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: Colors.border,
   },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
   deleteBtn: {
+    padding: 4,
+  },
+  editIconBtn: {
     padding: 4,
   },
   closeBtn: {
@@ -324,17 +302,23 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   statusRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 16,
+    gap: 8,
   },
-  resultBadgeLarge: {
-    paddingHorizontal: 20,
+  statusOption: {
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  resultBadgeText: {
-    fontSize: 14,
+  statusOptionText: {
+    fontSize: 13,
     fontWeight: '800' as const,
+  },
+  statusOptionDimmed: {
+    opacity: 0.4,
   },
   profitCard: {
     backgroundColor: Colors.card,
@@ -432,18 +416,7 @@ const styles = StyleSheet.create({
   circleDimmed: {
     opacity: 0.2,
   },
-  editBtn: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  editBtnText: {
-    color: Colors.gradientPink,
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
+
   emptyState: {
     flex: 1,
     justifyContent: 'center',

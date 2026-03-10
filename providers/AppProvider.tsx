@@ -2,18 +2,93 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg } from '@/types/bet';
-import { calculateProfit, generateId } from '@/utils/calculations';
+import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg, Promo } from '@/types/bet';
+import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
 
 const SETTINGS_KEY = '@summr_settings';
 const BETS_KEY = '@summr_bets';
+const PROMOS_KEY = '@summr_promos';
 const FREE_BET_LIMIT = 50;
+
+function migrateBet(raw: Record<string, unknown>): Bet {
+  const now = new Date().toISOString();
+
+  const amount: number =
+    typeof raw.amount === 'number' ? raw.amount :
+    typeof raw.stakeAmount === 'number' ? raw.stakeAmount :
+    typeof raw.amount === 'string' ? parseFloat(raw.amount as string) :
+    typeof raw.stakeAmount === 'string' ? parseFloat(raw.stakeAmount as string) : 0;
+
+  const statusRaw = typeof raw.status === 'string' ? raw.status :
+                    typeof raw.result === 'string' ? raw.result : 'pending';
+  let status: BetResult = 'pending';
+  const s = statusRaw.toLowerCase();
+  if (s === 'win' || s === 'won' || s === 'w') status = 'win';
+  else if (s === 'loss' || s === 'lost' || s === 'lose' || s === 'l') status = 'loss';
+  else if (s === 'push' || s === 'draw' || s === 'tie' || s === 'p') status = 'push';
+  else if (s === 'pending' || s === 'open') status = 'pending';
+
+  const date: string =
+    typeof raw.date === 'string' ? raw.date :
+    typeof raw.placedAt === 'string' ? raw.placedAt : now;
+
+  const toWinRaw: number =
+    typeof raw.toWin === 'number' ? raw.toWin :
+    typeof raw.toWin === 'string' ? parseFloat(raw.toWin as string) : 0;
+  const odds = typeof raw.odds === 'string' ? raw.odds :
+               typeof raw.odds === 'number' ? String(raw.odds) : '';
+  const toWin = toWinRaw > 0 ? toWinRaw : calculateToWin(odds, amount);
+
+  const rawLegs = Array.isArray(raw.parlayLegs) ? raw.parlayLegs : null;
+  const parlayLegs: ParlayLeg[] | null = rawLegs && rawLegs.length > 0
+    ? rawLegs.map((leg: unknown) => {
+        const l = leg as Record<string, unknown>;
+        const legStatusRaw = typeof l.status === 'string' ? l.status.toLowerCase() : '';
+        let legStatus: BetResult = 'pending';
+        if (legStatusRaw === 'won' || legStatusRaw === 'win') legStatus = 'win';
+        else if (legStatusRaw === 'lost' || legStatusRaw === 'loss' || legStatusRaw === 'lose') legStatus = 'loss';
+        else if (legStatusRaw === 'push') legStatus = 'push';
+        return {
+          id: typeof l.id === 'string' ? l.id : generateId(),
+          team: typeof l.team === 'string' ? l.team : '',
+          betType: typeof l.betType === 'string' ? l.betType : '',
+          status: legStatus,
+        };
+      })
+    : null;
+
+  const bet: Bet = {
+    id: typeof raw.id === 'string' ? raw.id : generateId(),
+    sport: typeof raw.sport === 'string' ? raw.sport : '',
+    league: typeof raw.league === 'string' && raw.league ? raw.league : null,
+    team: typeof raw.team === 'string' && raw.team ? raw.team : null,
+    player: typeof raw.player === 'string' && raw.player ? raw.player : null,
+    betType: typeof raw.betType === 'string' && raw.betType ? raw.betType : 'Other',
+    odds,
+    amount,
+    toWin,
+    status,
+    sportsbook: typeof raw.sportsbook === 'string' && raw.sportsbook ? raw.sportsbook : null,
+    isFreeBet: typeof raw.isFreeBet === 'boolean' ? raw.isFreeBet : false,
+    isParlay: parlayLegs !== null && parlayLegs.length > 0,
+    parlayLegs,
+    note: typeof raw.note === 'string' && raw.note ? raw.note : null,
+    date,
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : now,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : now,
+    profit: 0,
+  };
+
+  bet.profit = calculateProfit(bet);
+  return bet;
+}
 
 export const [AppProvider, useApp] = createContextHook(() => {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [bets, setBets] = useState<Bet[]>([]);
+  const [promos, setPromos] = useState<Promo[]>([]);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -27,11 +102,22 @@ export const [AppProvider, useApp] = createContextHook(() => {
     },
   });
 
+  const promosQuery = useQuery({
+    queryKey: ['promos'],
+    queryFn: async () => {
+      const stored = await AsyncStorage.getItem(PROMOS_KEY);
+      if (!stored) return [];
+      return JSON.parse(stored) as Promo[];
+    },
+  });
+
   const betsQuery = useQuery({
     queryKey: ['bets'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem(BETS_KEY);
-      return stored ? JSON.parse(stored) as Bet[] : [];
+      if (!stored) return [];
+      const parsed = JSON.parse(stored) as Record<string, unknown>[];
+      return parsed.map(raw => migrateBet(raw));
     },
   });
 
@@ -47,6 +133,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
     }
   }, [betsQuery.data]);
 
+  useEffect(() => {
+    if (promosQuery.data) {
+      setPromos(promosQuery.data);
+    }
+  }, [promosQuery.data]);
+
   const saveSettingsMutation = useMutation({
     mutationFn: async (newSettings: AppSettings) => {
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
@@ -54,6 +146,16 @@ export const [AppProvider, useApp] = createContextHook(() => {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+  });
+
+  const savePromosMutation = useMutation({
+    mutationFn: async (newPromos: Promo[]) => {
+      await AsyncStorage.setItem(PROMOS_KEY, JSON.stringify(newPromos));
+      return newPromos;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['promos'] });
     },
   });
 
@@ -119,6 +221,38 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const addPromo = useCallback((promoData: Omit<Promo, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const now = new Date().toISOString();
+    const newPromo: Promo = { ...promoData, id: generateId(), createdAt: now, updatedAt: now };
+    const updated = [newPromo, ...promos];
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    return newPromo;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const updatePromo = useCallback((id: string, promoData: Partial<Promo>) => {
+    const updated = promos.map(p =>
+      p.id !== id ? p : { ...p, ...promoData, updatedAt: new Date().toISOString() }
+    );
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const deletePromo = useCallback((id: string) => {
+    const updated = promos.filter(p => p.id !== id);
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const reorderBets = useCallback((newBets: Bet[]) => {
+    setBets(newBets);
+    saveBetsMutation.mutate(newBets);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const exportData = useCallback(() => {
     return JSON.stringify({ bets, settings, exportedAt: new Date().toISOString() }, null, 2);
   }, [bets, settings]);
@@ -146,79 +280,31 @@ export const [AppProvider, useApp] = createContextHook(() => {
       }
 
       const errors: string[] = [];
-      const now = new Date().toISOString();
       const mappedBets: Bet[] = [];
 
       rawBets.forEach((raw: unknown, idx: number) => {
         const b = raw as Record<string, unknown>;
 
-        const stakeAmount =
+        const amount =
           typeof b.amount === 'number' ? b.amount :
           typeof b.stakeAmount === 'number' ? b.stakeAmount :
-          typeof b.amount === 'string' ? parseFloat(b.amount) :
+          typeof b.amount === 'string' ? parseFloat(b.amount as string) :
           typeof b.stakeAmount === 'string' ? parseFloat(b.stakeAmount as string) : NaN;
 
         const sport = typeof b.sport === 'string' ? b.sport : '';
         const odds = typeof b.odds === 'string' ? b.odds :
                      typeof b.odds === 'number' ? String(b.odds) : '';
 
-        if (!sport || !odds || isNaN(stakeAmount) || stakeAmount <= 0) {
+        if (!sport || !odds || isNaN(amount) || amount <= 0) {
           errors.push(`Item ${idx + 1}: missing required fields (sport, odds, amount)`);
           return;
         }
 
-        const statusRaw = typeof b.status === 'string' ? b.status.toLowerCase() : '';
-        let result: BetResult = 'pending';
-        if (statusRaw === 'won' || statusRaw === 'win' || statusRaw === 'w') result = 'win';
-        else if (statusRaw === 'lost' || statusRaw === 'loss' || statusRaw === 'lose' || statusRaw === 'l') result = 'loss';
-        else if (statusRaw === 'push' || statusRaw === 'draw' || statusRaw === 'tie' || statusRaw === 'p') result = 'push';
-
-        const rawLegs = Array.isArray(b.parlayLegs) ? b.parlayLegs : null;
-        const parlayLegs: ParlayLeg[] | null = rawLegs && rawLegs.length > 0
-          ? rawLegs.map((leg: unknown) => {
-              const l = leg as Record<string, unknown>;
-              const legStatusRaw = typeof l.status === 'string' ? l.status.toLowerCase() : '';
-              let legStatus: BetResult = 'pending';
-              if (legStatusRaw === 'won' || legStatusRaw === 'win') legStatus = 'win';
-              else if (legStatusRaw === 'lost' || legStatusRaw === 'loss' || legStatusRaw === 'lose') legStatus = 'loss';
-              else if (legStatusRaw === 'push') legStatus = 'push';
-              return {
-                id: typeof l.id === 'string' ? l.id : generateId(),
-                team: typeof l.team === 'string' ? l.team : '',
-                betType: typeof l.betType === 'string' ? l.betType : '',
-                status: legStatus,
-              };
-            })
-          : null;
-
-        const isParlay = parlayLegs !== null && parlayLegs.length > 0;
-
-        const placedAt = typeof b.date === 'string' ? b.date :
-                         typeof b.placedAt === 'string' ? b.placedAt : now;
-
-        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> = {
-          sport,
-          league: typeof b.league === 'string' && b.league ? b.league : null,
-          team: typeof b.team === 'string' && b.team ? b.team : null,
-          betType: typeof b.betType === 'string' && b.betType ? b.betType : 'Other',
-          odds,
-          stakeAmount,
-          result,
-          sportsbook: typeof b.sportsbook === 'string' && b.sportsbook ? b.sportsbook : null,
-          isFreeBet: typeof b.isFreeBet === 'boolean' ? b.isFreeBet : false,
-          isParlay,
-          parlayLegs,
-          note: typeof b.note === 'string' && b.note ? b.note : null,
-          placedAt,
-        };
-
-        mappedBets.push({
-          ...betData,
-          id: typeof b.id === 'string' ? b.id : generateId(),
-          profit: calculateProfit(betData),
-          createdAt: now,
-          updatedAt: now,
-        });
+        try {
+          mappedBets.push(migrateBet(b));
+        } catch {
+          errors.push(`Item ${idx + 1}: failed to parse bet`);
+        }
       });
 
       if (mappedBets.length === 0) {
@@ -237,6 +323,10 @@ export const [AppProvider, useApp] = createContextHook(() => {
   }, [bets]);
 
   return useMemo(() => ({
+    promos,
+    addPromo,
+    updatePromo,
+    deletePromo,
     settings,
     updateSettings,
     bets,
@@ -248,10 +338,11 @@ export const [AppProvider, useApp] = createContextHook(() => {
     canAddBet,
     betCount: bets.length,
     freeBetLimit: FREE_BET_LIMIT,
-    isLoading: settingsQuery.isLoading || betsQuery.isLoading,
+    isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading,
     exportData,
     importCSV,
     importJSON,
+    reorderBets,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading]);
+  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading]);
 });

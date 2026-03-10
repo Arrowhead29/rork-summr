@@ -12,14 +12,13 @@ export function calculateToWin(odds: string, stake: number): number {
 }
 
 export function calculateProfit(bet: Partial<Bet>): number {
-  const { odds = '0', stakeAmount = 0, result = 'pending', isFreeBet = false } = bet;
-  const toWin = calculateToWin(odds, stakeAmount);
+  const { amount = 0, status = 'pending', isFreeBet = false, toWin = 0 } = bet;
 
-  switch (result) {
+  switch (status) {
     case 'win':
       return toWin;
     case 'loss':
-      return isFreeBet ? 0 : -stakeAmount;
+      return isFreeBet ? 0 : -amount;
     case 'push':
       return 0;
     case 'pending':
@@ -33,10 +32,10 @@ export function calculateTotalProfit(bets: Bet[]): number {
 }
 
 export function calculateROI(bets: Bet[]): number {
-  const settledBets = bets.filter(b => b.result !== 'pending');
+  const settledBets = bets.filter(b => b.status !== 'pending');
   const totalRealStake = settledBets
     .filter(b => !b.isFreeBet)
-    .reduce((sum, b) => sum + b.stakeAmount, 0);
+    .reduce((sum, b) => sum + b.amount, 0);
 
   if (totalRealStake === 0) return 0;
 
@@ -45,16 +44,16 @@ export function calculateROI(bets: Bet[]): number {
 }
 
 export function calculateWinRate(bets: Bet[]): number {
-  const settled = bets.filter(b => b.result !== 'pending');
+  const settled = bets.filter(b => b.status !== 'pending');
   if (settled.length === 0) return 0;
-  const wins = settled.filter(b => b.result === 'win').length;
+  const wins = settled.filter(b => b.status === 'win').length;
   return (wins / settled.length) * 100;
 }
 
 export function getProfitBySport(bets: Bet[]): { sport: string; profit: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
       map.set(b.sport, (map.get(b.sport) ?? 0) + b.profit);
     });
@@ -66,7 +65,7 @@ export function getProfitBySport(bets: Bet[]): { sport: string; profit: number }
 export function getProfitBySportsbook(bets: Bet[]): { sportsbook: string; profit: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending' && b.sportsbook)
+    .filter(b => b.status !== 'pending' && b.sportsbook)
     .forEach(b => {
       map.set(b.sportsbook!, (map.get(b.sportsbook!) ?? 0) + b.profit);
     });
@@ -78,7 +77,7 @@ export function getProfitBySportsbook(bets: Bet[]): { sportsbook: string; profit
 export function getBetTypeDistribution(bets: Bet[]): { label: string; count: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
       map.set(b.betType, (map.get(b.betType) ?? 0) + 1);
     });
@@ -90,7 +89,6 @@ export function getBetTypeDistribution(bets: Bet[]): { label: string; count: num
 export function getLeagueDistribution(bets: Bet[]): { label: string; count: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
     .forEach(b => {
       const league = b.league || b.sport || 'Other';
       map.set(league, (map.get(league) ?? 0) + 1);
@@ -102,23 +100,26 @@ export function getLeagueDistribution(bets: Bet[]): { label: string; count: numb
 
 export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: number }[] {
   const sorted = bets
-    .filter(b => b.result !== 'pending')
-    .sort((a, b) => new Date(a.placedAt).getTime() - new Date(b.placedAt).getTime());
+    .filter(b => b.status !== 'pending')
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  if (sorted.length === 0) return [];
+
+  const dayMap = new Map<string, number>();
   let cumProfit = 0;
-  return sorted.map(b => {
+  sorted.forEach(b => {
     cumProfit += b.profit;
-    return {
-      date: b.placedAt.split('T')[0],
-      cumProfit,
-    };
+    const dateKey = b.date.split('T')[0];
+    dayMap.set(dateKey, cumProfit);
   });
+
+  return Array.from(dayMap.entries()).map(([date, profit]) => ({ date, cumProfit: profit }));
 }
 
 export function getProfitByLeague(bets: Bet[]): { league: string; profit: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.result !== 'pending')
+    .filter(b => b.status !== 'pending')
     .forEach(b => {
       const league = b.league || b.sport || 'Other';
       map.set(league, (map.get(league) ?? 0) + b.profit);
@@ -129,22 +130,22 @@ export function getProfitByLeague(bets: Bet[]): { league: string; profit: number
 }
 
 export function getTodayProfit(bets: Bet[]): number {
-  const todayKey = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toDateString();
   return bets
-    .filter(b => b.result !== 'pending' && b.placedAt.startsWith(todayKey))
+    .filter(b => b.status !== 'pending' && new Date(b.date).toDateString() === todayStr)
     .reduce((sum, b) => sum + b.profit, 0);
 }
 
 export function getOpenWagers(bets: Bet[]): number {
   return bets
-    .filter(b => b.result === 'pending' && !b.isFreeBet)
-    .reduce((sum, b) => sum + b.stakeAmount, 0);
+    .filter(b => b.status === 'pending' && !b.isFreeBet)
+    .reduce((sum, b) => sum + b.amount, 0);
 }
 
 export function getPotentialPayout(bets: Bet[]): number {
   return bets
-    .filter(b => b.result === 'pending')
-    .reduce((sum, b) => sum + calculateToWin(b.odds, b.stakeAmount), 0);
+    .filter(b => b.status === 'pending')
+    .reduce((sum, b) => sum + b.toWin, 0);
 }
 
 export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): string {

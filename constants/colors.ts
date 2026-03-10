@@ -5,16 +5,16 @@ export const Colors = {
   cardLight: '#1C2240',
   border: '#232847',
 
-  gradientPink: '#00B2A9',
-  gradientOrange: '#DF1C79',
-  gradientYellow: '#F47B20',
+  gradientTeal: '#00B2A9',
+  gradientFuschia: '#EF426F',
+  gradientOrange: '#FF8200',
 
   win: '#00B2A9',
   winBg: 'rgba(0, 178, 169, 0.12)',
-  loss: '#DF1C79',
-  lossBg: 'rgba(223, 28, 121, 0.12)',
-  push: '#F47B20',
-  pushBg: 'rgba(244, 123, 32, 0.12)',
+  loss: '#EF426F',
+  lossBg: 'rgba(239, 66, 111, 0.12)',
+  push: '#FF8200',
+  pushBg: 'rgba(255, 130, 0, 0.12)',
   pending: '#64748B',
   pendingBg: 'rgba(100, 116, 139, 0.12)',
 

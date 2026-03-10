@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Crown, X, Zap, BarChart3, Infinity } from 'lucide-react-native';
+import { Crown, X, Zap, BarChart3, Infinity as InfinityIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -30,7 +30,7 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
   }, [visible]);
 
   const handlePurchase = (type: 'monthly' | 'lifetime') => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (type === 'lifetime') {
       updateSettings({ hasLifetimeUnlock: true });
     } else {
@@ -48,7 +48,7 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
           </Pressable>
 
           <LinearGradient
-            colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+            colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.iconWrap}
@@ -61,12 +61,12 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
 
           <View style={styles.features}>
             {[
-              { icon: Infinity, text: 'Unlimited bet tracking' },
+              { icon: InfinityIcon, text: 'Unlimited bet tracking' },
               { icon: BarChart3, text: 'Advanced analytics' },
               { icon: Zap, text: 'Priority features' },
             ].map(({ icon: Icon, text }) => (
               <View key={text} style={styles.featureRow}>
-                <Icon size={18} color={Colors.gradientPink} />
+                <Icon size={18} color={Colors.gradientTeal} />
                 <Text style={styles.featureText}>{text}</Text>
               </View>
             ))}
@@ -74,7 +74,7 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
 
           <Pressable onPress={() => handlePurchase('monthly')} testID="purchase-monthly">
             <LinearGradient
-              colors={[Colors.gradientPink, Colors.gradientOrange]}
+              colors={[Colors.gradientTeal, Colors.gradientFuschia]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.primaryBtn}

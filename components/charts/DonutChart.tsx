@@ -4,9 +4,9 @@ import Svg, { Circle as SvgCircle } from 'react-native-svg';
 import { Colors } from '@/constants/colors';
 
 const CHART_COLORS = [
-  Colors.gradientPink,
+  Colors.gradientTeal,
+  Colors.gradientFuschia,
   Colors.gradientOrange,
-  Colors.gradientYellow,
   '#3FE997',
   '#818CF8',
   '#38BDF8',
