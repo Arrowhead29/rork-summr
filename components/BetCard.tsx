@@ -10,6 +10,7 @@ interface BetCardProps {
   trackingMode: 'dollars' | 'units';
   unitSize: number;
   onPress: () => void;
+  privacyMode?: boolean;
 }
 
 function getCardTint(status: BetResult): string {
@@ -30,7 +31,7 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-export default React.memo(function BetCard({ bet, onPress }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, privacyMode = false }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -95,7 +96,11 @@ export default React.memo(function BetCard({ bet, onPress }: BetCardProps) {
                 <Text style={styles.freeBadgeText}>FREE</Text>
               </View>
             )}
-            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
+            {privacyMode ? (
+              <Text style={styles.stakeText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
+            ) : (
+              <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
+            )}
             {bet.note ? (
               <View style={styles.noteBadge}>
                 <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>

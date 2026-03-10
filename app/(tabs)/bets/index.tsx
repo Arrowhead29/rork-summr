@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, GripVertical, ArrowUpDown } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, GripVertical, ArrowUpDown, Eye, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -100,6 +100,7 @@ export default function BetsScreen() {
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
+  const [privacyMode, setPrivacyMode] = useState(false);
   const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
   const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
@@ -335,33 +336,51 @@ export default function BetsScreen() {
       >
         <View style={styles.profitCardWrap}>
           <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-            <Text style={styles.heroLabel}>All-Time Net</Text>
-            <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
-              {formatAmount(cardStats.allTimeProfit)}
-            </Text>
-            <View style={styles.heroDivider} />
-            <View style={styles.heroMetricsRow}>
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
-                <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
-                  {formatAmount(displayedPeriodProfit)}
-                </Text>
-              </View>
-              <View style={styles.heroMetricDivider} />
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>Open Wagers</Text>
-                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                  {formatAmountAbs(cardStats.openWagers)}
-                </Text>
-              </View>
-              <View style={styles.heroMetricDivider} />
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>Potential</Text>
-                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                  {formatAmountAbs(cardStats.potentialPayout)}
-                </Text>
-              </View>
+            <View style={styles.heroHeader}>
+              <Text style={styles.heroLabel}>All-Time Net</Text>
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setPrivacyMode(p => !p);
+                }}
+                style={styles.privacyBtn}
+                testID="privacy-mode-toggle"
+              >
+                {privacyMode
+                  ? <EyeOff size={16} color={Colors.textMuted} />
+                  : <Eye size={16} color={Colors.textMuted} />}
+              </Pressable>
             </View>
+            {!privacyMode && (
+              <>
+                <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
+                  {formatAmount(cardStats.allTimeProfit)}
+                </Text>
+                <View style={styles.heroDivider} />
+                <View style={styles.heroMetricsRow}>
+                  <View style={styles.heroMetricItem}>
+                    <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
+                    <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
+                      {formatAmount(displayedPeriodProfit)}
+                    </Text>
+                  </View>
+                  <View style={styles.heroMetricDivider} />
+                  <View style={styles.heroMetricItem}>
+                    <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+                    <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                      {formatAmountAbs(cardStats.openWagers)}
+                    </Text>
+                  </View>
+                  <View style={styles.heroMetricDivider} />
+                  <View style={styles.heroMetricItem}>
+                    <Text style={styles.heroMetricLabel}>Potential</Text>
+                    <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                      {formatAmountAbs(cardStats.potentialPayout)}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
           </LinearGradient>
         </View>
 
@@ -512,6 +531,7 @@ export default function BetsScreen() {
                           trackingMode={settings.trackingMode}
                           unitSize={settings.unitSize}
                           onPress={() => handleBetPress(bet)}
+                          privacyMode={privacyMode}
                         />
                       </View>
                     </Animated.View>
@@ -617,13 +637,21 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
   },
+  heroHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    marginBottom: 6,
+  },
   heroLabel: {
     color: Colors.textMuted,
     fontSize: 12,
     fontWeight: '500' as const,
     textTransform: 'uppercase' as const,
     letterSpacing: 0.8,
-    marginBottom: 6,
+  },
+  privacyBtn: {
+    padding: 4,
   },
   heroValue: {
     fontSize: 38,
