@@ -360,14 +360,14 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               </Pressable>
             </View>
 
-            <View style={[styles.legsContainer, styles.fieldGap]}>
+            <View style={styles.fieldGap}>
               {legs.map((leg, i) => {
                 const isEditing = !leg.saved || editingLegId === leg.id;
                 if (isEditing) {
                   return (
-                    <View key={leg.id} style={styles.legCard}>
+                    <View key={leg.id} style={{ gap: 10 }}>
                       <TextInput
-                        style={styles.legInput}
+                        style={styles.input}
                         value={leg.team}
                         onChangeText={v => updateLeg(leg.id, 'team', v)}
                         placeholder="Player(s) / Team(s)"
@@ -375,21 +375,23 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                         testID={`leg-team-${i}`}
                       />
                       <TextInput
-                        style={styles.legInput}
+                        style={styles.input}
                         value={leg.betType}
                         onChangeText={v => updateLeg(leg.id, 'betType', v)}
                         placeholder="Line"
                         placeholderTextColor={Colors.placeholder}
                         testID={`leg-bettype-${i}`}
                       />
-                      <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
-                        <Text style={styles.saveLegText}>Save Leg</Text>
-                      </Pressable>
+                      {legs.length > 1 && (
+                        <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
+                          <Text style={styles.saveLegText}>Save Leg</Text>
+                        </Pressable>
+                      )}
                     </View>
                   );
                 }
                 return (
-                  <View key={leg.id} style={styles.savedLegRow}>
+                  <View key={leg.id} style={[styles.savedLegRow, { marginBottom: 10 }]}>
                     <View style={styles.savedLegInfo}>
                       <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
                       <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
