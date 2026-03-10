@@ -85,6 +85,8 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const toWin = calculateToWin(bet.odds, bet.stakeAmount);
 
+  const fmt = (n: number) => Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
+
   const cardBg = bet.result !== 'pending' ? getCardTint(bet.result) : Colors.card;
   const cardBorder = bet.result !== 'pending' ? getCardBorderColor(bet.result) : 'transparent';
 
@@ -109,7 +111,7 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
         </View>
         <View style={styles.betInfo}>
           <View style={styles.topRow}>
-            <Text style={styles.stakeText} numberOfLines={1}>${bet.stakeAmount.toFixed(0)} to win ${toWin.toFixed(0)} ({formatOdds(bet.odds)})</Text>
+            <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.stakeAmount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
             {bet.isFreeBet && (
               <View style={styles.freeBadge}>
                 <Text style={styles.freeBadgeText}>FREE</Text>
