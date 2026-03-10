@@ -8,7 +8,6 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-import EditBetSheet from '@/components/EditBetSheet';
 
 function fmtMoney(amount: number): string {
   return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -94,7 +93,7 @@ interface DragInfo {
 const CARD_HEIGHT = 92;
 
 export default function BetsScreen() {
-  const { bets, settings, updateBet, deleteBet, reorderBets } = useApp();
+  const { bets, settings, reorderBets } = useApp();
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
@@ -104,7 +103,6 @@ export default function BetsScreen() {
   const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const dragInfoRef = useRef<DragInfo | null>(null);
-  const [editingBetId, setEditingBetId] = useState<string | null>(null);
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -211,10 +209,6 @@ export default function BetsScreen() {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode]);
 
-  const handleEditBet = useCallback((id: string) => {
-    setEditingBetId(id);
-  }, []);
-
   const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStatusFilter(value);
@@ -234,14 +228,6 @@ export default function BetsScreen() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSportsbookFilter(value);
   }, []);
-
-  const handleUpdateStatus = useCallback((id: string, status: BetResult) => {
-    updateBet(id, { status });
-  }, [updateBet]);
-
-  const handleDeleteBet = useCallback((id: string) => {
-    deleteBet(id);
-  }, [deleteBet]);
 
   const reorderGroupInBets = useCallback((dateKey: string, newGroupBets: Bet[]) => {
     const groupIds = new Set(newGroupBets.map(b => b.id));
@@ -502,9 +488,6 @@ export default function BetsScreen() {
                           trackingMode={settings.trackingMode}
                           unitSize={settings.unitSize}
                           onPress={() => handleBetPress(bet)}
-                          onUpdateStatus={handleUpdateStatus}
-                          onDelete={handleDeleteBet}
-                          onEdit={handleEditBet}
                         />
                       </View>
                     </Animated.View>
@@ -519,7 +502,7 @@ export default function BetsScreen() {
         )}
       </ScrollView>
 
-      <EditBetSheet betId={editingBetId} onClose={() => setEditingBetId(null)} />
+
     </View>
   );
 }
