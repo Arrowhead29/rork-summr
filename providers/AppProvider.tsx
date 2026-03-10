@@ -31,7 +31,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
     queryKey: ['bets'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem(BETS_KEY);
-      return stored ? JSON.parse(stored) as Bet[] : [];
+      if (!stored) return [];
+      const parsed = JSON.parse(stored) as Bet[];
+      return parsed.map(b => ({
+        ...b,
+        toWin: (b.toWin != null && b.toWin > 0) ? b.toWin : calculateToWin(b.odds, b.stakeAmount),
+      }));
     },
   });
 
