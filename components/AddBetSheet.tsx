@@ -460,14 +460,14 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                           testID={`leg-bettype-${i}`}
                         />
                         <View style={styles.legEditActions}>
+                          <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
+                            <Text style={styles.saveLegText}>Save Leg</Text>
+                          </Pressable>
                           {(leg.wasEverSaved || legs.length > 1) && (
                             <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
                               <Text style={styles.cancelLegText}>Cancel</Text>
                             </Pressable>
                           )}
-                          <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFlex]} onPress={() => saveLeg(leg.id)}>
-                            <Text style={styles.saveLegText}>Save Leg</Text>
-                          </Pressable>
                         </View>
                       </View>
                     );
@@ -850,7 +850,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   legEditActions: {
-    flexDirection: 'row' as const,
+    flexDirection: 'column' as const,
     gap: 8,
     marginTop: 2,
   },
@@ -873,8 +873,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 2,
   },
-  saveLegBtnFlex: {
-    flex: 1,
+  saveLegBtnFull: {
     marginTop: 0,
   },
   saveLegText: {

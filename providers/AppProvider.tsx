@@ -2,12 +2,13 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg } from '@/types/bet';
+import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg, Promo } from '@/types/bet';
 import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
 
 const SETTINGS_KEY = '@summr_settings';
 const BETS_KEY = '@summr_bets';
+const PROMOS_KEY = '@summr_promos';
 const FREE_BET_LIMIT = 50;
 
 function migrateBet(raw: Record<string, unknown>): Bet {
@@ -87,6 +88,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [bets, setBets] = useState<Bet[]>([]);
+  const [promos, setPromos] = useState<Promo[]>([]);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -97,6 +99,15 @@ export const [AppProvider, useApp] = createContextHook(() => {
         return { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
       }
       return DEFAULT_SETTINGS;
+    },
+  });
+
+  const promosQuery = useQuery({
+    queryKey: ['promos'],
+    queryFn: async () => {
+      const stored = await AsyncStorage.getItem(PROMOS_KEY);
+      if (!stored) return [];
+      return JSON.parse(stored) as Promo[];
     },
   });
 
@@ -122,6 +133,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
     }
   }, [betsQuery.data]);
 
+  useEffect(() => {
+    if (promosQuery.data) {
+      setPromos(promosQuery.data);
+    }
+  }, [promosQuery.data]);
+
   const saveSettingsMutation = useMutation({
     mutationFn: async (newSettings: AppSettings) => {
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
@@ -129,6 +146,16 @@ export const [AppProvider, useApp] = createContextHook(() => {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+  });
+
+  const savePromosMutation = useMutation({
+    mutationFn: async (newPromos: Promo[]) => {
+      await AsyncStorage.setItem(PROMOS_KEY, JSON.stringify(newPromos));
+      return newPromos;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['promos'] });
     },
   });
 
@@ -193,6 +220,32 @@ export const [AppProvider, useApp] = createContextHook(() => {
     saveBetsMutation.mutate([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const addPromo = useCallback((promoData: Omit<Promo, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const now = new Date().toISOString();
+    const newPromo: Promo = { ...promoData, id: generateId(), createdAt: now, updatedAt: now };
+    const updated = [newPromo, ...promos];
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    return newPromo;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const updatePromo = useCallback((id: string, promoData: Partial<Promo>) => {
+    const updated = promos.map(p =>
+      p.id !== id ? p : { ...p, ...promoData, updatedAt: new Date().toISOString() }
+    );
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const deletePromo = useCallback((id: string) => {
+    const updated = promos.filter(p => p.id !== id);
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
 
   const reorderBets = useCallback((newBets: Bet[]) => {
     setBets(newBets);
@@ -270,6 +323,10 @@ export const [AppProvider, useApp] = createContextHook(() => {
   }, [bets]);
 
   return useMemo(() => ({
+    promos,
+    addPromo,
+    updatePromo,
+    deletePromo,
     settings,
     updateSettings,
     bets,
@@ -281,11 +338,11 @@ export const [AppProvider, useApp] = createContextHook(() => {
     canAddBet,
     betCount: bets.length,
     freeBetLimit: FREE_BET_LIMIT,
-    isLoading: settingsQuery.isLoading || betsQuery.isLoading,
+    isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading,
     exportData,
     importCSV,
     importJSON,
     reorderBets,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading]);
+  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading]);
 });

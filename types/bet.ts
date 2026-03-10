@@ -44,6 +44,17 @@ export interface AppSettings {
   enabledSportsbooks: string[];
 }
 
+export interface Promo {
+  id: string;
+  sportsbook: string;
+  leagues: string[];
+  percentage: number;
+  maxBet: number;
+  details: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   trackingMode: 'dollars',
   unitSize: 25,
