@@ -148,7 +148,7 @@ export default function OnboardingScreen() {
             <Text style={styles.heading}>Your Sportsbooks</Text>
             <Text style={styles.subheading}>Select the sportsbooks you use</Text>
             <View style={styles.sportsbookGrid}>
-              {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).map(book => {
+              {(SPORTSBOOKS.filter(s => s !== 'Other') as string[]).sort((a, b) => a.localeCompare(b)).map(book => {
                 const selected = enabledSportsbooks.includes(book);
                 return (
                   <Pressable

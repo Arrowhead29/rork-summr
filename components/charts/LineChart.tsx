@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle } from 'react-native-svg';
 import { Colors } from '@/constants/colors';
 
@@ -24,8 +24,40 @@ function formatShortDate(dateStr: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+function formatTooltipDate(dateStr: string): string {
+  const d = new Date(dateStr);
+  return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
+}
+
+const TOOLTIP_W = 106;
+const TOOLTIP_H = 44;
+
 export default React.memo(function LineChart({ data, width, height }: LineChartProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const findClosestRef = useRef<(x: number) => void>(() => {});
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        if (dismissTimer.current) clearTimeout(dismissTimer.current);
+        findClosestRef.current(evt.nativeEvent.locationX);
+      },
+      onPanResponderMove: (evt) => {
+        if (dismissTimer.current) clearTimeout(dismissTimer.current);
+        findClosestRef.current(evt.nativeEvent.locationX);
+      },
+      onPanResponderRelease: () => {
+        dismissTimer.current = setTimeout(() => setSelectedIdx(null), 2500);
+      },
+      onPanResponderTerminate: () => {
+        dismissTimer.current = setTimeout(() => setSelectedIdx(null), 2500);
+      },
+    })
+  ).current;
 
   useEffect(() => {
     fadeAnim.setValue(0);
@@ -34,8 +66,15 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
       duration: 600,
       useNativeDriver: true,
     }).start();
+    setSelectedIdx(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  useEffect(() => {
+    return () => {
+      if (dismissTimer.current) clearTimeout(dismissTimer.current);
+    };
+  }, []);
 
   if (data.length < 2) {
     return (
@@ -63,6 +102,20 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
 
   const points = data.map((d, i) => ({ x: toX(i), y: toY(d.cumProfit) }));
 
+  findClosestRef.current = (touchX: number) => {
+    if (!points.length) return;
+    let closest = 0;
+    let minDist = Math.abs(points[0].x - touchX);
+    points.forEach((p, i) => {
+      const dist = Math.abs(p.x - touchX);
+      if (dist < minDist) {
+        minDist = dist;
+        closest = i;
+      }
+    });
+    setSelectedIdx(closest);
+  };
+
   const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
   const areaPath = `${linePath} L ${points[points.length - 1].x} ${padding.top + chartH} L ${points[0].x} ${padding.top + chartH} Z`;
 
@@ -82,6 +135,17 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
     xLabelIndices.push(Math.round((i / (maxXLabels - 1)) * (data.length - 1)));
   }
 
+  const selPoint = selectedIdx !== null ? points[selectedIdx] : null;
+  const selData = selectedIdx !== null ? data[selectedIdx] : null;
+  const selIsPositive = selData ? selData.cumProfit >= 0 : true;
+
+  const tooltipLeft = selPoint
+    ? Math.max(0, Math.min(width - TOOLTIP_W, selPoint.x - TOOLTIP_W / 2))
+    : 0;
+  const tooltipTop = selPoint
+    ? Math.max(4, selPoint.y - TOOLTIP_H - 10)
+    : 0;
+
   return (
     <Animated.View style={{ opacity: fadeAnim }}>
       <View style={{ width, height: height + X_LABEL_H }}>
@@ -98,10 +162,53 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
             </LinearGradient>
           </Defs>
           <Path d={areaPath} fill="url(#areaGrad)" />
-          <Path d={linePath} stroke="url(#lineGrad)" strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx={lastPoint.x} cy={lastPoint.y} r={4} fill={isPositive ? Colors.win : Colors.loss} />
-          <Circle cx={lastPoint.x} cy={lastPoint.y} r={7} fill={isPositive ? Colors.win : Colors.loss} opacity={0.3} />
+          <Path
+            d={linePath}
+            stroke="url(#lineGrad)"
+            strokeWidth={2.5}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {selPoint ? (
+            <>
+              <Circle
+                cx={selPoint.x}
+                cy={selPoint.y}
+                r={10}
+                fill={selIsPositive ? Colors.win : Colors.loss}
+                opacity={0.2}
+              />
+              <Circle
+                cx={selPoint.x}
+                cy={selPoint.y}
+                r={5}
+                fill={selIsPositive ? Colors.win : Colors.loss}
+              />
+            </>
+          ) : (
+            <>
+              <Circle
+                cx={lastPoint.x}
+                cy={lastPoint.y}
+                r={4}
+                fill={isPositive ? Colors.win : Colors.loss}
+              />
+              <Circle
+                cx={lastPoint.x}
+                cy={lastPoint.y}
+                r={7}
+                fill={isPositive ? Colors.win : Colors.loss}
+                opacity={0.3}
+              />
+            </>
+          )}
         </Svg>
+
+        <View
+          style={[StyleSheet.absoluteFillObject, styles.touchOverlay]}
+          {...panResponder.panHandlers}
+        />
 
         {yLabels.map(({ val, y }, i) => (
           <Text
@@ -125,6 +232,29 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
             </Text>
           );
         })}
+
+        {selPoint && selData && (
+          <View
+            style={[
+              styles.tooltip,
+              {
+                left: tooltipLeft,
+                top: tooltipTop,
+                borderColor: selIsPositive ? Colors.win + '40' : Colors.loss + '40',
+              },
+            ]}
+          >
+            <Text style={styles.tooltipDate}>{formatTooltipDate(selData.date)}</Text>
+            <Text
+              style={[
+                styles.tooltipValue,
+                { color: selIsPositive ? Colors.win : Colors.loss },
+              ]}
+            >
+              {formatAxisValue(selData.cumProfit)}
+            </Text>
+          </View>
+        )}
       </View>
     </Animated.View>
   );
@@ -139,6 +269,9 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 13,
   },
+  touchOverlay: {
+    backgroundColor: 'transparent',
+  },
   yLabel: {
     position: 'absolute',
     color: Colors.textMuted,
@@ -150,5 +283,32 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 9,
     textAlign: 'center',
+  },
+  tooltip: {
+    position: 'absolute',
+    width: TOOLTIP_W,
+    height: TOOLTIP_H,
+    backgroundColor: Colors.card,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  tooltipDate: {
+    color: Colors.textMuted,
+    fontSize: 10,
+    fontWeight: '500' as const,
+  },
+  tooltipValue: {
+    fontSize: 14,
+    fontWeight: '700' as const,
   },
 });

@@ -182,16 +182,19 @@ export default function SettingsScreen() {
                     <Text style={styles.menuSub}>Dollar value per unit</Text>
                   </View>
                 </View>
-                <TextInput
-                  style={styles.unitSizeInput}
-                  value={unitSizeInput}
-                  onChangeText={setUnitSizeInput}
-                  onBlur={handleUnitSizeBlur}
-                  keyboardType="decimal-pad"
-                  returnKeyType="done"
-                  onSubmitEditing={handleUnitSizeBlur}
-                  testID="unit-size-input"
-                />
+                <View style={styles.unitSizeInputContainer}>
+                  <Text style={styles.unitSizeDollarSign}>$</Text>
+                  <TextInput
+                    style={styles.unitSizeInput}
+                    value={unitSizeInput}
+                    onChangeText={setUnitSizeInput}
+                    onBlur={handleUnitSizeBlur}
+                    keyboardType="decimal-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={handleUnitSizeBlur}
+                    testID="unit-size-input"
+                  />
+                </View>
               </View>
             </>
           )}
@@ -605,18 +608,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700' as const,
   },
-  unitSizeInput: {
+  unitSizeInputContainer: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     backgroundColor: Colors.cardLight,
     borderRadius: 8,
     paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  unitSizeDollarSign: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  unitSizeInput: {
     paddingVertical: 4,
     color: Colors.textPrimary,
     fontSize: 14,
     fontWeight: '600' as const,
-    width: 64,
+    width: 52,
     textAlign: 'center' as const,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   deleteText: {
     color: Colors.loss,
