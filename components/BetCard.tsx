@@ -85,7 +85,10 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const toWin = bet.toWin;
 
-  const fmt = (n: number) => Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
+  const fmt = (n: number | undefined | null) => {
+    if (n == null || isNaN(n)) return '0.00';
+    return Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
+  };
 
   const cardBg = bet.result !== 'pending' ? getCardTint(bet.result) : Colors.card;
   const cardBorder = bet.result !== 'pending' ? getCardBorderColor(bet.result) : 'transparent';
