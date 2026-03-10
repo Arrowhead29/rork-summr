@@ -25,13 +25,6 @@ type ModalItem = { kind: 'header'; label: string } | { kind: 'item'; value: stri
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
 const LEAGUE_SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA', 'Softball'];
 
-const RESULTS: { label: string; value: BetResult }[] = [
-  { label: 'Open', value: 'pending' },
-  { label: 'Win', value: 'win' },
-  { label: 'Loss', value: 'loss' },
-  { label: 'Push', value: 'push' },
-];
-
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
 }
@@ -88,7 +81,6 @@ export default function EditBetScreen() {
   const [stake, setStake] = useState(bet ? String(bet.amount) : '');
   const [toWinInput, setToWinInput] = useState(initialToWin);
   const [note, setNote] = useState(bet?.note ?? '');
-  const [result, setResult] = useState<BetResult>(bet?.status ?? 'pending');
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
   const calculatedOdds = useMemo(() => {
@@ -134,7 +126,7 @@ export default function EditBetScreen() {
       odds: calculatedOdds,
       amount: parseFloat(stake),
       toWin: parseFloat(toWinInput),
-      status: result,
+      status: bet.status,
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
@@ -146,7 +138,7 @@ export default function EditBetScreen() {
     });
 
     router.back();
-  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, result, placedDate, updateBet]);
+  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, updateBet]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -445,41 +437,6 @@ export default function EditBetScreen() {
             multiline
             testID="note-input"
           />
-
-          <View style={[styles.resultSection, styles.fieldGap]}>
-            <Text style={styles.resultLabel}>Result</Text>
-            <View style={styles.resultChips}>
-              {RESULTS.map(r => {
-                const colorMap: Record<BetResult, string> = {
-                  pending: Colors.pending,
-                  win: Colors.win,
-                  loss: Colors.loss,
-                  push: Colors.push,
-                };
-                const bgMap: Record<BetResult, string> = {
-                  pending: Colors.pendingBg,
-                  win: Colors.winBg,
-                  loss: Colors.lossBg,
-                  push: Colors.pushBg,
-                };
-                const isSelected = result === r.value;
-                return (
-                  <Pressable
-                    key={r.value}
-                    style={[
-                      styles.resultChip,
-                      isSelected && { borderColor: colorMap[r.value], backgroundColor: bgMap[r.value] },
-                    ]}
-                    onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setResult(r.value); }}
-                  >
-                    <Text style={[styles.resultChipText, isSelected && { color: colorMap[r.value] }]}>
-                      {r.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
 
           <View style={styles.saveSection}>
             <Pressable onPress={handleSave} testID="save-edit">
@@ -833,37 +790,6 @@ const styles = StyleSheet.create({
   },
   noteInput: {
     textAlignVertical: 'top' as const,
-  },
-  resultSection: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 14,
-  },
-  resultLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    marginBottom: 10,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.6,
-  },
-  resultChips: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  resultChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  resultChipText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700' as const,
   },
   saveSection: {
     marginTop: 28,

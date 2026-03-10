@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2, X } from 'lucide-react-native';
+import { Trash2, X, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/colors';
@@ -84,9 +84,21 @@ export default function BetDetailScreen() {
         <View style={styles.handleBar} />
 
         <View style={styles.sheetHeader}>
-          <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
-            <Trash2 size={20} color={Colors.loss} />
-          </Pressable>
+          <View style={styles.headerLeft}>
+            <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
+              <Trash2 size={20} color={Colors.loss} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+              }}
+              style={styles.editIconBtn}
+              testID="edit-bet-icon"
+            >
+              <Pencil size={20} color={Colors.gradientOrange} />
+            </Pressable>
+          </View>
           <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
             <X size={20} color={Colors.textMuted} />
           </Pressable>
@@ -120,7 +132,7 @@ export default function BetDetailScreen() {
 
           {bet.status !== 'pending' && (
             <View style={styles.profitCard}>
-              <Text style={styles.profitLabel}>Profit / Loss</Text>
+              <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : 'Profit / Loss'}</Text>
               <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
                 {bet.profit === 0
                   ? (settings.trackingMode === 'dollars' ? '$0.00' : '0.00u')
@@ -191,17 +203,6 @@ export default function BetDetailScreen() {
               <Text style={styles.noteText}>{bet.note}</Text>
             </View>
           )}
-
-          <Pressable
-            style={styles.editBtn}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push({ pathname: '/edit-bet', params: { id: bet.id } });
-            }}
-            testID="edit-bet-btn"
-          >
-            <Text style={styles.editBtnText}>Edit Bet</Text>
-          </Pressable>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>
@@ -279,7 +280,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: Colors.border,
   },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
   deleteBtn: {
+    padding: 4,
+  },
+  editIconBtn: {
     padding: 4,
   },
   closeBtn: {
@@ -403,18 +412,7 @@ const styles = StyleSheet.create({
   circleDimmed: {
     opacity: 0.2,
   },
-  editBtn: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  editBtnText: {
-    color: Colors.gradientPink,
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
+
   emptyState: {
     flex: 1,
     justifyContent: 'center',

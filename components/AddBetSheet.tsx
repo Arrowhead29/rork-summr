@@ -740,7 +740,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   legCard: {
+    backgroundColor: Colors.cardLight,
     borderRadius: 10,
+    padding: 12,
     gap: 8,
   },
   saveLegBtn: {
