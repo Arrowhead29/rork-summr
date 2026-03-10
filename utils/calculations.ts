@@ -89,7 +89,6 @@ export function getBetTypeDistribution(bets: Bet[]): { label: string; count: num
 export function getLeagueDistribution(bets: Bet[]): { label: string; count: number }[] {
   const map = new Map<string, number>();
   bets
-    .filter(b => b.status !== 'pending')
     .forEach(b => {
       const league = b.league || b.sport || 'Other';
       map.set(league, (map.get(league) ?? 0) + 1);

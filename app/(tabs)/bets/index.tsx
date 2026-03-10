@@ -66,7 +66,7 @@ function isInDateRange(bet: Bet, range: DateRange): boolean {
 export default function BetsScreen() {
   const { bets, settings, updateBet } = useApp();
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
-  const [dateFilter, setDateFilter] = useState<DateRange>('all');
+  const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);

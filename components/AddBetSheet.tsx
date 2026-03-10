@@ -734,9 +734,6 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
   },
   legsContainer: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 14,
     gap: 10,
   },
   legCard: {

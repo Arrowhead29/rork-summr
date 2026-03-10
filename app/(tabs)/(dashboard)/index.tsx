@@ -125,7 +125,6 @@ export default function DashboardScreen() {
         {bets.length > 0 && (
           <>
             <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Calendar</Text>
               <ProfitCalendar
                 bets={bets}
                 trackingMode={settings.trackingMode}
@@ -135,12 +134,16 @@ export default function DashboardScreen() {
 
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit Over Time</Text>
-              <LineChart data={profitOverTime} width={CHART_W} height={180} />
+              <View style={styles.chartCenter}>
+                <LineChart data={profitOverTime} width={CHART_W} height={180} />
+              </View>
             </View>
 
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit by League</Text>
-              <BarChart data={leagueBarData} width={CHART_W} height={160} />
+              <View style={styles.chartCenter}>
+                <BarChart data={leagueBarData} width={CHART_W} height={160} />
+              </View>
             </View>
 
             <View style={styles.chartCard}>
@@ -271,5 +274,9 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 40,
+  },
+  chartCenter: {
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
 });

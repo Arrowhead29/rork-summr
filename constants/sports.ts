@@ -113,7 +113,7 @@ export const SPORTSBOOKS = [
   'Hard Rock Bet',
   'PrizePicks',
   'Sleeper',
-  'theScore',
+  'theScore Bet',
   'Underdog',
   'WynnBet',
   'Other',
