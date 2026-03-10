@@ -278,5 +278,6 @@ const styles = StyleSheet.create({
   chartCenter: {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
+    width: '100%' as const,
   },
 });

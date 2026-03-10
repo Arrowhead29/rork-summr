@@ -734,13 +734,13 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
   },
   legsContainer: {
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.inputBg,
     borderRadius: 12,
     padding: 12,
     gap: 10,
   },
   legCard: {
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.background,
     borderRadius: 10,
     padding: 12,
     gap: 8,
@@ -760,7 +760,7 @@ const styles = StyleSheet.create({
   savedLegRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.cardLight,
+    backgroundColor: Colors.background,
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
