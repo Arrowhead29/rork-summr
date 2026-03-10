@@ -17,10 +17,10 @@ type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
-  { label: 'Open', value: 'pending' },
   { label: 'Won', value: 'win' },
   { label: 'Lost', value: 'loss' },
   { label: 'Pushed', value: 'push' },
+  { label: 'Open', value: 'pending' },
 ];
 
 const DATE_FILTERS: { label: string; value: DateRange }[] = [

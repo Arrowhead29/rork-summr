@@ -395,9 +395,10 @@ export default function PromosScreen() {
           headerRight: () => (
             <Pressable style={styles.addButton} onPress={handleAddPromo} testID="add-promo-btn">
               <LinearGradient
-                colors={[Colors.gradientPink, Colors.gradientOrange]}
+                colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
+                locations={[0, 0.5, 1]}
                 start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                end={{ x: 1, y: 0 }}
                 style={styles.addButtonGradient}
               >
                 <Plus size={18} color={Colors.white} strokeWidth={2.5} />

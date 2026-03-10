@@ -109,7 +109,7 @@ export default function BetDetailScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
 
           <View style={styles.statusRow}>
-            {(['pending', 'win', 'loss', 'push'] as BetResult[]).map((s) => {
+            {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((s) => {
               const label = { pending: 'OPEN', win: 'WON', loss: 'LOST', push: 'PUSHED' }[s];
               const color = { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[s];
               const bg = { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[s];
@@ -145,16 +145,6 @@ export default function BetDetailScreen() {
             </View>
           )}
 
-          <View style={styles.detailsCard}>
-            <DetailRow label="Date" value={dateStr} />
-            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
-            {bet.league && <DetailRow label="League" value={bet.league} />}
-            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
-            <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-            <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-          </View>
-
           <View style={styles.legsCard}>
             <Text style={styles.legsTitle}>Selections</Text>
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
@@ -164,7 +154,7 @@ export default function BetDetailScreen() {
                     {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
                   </Text>
                   <View style={styles.legStatusRow}>
-                    {(['pending', 'win', 'loss', 'push'] as BetResult[]).map((status) => (
+                    {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
                       <Pressable
                         key={status}
                         onPress={() => {
@@ -197,6 +187,16 @@ export default function BetDetailScreen() {
                 </Text>
               </View>
             )}
+          </View>
+
+          <View style={styles.detailsCard}>
+            <DetailRow label="Date" value={dateStr} />
+            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
+            {bet.league && <DetailRow label="League" value={bet.league} />}
+            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
+            <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
           </View>
 
           {bet.note && (
