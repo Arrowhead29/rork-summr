@@ -87,7 +87,10 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const fmt = (n: number | undefined | null) => {
     if (n == null || isNaN(n)) return '0.00';
-    return Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
+    if (Number.isInteger(n)) {
+      return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
   const cardBg = bet.status !== 'pending' ? getCardTint(bet.status) : Colors.card;
@@ -196,7 +199,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   freeBadgeText: {
-    color: '#9CA3AF',
+    color: Colors.background,
     fontSize: 9,
     fontWeight: '700' as const,
   },
@@ -208,7 +211,7 @@ const styles = StyleSheet.create({
     maxWidth: 120,
   },
   noteBadgeText: {
-    color: '#9CA3AF',
+    color: Colors.background,
     fontSize: 9,
     fontWeight: '700' as const,
   },

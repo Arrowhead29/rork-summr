@@ -19,12 +19,24 @@ const MONTHS = [
   'July','August','September','October','November','December',
 ];
 
+function getLocalDateKey(dateStr: string): string {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) {
+    const part = dateStr.split('T')[0];
+    return part.includes(' ') ? part.split(' ')[0] : part;
+  }
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function getDailyProfitMap(bets: Bet[]): Map<string, number> {
   const map = new Map<string, number>();
   bets
     .filter(b => b.status !== 'pending')
     .forEach(b => {
-      const day = b.date.split('T')[0];
+      const day = getLocalDateKey(b.date);
       map.set(day, (map.get(day) ?? 0) + b.profit);
     });
   return map;
@@ -35,7 +47,7 @@ function getDailyBetDays(bets: Bet[]): Set<string> {
   bets
     .filter(b => b.status !== 'pending')
     .forEach(b => {
-      set.add(b.date.split('T')[0]);
+      set.add(getLocalDateKey(b.date));
     });
   return set;
 }

@@ -192,7 +192,7 @@ export default function EditBetScreen() {
 
   const enabledSportsbooksList = useMemo((): string[] => {
     const enabled = settings.enabledSportsbooks ?? [];
-    const filtered = SPORTSBOOKS.filter(s => enabled.includes(s));
+    const filtered = (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
     if (!filtered.includes('Other')) filtered.push('Other');
     return filtered;
   }, [settings.enabledSportsbooks]);

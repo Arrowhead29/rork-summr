@@ -211,7 +211,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
 
   const enabledSportsbooksList = useMemo(() => {
     const enabled = settings.enabledSportsbooks ?? [];
-    return SPORTSBOOKS.filter(s => enabled.includes(s)) as readonly string[];
+    return (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
   }, [settings.enabledSportsbooks]);
 
   const getModalOptions = (): readonly string[] => {
