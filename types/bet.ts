@@ -19,6 +19,7 @@ export interface Bet {
   betType: string;
   odds: string;
   stakeAmount: number;
+  toWin?: number;
   profit: number;
   result: BetResult;
   sportsbook: string | null;

@@ -83,7 +83,7 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus }: Bet
 
   const statusLabel = bet.result === 'pending' ? 'Open' : bet.result === 'win' ? 'Won' : bet.result === 'loss' ? 'Lost' : 'Pushed';
 
-  const toWin = calculateToWin(bet.odds, bet.stakeAmount);
+  const toWin = bet.toWin ?? calculateToWin(bet.odds, bet.stakeAmount);
 
   const fmt = (n: number) => Number.isInteger(n) ? n.toFixed(0) : n.toFixed(2);
 

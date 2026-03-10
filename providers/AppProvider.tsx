@@ -202,7 +202,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
           typeof b.toWin === 'number' ? b.toWin :
           typeof b.toWin === 'string' ? parseFloat(b.toWin) : null;
 
-        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> = {
+        const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> & { toWin?: number } = {
           sport,
           league: typeof b.league === 'string' && b.league ? b.league : null,
           team: typeof b.team === 'string' && b.team ? b.team : null,
@@ -216,6 +216,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
           parlayLegs,
           note: typeof b.note === 'string' && b.note ? b.note : null,
           placedAt,
+          ...(toWinFromData !== null && !isNaN(toWinFromData) ? { toWin: toWinFromData } : {}),
         };
 
         let profit: number;
