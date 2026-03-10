@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Plus, Tag } from 'lucide-react-native';
+import { Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -101,20 +101,6 @@ export default function PromosScreen() {
         options={{
           title: 'Promos',
           headerShown: true,
-          headerRight: () => (
-            <Pressable style={styles.addButton} onPress={handleAddPromo} testID="add-promo-btn">
-              <LinearGradient
-                colors={[Colors.gradientPink, Colors.gradientOrange, Colors.gradientYellow]}
-                locations={[0, 0.5, 1]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.addButtonGradient}
-              >
-                <Plus size={18} color={Colors.white} strokeWidth={2.5} />
-                <Text style={styles.addButtonText}>Add Promo</Text>
-              </LinearGradient>
-            </Pressable>
-          ),
         }}
       />
       <SafeAreaView style={styles.safeArea} edges={[]}>
@@ -169,23 +155,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  addButton: {
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  addButtonGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  addButtonText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
+
   listContent: {
     padding: 16,
     gap: 12,
