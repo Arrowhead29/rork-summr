@@ -196,6 +196,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
         const placedAt = typeof b.date === 'string' ? b.date :
                          typeof b.placedAt === 'string' ? b.placedAt : now;
 
+        const isFreeBet = typeof b.isFreeBet === 'boolean' ? b.isFreeBet : false;
+
+        const toWinFromData: number | null =
+          typeof b.toWin === 'number' ? b.toWin :
+          typeof b.toWin === 'string' ? parseFloat(b.toWin) : null;
+
         const betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'> = {
           sport,
           league: typeof b.league === 'string' && b.league ? b.league : null,
@@ -205,17 +211,26 @@ export const [AppProvider, useApp] = createContextHook(() => {
           stakeAmount,
           result,
           sportsbook: typeof b.sportsbook === 'string' && b.sportsbook ? b.sportsbook : null,
-          isFreeBet: typeof b.isFreeBet === 'boolean' ? b.isFreeBet : false,
+          isFreeBet,
           isParlay,
           parlayLegs,
           note: typeof b.note === 'string' && b.note ? b.note : null,
           placedAt,
         };
 
+        let profit: number;
+        if (toWinFromData !== null && !isNaN(toWinFromData)) {
+          if (result === 'win') profit = toWinFromData;
+          else if (result === 'loss') profit = isFreeBet ? 0 : -stakeAmount;
+          else profit = 0;
+        } else {
+          profit = calculateProfit(betData);
+        }
+
         mappedBets.push({
           ...betData,
           id: typeof b.id === 'string' ? b.id : generateId(),
-          profit: calculateProfit(betData),
+          profit,
           createdAt: now,
           updatedAt: now,
         });
