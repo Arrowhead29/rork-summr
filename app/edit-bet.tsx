@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { useHeaderHeight } from '@react-navigation/elements';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,7 +36,6 @@ function formatDateDisplay(date: Date): string {
 }
 
 export default function EditBetScreen() {
-  const headerHeight = useHeaderHeight();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, settings } = useApp();
 
@@ -157,6 +155,15 @@ export default function EditBetScreen() {
     setLegs(prev => prev.map(l => l.id === legId ? { ...l, saved: true } : l));
     setEditingLegId(null);
   }, [legs]);
+
+  const cancelLeg = useCallback((legId: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegs(prev => {
+      const filtered = prev.filter(l => l.id !== legId);
+      return filtered.length > 0 ? filtered : prev;
+    });
+    setEditingLegId(null);
+  }, []);
 
   const startEditLeg = useCallback((legId: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -287,7 +294,7 @@ export default function EditBetScreen() {
   if (!bet) {
     return (
       <View style={styles.container}>
-        <Stack.Screen options={{ title: 'Edit Bet', headerShown: true }} />
+        <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.emptyState}>
           <Text style={styles.emptyText}>Bet not found</Text>
         </View>
@@ -297,21 +304,20 @@ export default function EditBetScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: 'Edit Bet',
-          headerShown: true,
-          headerStyle: { backgroundColor: Colors.background },
-          headerTintColor: Colors.textPrimary,
-          headerShadowVisible: false,
-          headerLeft: () => (
-            <Pressable onPress={() => router.back()} style={styles.closeBtn}>
-              <X size={22} color={Colors.textPrimary} />
-            </Pressable>
-          ),
-        }}
-      />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <View style={styles.sheetHandle} />
+
+      <View style={styles.sheetHeader}>
+        <Text style={styles.sheetTitle}>Edit Bet</Text>
+        <Pressable onPress={() => router.back()} style={styles.closeBtn} hitSlop={10}>
+          <View style={styles.closeBtnInner}>
+            <X size={16} color={Colors.textSecondary} />
+          </View>
+        </Pressable>
+      </View>
+
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -331,7 +337,7 @@ export default function EditBetScreen() {
             <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>
               {leaguesDisplay || 'League'}
             </Text>
-            <ChevronDown size={18} color={Colors.textMuted} />
+            <ChevronDown size={18} color={Colors.inputBorder} />
           </Pressable>
 
           <View style={[styles.legsContainer, styles.fieldGap]}>
@@ -358,6 +364,9 @@ export default function EditBetScreen() {
                     />
                     <Pressable style={styles.saveLegBtn} onPress={() => saveLeg(leg.id)}>
                       <Text style={styles.saveLegText}>Save Leg</Text>
+                    </Pressable>
+                    <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                      <Text style={styles.cancelLegText}>Cancel</Text>
                     </Pressable>
                   </View>
                 );
@@ -592,17 +601,53 @@ export default function EditBetScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
   },
   flex: {
     flex: 1,
   },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    position: 'relative',
+  },
+  sheetTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
   closeBtn: {
-    padding: 4,
+    position: 'absolute',
+    right: 16,
+  },
+  closeBtnInner: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.cardLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingBottom: 48,
   },
   fieldGap: {
     marginTop: 12,
@@ -690,15 +735,12 @@ const styles = StyleSheet.create({
     color: Colors.gradientYellow,
   },
   legsContainer: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.background,
     borderRadius: 14,
     padding: 14,
     gap: 10,
   },
   legCard: {
-    backgroundColor: Colors.cardLight,
-    borderRadius: 10,
-    padding: 12,
     gap: 8,
   },
   saveLegBtn: {
@@ -710,6 +752,17 @@ const styles = StyleSheet.create({
   },
   saveLegText: {
     color: Colors.gradientPink,
+    fontSize: 14,
+    fontWeight: '600' as const,
+  },
+  cancelLegBtn: {
+    backgroundColor: Colors.gradientOrange + '20',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  cancelLegText: {
+    color: Colors.gradientOrange,
     fontSize: 14,
     fontWeight: '600' as const,
   },
