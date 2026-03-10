@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil } from 'lucide-react-native';
@@ -8,10 +8,12 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
+import EditBetSheet from '@/components/EditBetSheet';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, settings } = useApp();
+  const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 
@@ -91,7 +93,7 @@ export default function BetDetailScreen() {
             <Pressable
               onPress={() => {
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+                setEditSheetBetId(bet.id);
               }}
               style={styles.editIconBtn}
               testID="edit-bet-icon"
@@ -207,6 +209,8 @@ export default function BetDetailScreen() {
           <View style={styles.bottomSpacer} />
         </ScrollView>
       </Animated.View>
+
+      <EditBetSheet betId={editSheetBetId} onClose={() => setEditSheetBetId(null)} />
     </View>
   );
 }

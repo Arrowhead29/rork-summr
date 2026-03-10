@@ -8,6 +8,7 @@ import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
+import EditBetSheet from '@/components/EditBetSheet';
 
 function fmtMoney(amount: number): string {
   return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -103,6 +104,7 @@ export default function BetsScreen() {
   const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const dragInfoRef = useRef<DragInfo | null>(null);
+  const [editingBetId, setEditingBetId] = useState<string | null>(null);
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -208,6 +210,10 @@ export default function BetsScreen() {
     if (reorderMode) return;
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode]);
+
+  const handleEditBet = useCallback((id: string) => {
+    setEditingBetId(id);
+  }, []);
 
   const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -498,6 +504,7 @@ export default function BetsScreen() {
                           onPress={() => handleBetPress(bet)}
                           onUpdateStatus={handleUpdateStatus}
                           onDelete={handleDeleteBet}
+                          onEdit={handleEditBet}
                         />
                       </View>
                     </Animated.View>
@@ -511,6 +518,8 @@ export default function BetsScreen() {
           ))
         )}
       </ScrollView>
+
+      <EditBetSheet betId={editingBetId} onClose={() => setEditingBetId(null)} />
     </View>
   );
 }

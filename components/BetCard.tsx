@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, Pressable, Animated, Alert, Modal } from 'react
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet, BetResult } from '@/types/bet';
-import { router } from 'expo-router';
 import { formatOdds } from '@/utils/calculations';
 import { Pencil, Trash2, Circle, Trophy, TrendingDown, Minus, X } from 'lucide-react-native';
 
@@ -14,6 +13,7 @@ interface BetCardProps {
   onPress: () => void;
   onUpdateStatus?: (id: string, result: BetResult) => void;
   onDelete?: (id: string) => void;
+  onEdit?: (id: string) => void;
 }
 
 function getCardTint(status: BetResult): string {
@@ -34,7 +34,7 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-export default React.memo(function BetCard({ bet, onPress, onUpdateStatus, onDelete }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onUpdateStatus, onDelete, onEdit }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const [actionSheetVisible, setActionSheetVisible] = useState(false);
 
@@ -59,7 +59,7 @@ export default React.memo(function BetCard({ bet, onPress, onUpdateStatus, onDel
   const handleEdit = () => {
     setActionSheetVisible(false);
     setTimeout(() => {
-      router.push({ pathname: '/edit-bet', params: { id: bet.id } });
+      onEdit?.(bet.id);
     }, 200);
   };
 
