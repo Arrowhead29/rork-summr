@@ -13,6 +13,8 @@ interface BetCardProps {
   onLongPress?: () => void;
   privacyMode?: boolean;
   reorderMode?: boolean;
+  selectMode?: boolean;
+  isSelected?: boolean;
 }
 
 function getCardTint(status: BetResult): string {
@@ -33,7 +35,7 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -81,6 +83,9 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     : bet.status === 'push' ? Colors.push
     : Colors.textMuted;
 
+  const selectBorderColor = isSelected ? Colors.gradientTeal : 'transparent';
+  const selectBg = isSelected ? 'rgba(0,178,169,0.10)' : cardBg;
+
   return (
     <Pressable
       onPress={reorderMode ? undefined : handlePress}
@@ -90,10 +95,17 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       delayLongPress={500}
       testID={`bet-card-${bet.id}`}
     >
-      <Animated.View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, transform: [{ scale: scaleAnim }] }]}>
+      <Animated.View style={[styles.card, { backgroundColor: selectMode ? selectBg : cardBg, borderColor: selectMode ? selectBorderColor : cardBorder, transform: [{ scale: scaleAnim }] }]}>
         <View style={styles.infoRow}>
           <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
-          <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
+          <View style={styles.infoRowRight}>
+            {selectMode && (
+              <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
+                {isSelected && <View style={styles.checkboxInner} />}
+              </View>
+            )}
+            <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
+          </View>
         </View>
         <View style={styles.betInfo}>
           <View style={styles.topRow}>
@@ -229,5 +241,28 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.textMuted,
   },
-
+  infoRowRight: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+  },
+  checkbox: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: Colors.textMuted,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  checkboxSelected: {
+    borderColor: Colors.gradientTeal,
+    backgroundColor: Colors.gradientTeal,
+  },
+  checkboxInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.background,
+  },
 });

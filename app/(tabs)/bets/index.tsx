@@ -2,7 +2,8 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff, Share2 } from 'lucide-react-native';
+import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -101,6 +102,9 @@ export default function BetsScreen() {
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const [privacyMode, setPrivacyMode] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
   const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
   const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
@@ -211,13 +215,34 @@ export default function BetsScreen() {
 
   const handleBetPress = useCallback((bet: Bet) => {
     if (reorderMode) return;
+    if (selectMode) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setSelectedBetIds(prev => {
+        const next = new Set(prev);
+        if (next.has(bet.id)) next.delete(bet.id);
+        else next.add(bet.id);
+        return next;
+      });
+      return;
+    }
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
-  }, [reorderMode]);
+  }, [reorderMode, selectMode]);
 
   const handleBetLongPress = useCallback((_bet: Bet) => {
+    if (selectMode) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setReorderMode(true);
+  }, [selectMode]);
+
+  const handleExitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedBetIds(new Set());
   }, []);
+
+  const handleOpenShare = useCallback(() => {
+    if (selectedBetIds.size === 0) return;
+    setShareSheetVisible(true);
+  }, [selectedBetIds]);
 
   const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -353,9 +378,13 @@ export default function BetsScreen() {
                 ? <EyeOff size={20} color="#888888" />
                 : <Eye size={20} color="#888888" />}
             </Pressable>
-            {!privacyMode && <Text style={styles.heroLabel}>All-Time Net</Text>}
-            {!privacyMode && (
+            {privacyMode ? (
+              <View style={styles.privacyModeContent}>
+                <Text style={styles.privacyModeText}>Privacy Mode</Text>
+              </View>
+            ) : (
               <>
+                <Text style={styles.heroLabel}>All-Time Net</Text>
                 <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
                   {formatAmount(cardStats.allTimeProfit)}
                 </Text>
@@ -417,6 +446,27 @@ export default function BetsScreen() {
               testID="reorder-done"
             >
               <Text style={styles.reorderDoneText}>Done</Text>
+            </Pressable>
+          )}
+          {!reorderMode && !selectMode && (
+            <Pressable
+              style={styles.selectModeBtn}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setSelectMode(true);
+              }}
+              testID="select-mode-btn"
+            >
+              <Share2 size={16} color={Colors.textSecondary} />
+            </Pressable>
+          )}
+          {selectMode && (
+            <Pressable
+              style={styles.reorderDoneBtn}
+              onPress={handleExitSelectMode}
+              testID="select-cancel"
+            >
+              <Text style={styles.reorderDoneText}>Cancel</Text>
             </Pressable>
           )}
         </View>
@@ -531,6 +581,8 @@ export default function BetsScreen() {
                           onLongPress={() => handleBetLongPress(bet)}
                           privacyMode={privacyMode}
                           reorderMode={reorderMode}
+                          selectMode={selectMode}
+                          isSelected={selectedBetIds.has(bet.id)}
                         />
                       </View>
                     </Animated.View>
@@ -545,7 +597,26 @@ export default function BetsScreen() {
         )}
       </ScrollView>
 
+      {selectMode && selectedBetIds.size > 0 && (
+        <View style={styles.shareBar}>
+          <Pressable
+            style={styles.shareBarBtn}
+            onPress={handleOpenShare}
+            testID="share-bets-btn"
+          >
+            <Share2 size={16} color={Colors.background} />
+            <Text style={styles.shareBarBtnText}>Share {selectedBetIds.size} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
+          </Pressable>
+        </View>
+      )}
 
+      <ShareBetsSheet
+        visible={shareSheetVisible}
+        onClose={() => setShareSheetVisible(false)}
+        bets={filteredBets.filter(b => selectedBetIds.has(b.id))}
+        trackingMode={settings.trackingMode}
+        unitSize={settings.unitSize ?? 25}
+      />
     </View>
   );
 }
@@ -621,6 +692,52 @@ const styles = StyleSheet.create({
   },
   profitCardWrap: {
     marginBottom: 12,
+  },
+  privacyModeContent: {
+    paddingVertical: 8,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    marginTop: 4,
+  },
+  privacyModeText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+    fontWeight: '600' as const,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase' as const,
+  },
+  selectModeBtn: {
+    padding: 8,
+  },
+  shareBar: {
+    position: 'absolute' as const,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingBottom: 32,
+    paddingTop: 12,
+    backgroundColor: Colors.background,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    alignItems: 'center' as const,
+  },
+  shareBarBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    backgroundColor: Colors.gradientTeal,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: 14,
+    width: '100%' as const,
+    justifyContent: 'center' as const,
+  },
+  shareBarBtnText: {
+    color: Colors.background,
+    fontSize: 15,
+    fontWeight: '700' as const,
+    letterSpacing: 0.3,
   },
   profitGradient: {
     borderRadius: 20,

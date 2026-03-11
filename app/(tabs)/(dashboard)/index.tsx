@@ -124,13 +124,11 @@ export default function DashboardScreen() {
 
         {bets.length > 0 && (
           <>
-            <View style={styles.chartCard}>
-              <ProfitCalendar
-                bets={bets}
-                trackingMode={settings.trackingMode}
-                unitSize={settings.unitSize}
-              />
-            </View>
+            <ProfitCalendar
+              bets={bets}
+              trackingMode={settings.trackingMode}
+              unitSize={settings.unitSize}
+            />
 
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>Profit Over Time</Text>
