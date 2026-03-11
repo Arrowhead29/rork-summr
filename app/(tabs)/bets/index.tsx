@@ -336,21 +336,19 @@ export default function BetsScreen() {
       >
         <View style={styles.profitCardWrap}>
           <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-            <View style={styles.heroHeader}>
-              {!privacyMode && <Text style={styles.heroLabel}>All-Time Net</Text>}
-              <Pressable
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setPrivacyMode(p => !p);
-                }}
-                style={[styles.privacyBtn, privacyMode && styles.privacyBtnCollapsed]}
-                testID="privacy-mode-toggle"
-              >
-                {privacyMode
-                  ? <EyeOff size={20} color="#888888" />
-                  : <Eye size={20} color="#888888" />}
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setPrivacyMode(p => !p);
+              }}
+              style={styles.privacyBtn}
+              testID="privacy-mode-toggle"
+            >
+              {privacyMode
+                ? <EyeOff size={20} color="#888888" />
+                : <Eye size={20} color="#888888" />}
+            </Pressable>
+            {!privacyMode && <Text style={styles.heroLabel}>All-Time Net</Text>}
             {!privacyMode && (
               <>
                 <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
@@ -637,24 +635,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
   },
-  heroHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    marginBottom: 6,
-  },
   heroLabel: {
     color: Colors.textMuted,
     fontSize: 12,
     fontWeight: '500' as const,
     textTransform: 'uppercase' as const,
     letterSpacing: 0.8,
+    marginBottom: 6,
   },
   privacyBtn: {
+    position: 'absolute' as const,
+    top: 16,
+    right: 16,
     padding: 4,
-  },
-  privacyBtnCollapsed: {
-    marginLeft: 'auto' as const,
+    zIndex: 1,
   },
   heroValue: {
     fontSize: 38,
