@@ -12,7 +12,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import { Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import PromoSheet from '@/components/PromoSheet';
@@ -28,6 +29,8 @@ interface PromoCardProps {
 }
 
 function PromoCard({ promo, onPress }: PromoCardProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = useCallback(() => {
@@ -63,8 +66,101 @@ function PromoCard({ promo, onPress }: PromoCardProps) {
   );
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    safeArea: {
+      flex: 1,
+    },
+    listContent: {
+      padding: 16,
+      gap: 12,
+    },
+    promoCard: {
+      backgroundColor: C.card,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderWidth: 0.5,
+      borderColor: C.border,
+      ...Shadows.subtle,
+    },
+    promoCardTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      marginBottom: 6,
+    },
+    promoSportsbook: {
+      flex: 1,
+      color: C.textPrimary,
+      fontSize: 16,
+      fontWeight: '700' as const,
+      letterSpacing: -0.2,
+    },
+    promoMaxBet: {
+      color: C.win,
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    promoMetaLine: {
+      color: C.textSecondary,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    emptyState: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 40,
+      gap: 12,
+    },
+    emptyIconWrapper: {
+      marginBottom: 8,
+    },
+    emptyIconBg: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyTitle: {
+      color: C.textPrimary,
+      fontSize: 22,
+      fontWeight: '700' as const,
+    },
+    emptySubtitle: {
+      color: C.textMuted,
+      fontSize: 15,
+      textAlign: 'center' as const,
+      lineHeight: 22,
+    },
+    emptyAddBtn: {
+      marginTop: 8,
+      backgroundColor: C.gradientTeal + '20',
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: C.gradientTeal + '40',
+    },
+    emptyAddBtnText: {
+      color: C.gradientTeal,
+      fontSize: 15,
+      fontWeight: '600' as const,
+    },
+  });
+}
+
 export default function PromosScreen() {
   const { promos, deletePromo } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const [showSheet, setShowSheet] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
 
@@ -146,92 +242,3 @@ export default function PromosScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  safeArea: {
-    flex: 1,
-  },
-
-  listContent: {
-    padding: 16,
-    gap: 12,
-  },
-  promoCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 0.5,
-    borderColor: Colors.border,
-  },
-  promoCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 6,
-  },
-  promoSportsbook: {
-    flex: 1,
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700' as const,
-    letterSpacing: -0.2,
-  },
-  promoMaxBet: {
-    color: Colors.win,
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  promoMetaLine: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-    gap: 12,
-  },
-  emptyIconWrapper: {
-    marginBottom: 8,
-  },
-  emptyIconBg: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '700' as const,
-  },
-  emptySubtitle: {
-    color: Colors.textMuted,
-    fontSize: 15,
-    textAlign: 'center' as const,
-    lineHeight: 22,
-  },
-  emptyAddBtn: {
-    marginTop: 8,
-    backgroundColor: Colors.gradientTeal + '20',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.gradientTeal + '40',
-  },
-  emptyAddBtnText: {
-    color: Colors.gradientTeal,
-    fontSize: 15,
-    fontWeight: '600' as const,
-  },
-});

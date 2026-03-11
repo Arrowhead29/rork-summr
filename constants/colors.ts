@@ -1,4 +1,42 @@
-export const Colors = {
+export type ColorScheme = {
+  background: string;
+  backgroundLight: string;
+  card: string;
+  cardLight: string;
+  border: string;
+
+  gradientTeal: string;
+  gradientFuschia: string;
+  gradientOrange: string;
+
+  win: string;
+  winBg: string;
+  loss: string;
+  lossBg: string;
+  push: string;
+  pushBg: string;
+  pending: string;
+  pendingBg: string;
+
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+
+  tabBar: string;
+  tabBarBorder: string;
+  tabInactive: string;
+  tabActive: string;
+
+  inputBg: string;
+  inputBorder: string;
+  inputText: string;
+  placeholder: string;
+
+  white: string;
+  black: string;
+};
+
+export const DarkColors: ColorScheme = {
   background: '#0A0E1A',
   backgroundLight: '#111627',
   card: '#161B2E',
@@ -34,7 +72,49 @@ export const Colors = {
 
   white: '#FFFFFF',
   black: '#000000',
-} as const;
+};
+
+export const LightColors: ColorScheme = {
+  background: '#F0FFFE',
+  backgroundLight: '#FFFFFF',
+  card: '#FFFFFF',
+  cardLight: '#E8F9F8',
+  border: '#C8E6E4',
+
+  gradientTeal: '#00B2A9',
+  gradientFuschia: '#EF426F',
+  gradientOrange: '#FF8200',
+
+  win: '#00948C',
+  winBg: 'rgba(0, 148, 140, 0.10)',
+  loss: '#D63860',
+  lossBg: 'rgba(214, 56, 96, 0.10)',
+  push: '#D96B00',
+  pushBg: 'rgba(217, 107, 0, 0.10)',
+  pending: '#64748B',
+  pendingBg: 'rgba(100, 116, 139, 0.10)',
+
+  textPrimary: '#0F172A',
+  textSecondary: '#334155',
+  textMuted: '#64748B',
+
+  tabBar: '#FFFFFF',
+  tabBarBorder: '#C8E6E4',
+  tabInactive: '#94A3B8',
+  tabActive: '#00B2A9',
+
+  inputBg: '#E8F9F8',
+  inputBorder: '#A8D8D5',
+  inputText: '#0F172A',
+  placeholder: '#94A3B8',
+
+  white: '#FFFFFF',
+  black: '#000000',
+};
+
+export const Colors = DarkColors;
+
+export const LIGHT_GRADIENT_COLORS: [string, string, string] = ['#E4F9F8', '#FEF8FC', '#FAF6F0'];
 
 export const Shadows = {
   card: {

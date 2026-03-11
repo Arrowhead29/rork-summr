@@ -1,8 +1,9 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
 
@@ -13,8 +14,118 @@ const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map
   leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
 })).filter(g => g.leagues.length > 0);
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    description: {
+      color: C.textMuted,
+      fontSize: 13,
+      lineHeight: 18,
+      marginBottom: 16,
+      marginLeft: 4,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      gap: 10,
+      marginBottom: 20,
+    },
+    actionBtn: {
+      flex: 1,
+      backgroundColor: C.gradientTeal,
+      borderRadius: 10,
+      paddingVertical: 10,
+      alignItems: 'center',
+    },
+    actionBtnText: {
+      color: C.white,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    actionBtnOutline: {
+      backgroundColor: 'transparent',
+      borderWidth: 1.5,
+      borderColor: C.border,
+    },
+    actionBtnOutlineText: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    section: {
+      marginBottom: 20,
+    },
+    sportHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    sportTitle: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+    },
+    card: {
+      backgroundColor: C.card,
+      borderRadius: 16,
+      overflow: 'hidden',
+      ...Shadows.card,
+    },
+    leagueRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    leagueText: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '500' as const,
+    },
+    checkbox: {
+      width: 24,
+      height: 24,
+      borderRadius: 7,
+      borderWidth: 1.5,
+      borderColor: C.border,
+      backgroundColor: C.cardLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxActive: {
+      backgroundColor: C.gradientTeal,
+      borderColor: C.gradientTeal,
+    },
+    checkmark: {
+      color: C.white,
+      fontSize: 13,
+      fontWeight: '700' as const,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginLeft: 16,
+    },
+    bottomSpacer: {
+      height: 40,
+    },
+  });
+}
+
 export default function LeaguesScreen() {
   const { settings, updateSettings } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
 
   const toggleLeague = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -88,111 +199,3 @@ export default function LeaguesScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  description: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 16,
-    marginLeft: 4,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 20,
-  },
-  actionBtn: {
-    flex: 1,
-    backgroundColor: Colors.gradientTeal,
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  actionBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  actionBtnOutline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-  },
-  actionBtnOutlineText: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  section: {
-    marginBottom: 20,
-  },
-  sportHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  sportEmoji: {
-    fontSize: 16,
-  },
-  sportTitle: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-  },
-  card: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  leagueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  leagueText: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '500' as const,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    backgroundColor: Colors.cardLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxActive: {
-    backgroundColor: Colors.gradientTeal,
-    borderColor: Colors.gradientTeal,
-  },
-  checkmark: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '700' as const,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginLeft: 16,
-  },
-  bottomSpacer: {
-    height: 40,
-  },
-});

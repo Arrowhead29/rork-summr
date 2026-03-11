@@ -4,15 +4,242 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
 import EditBetSheet from '@/components/EditBetSheet';
 
+function makeDetailStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.border,
+    },
+    label: {
+      color: C.textMuted,
+      fontSize: 14,
+    },
+    value: {
+      color: C.textPrimary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+  });
+}
+
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(0,0,0,0.6)',
+    },
+    backdropPress: {
+      flex: 1,
+    },
+    sheetContainer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      maxHeight: '90%',
+      backgroundColor: C.card,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      overflow: 'hidden',
+    },
+    handleBar: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: C.textMuted,
+      alignSelf: 'center',
+      marginTop: 10,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 14,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.border,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+    },
+    deleteBtn: {
+      padding: 4,
+    },
+    editIconBtn: {
+      padding: 4,
+    },
+    closeBtn: {
+      padding: 4,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    statusRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 16,
+      gap: 8,
+    },
+    statusOption: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 10,
+    },
+    statusOptionText: {
+      fontSize: 13,
+      fontWeight: '800' as const,
+    },
+    statusOptionDimmed: {
+      opacity: 0.4,
+    },
+    profitCard: {
+      backgroundColor: C.cardLight,
+      borderRadius: 16,
+      padding: 20,
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    profitLabel: {
+      color: C.textMuted,
+      fontSize: 13,
+      marginBottom: 4,
+    },
+    profitValue: {
+      fontSize: 32,
+      fontWeight: '800' as const,
+    },
+    detailsCard: {
+      backgroundColor: C.cardLight,
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 12,
+    },
+    noteCard: {
+      backgroundColor: C.cardLight,
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 12,
+    },
+    noteLabel: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600' as const,
+      marginBottom: 6,
+    },
+    noteText: {
+      color: C.textSecondary,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    legsCard: {
+      backgroundColor: C.cardLight,
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 12,
+      gap: 4,
+    },
+    legsTitle: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600' as const,
+      marginBottom: 6,
+    },
+    legRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingVertical: 4,
+    },
+    legTeamText: {
+      color: C.textPrimary,
+      fontSize: 13,
+      flex: 1,
+      fontWeight: '600' as const,
+    },
+    legItem: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingVertical: 6,
+    },
+    legStatusRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+    },
+    legStatusCircle: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+    },
+    circleWin: {
+      backgroundColor: C.win,
+    },
+    circleLoss: {
+      backgroundColor: C.loss,
+    },
+    circlePush: {
+      backgroundColor: '#FBBF24',
+    },
+    circleOpen: {
+      backgroundColor: 'transparent',
+      borderWidth: 1.5,
+      borderColor: C.textMuted,
+    },
+    circleDimmed: {
+      opacity: 0.2,
+    },
+    emptyState: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 40,
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 16,
+    },
+    bottomSpacer: {
+      height: 20,
+    },
+  });
+}
+
+function DetailRow({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+  const Colors = useColors();
+  const detailStyles = useMemo(() => makeDetailStyles(Colors), [Colors]);
+  return (
+    <View style={detailStyles.row}>
+      <Text style={detailStyles.label}>{label}</Text>
+      <Text style={[detailStyles.value, valueColor ? { color: valueColor } : undefined]}>{value}</Text>
+    </View>
+  );
+}
+
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, settings } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -193,7 +420,7 @@ export default function BetDetailScreen() {
             <DetailRow label="Date" value={dateStr} />
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
-            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.white} />}
+            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientTeal} />}
             <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
             <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
@@ -214,220 +441,3 @@ export default function BetDetailScreen() {
     </View>
   );
 }
-
-function DetailRow({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
-  return (
-    <View style={detailStyles.row}>
-      <Text style={detailStyles.label}>{label}</Text>
-      <Text style={[detailStyles.value, valueColor ? { color: valueColor } : undefined]}>{value}</Text>
-    </View>
-  );
-}
-
-const detailStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-  },
-  label: {
-    color: Colors.textMuted,
-    fontSize: 14,
-  },
-  value: {
-    color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-});
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  backdropPress: {
-    flex: 1,
-  },
-  sheetContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: '90%',
-    backgroundColor: Colors.background,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: 'hidden',
-  },
-  handleBar: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.textMuted,
-    alignSelf: 'center',
-    marginTop: 10,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  deleteBtn: {
-    padding: 4,
-  },
-  editIconBtn: {
-    padding: 4,
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-    gap: 8,
-  },
-  statusOption: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  statusOptionText: {
-    fontSize: 13,
-    fontWeight: '800' as const,
-  },
-  statusOptionDimmed: {
-    opacity: 0.4,
-  },
-  profitCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  profitLabel: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    marginBottom: 4,
-  },
-  profitValue: {
-    fontSize: 32,
-    fontWeight: '800' as const,
-  },
-  detailsCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-  },
-  noteCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-  },
-  noteLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    marginBottom: 6,
-  },
-  noteText: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  legsCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    gap: 4,
-  },
-  legsTitle: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    marginBottom: 6,
-  },
-  legRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingVertical: 4,
-  },
-  legTeamText: {
-    color: Colors.white,
-    fontSize: 13,
-    flex: 1,
-  },
-  legItem: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingVertical: 6,
-  },
-  legStatusRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-  },
-  legStatusCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-  },
-  circleWin: {
-    backgroundColor: Colors.win,
-  },
-  circleLoss: {
-    backgroundColor: Colors.loss,
-  },
-  circlePush: {
-    backgroundColor: '#FBBF24',
-  },
-  circleOpen: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: Colors.textMuted,
-  },
-  circleDimmed: {
-    opacity: 0.2,
-  },
-
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-  },
-  emptyText: {
-    color: Colors.textMuted,
-    fontSize: 16,
-  },
-  bottomSpacer: {
-    height: 20,
-  },
-});

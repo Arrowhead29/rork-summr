@@ -4,7 +4,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
@@ -35,9 +36,425 @@ function formatDateDisplay(date: Date): string {
   return `${m} ${d}, ${y}`;
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      overflow: 'hidden',
+    },
+    flex: {
+      flex: 1,
+    },
+    sheetHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: C.border,
+      alignSelf: 'center',
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: C.border,
+      position: 'relative',
+    },
+    sheetTitle: {
+      color: C.textPrimary,
+      fontSize: 17,
+      fontWeight: '700' as const,
+    },
+    closeBtn: {
+      position: 'absolute',
+      right: 16,
+    },
+    closeBtnInner: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: C.cardLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scrollContent: {
+      padding: 20,
+      paddingBottom: 48,
+    },
+    fieldGap: {
+      marginTop: 12,
+    },
+    dateRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: C.inputBg,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+      gap: 10,
+    },
+    dateText: {
+      flex: 1,
+      color: C.inputText,
+      fontSize: 15,
+    },
+    pickerBtn: {
+      backgroundColor: C.inputBg,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    pickerValue: {
+      color: C.inputText,
+      fontSize: 15,
+      flex: 1,
+      marginRight: 8,
+    },
+    pickerPlaceholder: {
+      color: C.placeholder,
+      fontSize: 15,
+      flex: 1,
+    },
+    input: {
+      backgroundColor: C.inputBg,
+      color: C.inputText,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 15,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    row: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    halfInput: {
+      flex: 1,
+    },
+    freeBetRow: {
+      alignItems: 'center',
+    },
+    freeBetToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: C.cardLight,
+      alignSelf: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    freeBetToggleActive: {
+      borderColor: C.gradientOrange,
+      backgroundColor: 'rgba(255, 217, 61, 0.1)',
+    },
+    freeBetText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    freeBetTextActive: {
+      color: C.gradientOrange,
+    },
+    legsContainer: {
+      backgroundColor: C.cardLight,
+      borderRadius: 14,
+      padding: 14,
+      gap: 10,
+    },
+    legCard: {
+      gap: 8,
+    },
+    saveLegBtn: {
+      backgroundColor: C.gradientTeal + '20',
+      borderRadius: 8,
+      paddingVertical: 10,
+      alignItems: 'center',
+      marginTop: 2,
+    },
+    saveLegText: {
+      color: C.gradientTeal,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    cancelLegBtn: {
+      backgroundColor: C.gradientFuschia + '20',
+      borderRadius: 8,
+      paddingVertical: 10,
+      alignItems: 'center',
+    },
+    cancelLegText: {
+      color: C.gradientFuschia,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    savedLegRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: C.card,
+      borderRadius: 10,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+    },
+    savedLegInfo: {
+      flex: 1,
+      marginRight: 10,
+    },
+    savedLegTeam: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '600' as const,
+    },
+    savedLegType: {
+      color: C.textMuted,
+      fontSize: 13,
+      marginTop: 2,
+    },
+    savedLegActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    legActionBtn: {
+      padding: 4,
+    },
+    legInput: {
+      backgroundColor: C.inputBg,
+      color: C.inputText,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    addLegBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: C.gradientTeal + '40',
+      borderStyle: 'dashed' as const,
+    },
+    addLegText: {
+      color: C.gradientTeal,
+      fontSize: 13,
+      fontWeight: '600' as const,
+    },
+    oddsDisplay: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: C.inputBg,
+      borderRadius: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    oddsPlaceholder: {
+      color: C.placeholder,
+      fontSize: 15,
+    },
+    oddsText: {
+      color: C.inputText,
+      fontSize: 15,
+    },
+    noteInput: {
+      textAlignVertical: 'top' as const,
+    },
+    saveSection: {
+      marginTop: 28,
+    },
+    saveBtn: {
+      paddingVertical: 18,
+      borderRadius: 16,
+      alignItems: 'center',
+    },
+    saveBtnText: {
+      color: C.white,
+      fontSize: 17,
+      fontWeight: '700' as const,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      justifyContent: 'flex-end',
+    },
+    modalContent: {
+      backgroundColor: C.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingBottom: 40,
+      maxHeight: '60%',
+    },
+    modalHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: C.textMuted,
+      alignSelf: 'center',
+      marginTop: 10,
+      marginBottom: 8,
+    },
+    modalTitleRow: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingVertical: 10,
+      paddingHorizontal: 20,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.border,
+      position: 'relative',
+    },
+    modalTitle: {
+      color: C.textPrimary,
+      fontSize: 17,
+      fontWeight: '700' as const,
+      textAlign: 'center',
+    },
+    modalSectionHeader: {
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      paddingBottom: 6,
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      backgroundColor: C.card,
+    },
+    modalDoneBtn: {
+      position: 'absolute',
+      right: 20,
+      top: 10,
+      paddingVertical: 4,
+    },
+    modalDoneText: {
+      color: C.gradientTeal,
+      fontSize: 16,
+      fontWeight: '600' as const,
+    },
+    modalList: {
+      flexGrow: 0,
+    },
+    modalOption: {
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.border,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    modalOptionSelected: {
+      backgroundColor: C.gradientTeal + '15',
+    },
+    modalOptionText: {
+      color: C.textPrimary,
+      fontSize: 16,
+    },
+    modalOptionTextSelected: {
+      color: C.gradientTeal,
+      fontWeight: '600' as const,
+    },
+    datePickerContent: {
+      backgroundColor: C.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingBottom: 40,
+    },
+    datePickerHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.border,
+    },
+    datePickerTitle: {
+      color: C.textPrimary,
+      fontSize: 17,
+      fontWeight: '700' as const,
+    },
+    dateCancelText: {
+      color: C.textMuted,
+      fontSize: 16,
+    },
+    dateConfirmText: {
+      color: C.gradientTeal,
+      fontSize: 16,
+      fontWeight: '600' as const,
+    },
+    dateColumnsRow: {
+      flexDirection: 'row',
+      height: 260,
+      paddingHorizontal: 10,
+      paddingTop: 8,
+    },
+    dateColumn: {
+      flex: 2,
+    },
+    dateColumnNarrow: {
+      flex: 1,
+    },
+    dateCell: {
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      borderRadius: 8,
+      marginVertical: 1,
+      marginHorizontal: 2,
+    },
+    dateCellActive: {
+      backgroundColor: C.gradientTeal + '20',
+    },
+    dateCellText: {
+      color: C.textSecondary,
+      fontSize: 15,
+      textAlign: 'center',
+    },
+    dateCellTextActive: {
+      color: C.gradientTeal,
+      fontWeight: '700' as const,
+    },
+    emptyState: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 16,
+    },
+  });
+}
+
 export default function EditBetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, settings } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
 
@@ -462,12 +879,7 @@ export default function EditBetScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Modal
-        visible={activeModal !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActiveModal(null)}
-      >
+      <Modal visible={activeModal !== null} transparent animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <Pressable style={styles.modalOverlay} onPress={() => setActiveModal(null)}>
           <Pressable style={styles.modalContent} onPress={() => {}}>
             <View style={styles.modalHandle} />
@@ -486,13 +898,8 @@ export default function EditBetScreen() {
                 renderItem={({ item }) => {
                   const selected = sportsbook === item;
                   return (
-                    <Pressable
-                      style={[styles.modalOption, selected && styles.modalOptionSelected]}
-                      onPress={() => handleModalSelect(item)}
-                    >
-                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
-                        {item}
-                      </Text>
+                    <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item)}>
+                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item}</Text>
                     </Pressable>
                   );
                 }}
@@ -510,13 +917,8 @@ export default function EditBetScreen() {
                   }
                   const selected = leagues.includes(item.value);
                   return (
-                    <Pressable
-                      style={[styles.modalOption, selected && styles.modalOptionSelected]}
-                      onPress={() => handleModalSelect(item.value)}
-                    >
-                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>
-                        {item.value}
-                      </Text>
+                    <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item.value)}>
+                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item.value}</Text>
                       {selected && <Check size={18} color={Colors.gradientTeal} />}
                     </Pressable>
                   );
@@ -529,12 +931,7 @@ export default function EditBetScreen() {
         </Pressable>
       </Modal>
 
-      <Modal
-        visible={showDatePicker}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowDatePicker(false)}
-      >
+      <Modal visible={showDatePicker} transparent animationType="slide" onRequestClose={() => setShowDatePicker(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setShowDatePicker(false)}>
           <Pressable style={styles.datePickerContent} onPress={() => {}}>
             <View style={styles.modalHandle} />
@@ -547,46 +944,25 @@ export default function EditBetScreen() {
                 <Text style={styles.dateConfirmText}>Done</Text>
               </Pressable>
             </View>
-
             <View style={styles.dateColumnsRow}>
               <ScrollView style={styles.dateColumn} showsVerticalScrollIndicator={false}>
                 {MONTHS.map((m, idx) => (
-                  <Pressable
-                    key={m}
-                    style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]}
-                    onPress={() => setTempMonth(idx)}
-                  >
-                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>
-                      {m}
-                    </Text>
+                  <Pressable key={m} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
+                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
-
               <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
                 {datePickerDays.map(d => (
-                  <Pressable
-                    key={d}
-                    style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]}
-                    onPress={() => setTempDay(d)}
-                  >
-                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>
-                      {d}
-                    </Text>
+                  <Pressable key={d} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
+                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
-
               <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
                 {datePickerYears.map(y => (
-                  <Pressable
-                    key={y}
-                    style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]}
-                    onPress={() => setTempYear(y)}
-                  >
-                    <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>
-                      {y}
-                    </Text>
+                  <Pressable key={y} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
+                    <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -597,415 +973,3 @@ export default function EditBetScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    overflow: 'hidden',
-  },
-  flex: {
-    flex: 1,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.border,
-    alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    position: 'relative',
-  },
-  sheetTitle: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700' as const,
-  },
-  closeBtn: {
-    position: 'absolute',
-    right: 16,
-  },
-  closeBtnInner: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.cardLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 48,
-  },
-  fieldGap: {
-    marginTop: 12,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.inputBg,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    gap: 10,
-  },
-  dateText: {
-    flex: 1,
-    color: Colors.inputText,
-    fontSize: 15,
-  },
-  pickerBtn: {
-    backgroundColor: Colors.inputBg,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  pickerValue: {
-    color: Colors.inputText,
-    fontSize: 15,
-    flex: 1,
-    marginRight: 8,
-  },
-  pickerPlaceholder: {
-    color: Colors.placeholder,
-    fontSize: 15,
-    flex: 1,
-  },
-  input: {
-    backgroundColor: Colors.inputBg,
-    color: Colors.inputText,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  halfInput: {
-    flex: 1,
-  },
-  freeBetRow: {
-    alignItems: 'center',
-  },
-  freeBetToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.cardLight,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  freeBetToggleActive: {
-    borderColor: Colors.gradientOrange,
-    backgroundColor: 'rgba(255, 217, 61, 0.1)',
-  },
-  freeBetText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  freeBetTextActive: {
-    color: Colors.gradientOrange,
-  },
-  legsContainer: {
-    backgroundColor: Colors.background,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-  },
-  legCard: {
-    gap: 8,
-  },
-  saveLegBtn: {
-    backgroundColor: Colors.gradientTeal + '20',
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  saveLegText: {
-    color: Colors.gradientTeal,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  cancelLegBtn: {
-    backgroundColor: Colors.gradientFuschia + '20',
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  cancelLegText: {
-    color: Colors.gradientFuschia,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  savedLegRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.cardLight,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  savedLegInfo: {
-    flex: 1,
-    marginRight: 10,
-  },
-  savedLegTeam: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600' as const,
-  },
-  savedLegType: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  savedLegActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  legActionBtn: {
-    padding: 4,
-  },
-  legInput: {
-    backgroundColor: Colors.inputBg,
-    color: Colors.inputText,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  addLegBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.gradientTeal + '40',
-    borderStyle: 'dashed',
-  },
-  addLegText: {
-    color: Colors.gradientTeal,
-    fontSize: 13,
-    fontWeight: '600' as const,
-  },
-  oddsDisplay: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: Colors.inputBg,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-  },
-  oddsPlaceholder: {
-    color: Colors.placeholder,
-    fontSize: 15,
-  },
-  oddsText: {
-    color: Colors.inputText,
-    fontSize: 15,
-  },
-  noteInput: {
-    textAlignVertical: 'top' as const,
-  },
-  saveSection: {
-    marginTop: 28,
-  },
-  saveBtn: {
-    paddingVertical: 18,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    color: Colors.white,
-    fontSize: 17,
-    fontWeight: '700' as const,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingBottom: 40,
-    maxHeight: '60%',
-  },
-  modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.textMuted,
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  modalTitleRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-    position: 'relative',
-  },
-  modalTitle: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700' as const,
-    textAlign: 'center',
-  },
-  modalSectionHeader: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 6,
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    backgroundColor: Colors.background,
-  },
-  modalDoneBtn: {
-    position: 'absolute',
-    right: 20,
-    top: 10,
-    paddingVertical: 4,
-  },
-  modalDoneText: {
-    color: Colors.gradientTeal,
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  modalList: {
-    flexGrow: 0,
-  },
-  modalOption: {
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  modalOptionSelected: {
-    backgroundColor: Colors.gradientTeal + '15',
-  },
-  modalOptionText: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-  },
-  modalOptionTextSelected: {
-    color: Colors.gradientTeal,
-    fontWeight: '600' as const,
-  },
-  datePickerContent: {
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingBottom: 40,
-  },
-  datePickerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.border,
-  },
-  datePickerTitle: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700' as const,
-  },
-  dateCancelText: {
-    color: Colors.textMuted,
-    fontSize: 16,
-  },
-  dateConfirmText: {
-    color: Colors.gradientTeal,
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  dateColumnsRow: {
-    flexDirection: 'row',
-    height: 260,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-  },
-  dateColumn: {
-    flex: 2,
-  },
-  dateColumnNarrow: {
-    flex: 1,
-  },
-  dateCell: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    marginVertical: 1,
-    marginHorizontal: 2,
-  },
-  dateCellActive: {
-    backgroundColor: Colors.gradientTeal + '20',
-  },
-  dateCellText: {
-    color: Colors.textSecondary,
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  dateCellTextActive: {
-    color: Colors.gradientTeal,
-    fontWeight: '700' as const,
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    color: Colors.textMuted,
-    fontSize: 16,
-  },
-});

@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 
 interface BarData {
   label: string;
@@ -22,7 +23,57 @@ function formatBarValue(val: number): string {
 const VALUE_LABEL_H = 18;
 const X_LABEL_H = 20;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    empty: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 13,
+    },
+    barsRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      gap: 8,
+      paddingBottom: X_LABEL_H,
+    },
+    barCol: {
+      alignItems: 'center',
+    },
+    barWrapper: {
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+    },
+    valueLabel: {
+      position: 'absolute',
+      fontSize: 9,
+      fontWeight: '600' as const,
+      textAlign: 'center',
+      width: 48,
+      height: VALUE_LABEL_H,
+    },
+    bar: {
+      minHeight: 4,
+      borderTopLeftRadius: 6,
+      borderTopRightRadius: 6,
+    },
+    barLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      maxWidth: 48,
+      textAlign: 'center',
+      marginTop: 4,
+    },
+  });
+}
+
 export default React.memo(function BarChart({ data, width, height }: BarChartProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const animValues = useRef(data.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
@@ -108,50 +159,4 @@ export default React.memo(function BarChart({ data, width, height }: BarChartPro
       </View>
     </View>
   );
-});
-
-const styles = StyleSheet.create({
-  empty: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-  },
-  barsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 8,
-    paddingBottom: X_LABEL_H,
-  },
-  barCol: {
-    alignItems: 'center',
-  },
-  barWrapper: {
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  valueLabel: {
-    position: 'absolute',
-    fontSize: 9,
-    fontWeight: '600' as const,
-    textAlign: 'center',
-    width: 48,
-    height: VALUE_LABEL_H,
-  },
-  bar: {
-    minHeight: 4,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-  },
-  barLabel: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    maxWidth: 48,
-    textAlign: 'center',
-    marginTop: 4,
-  },
 });

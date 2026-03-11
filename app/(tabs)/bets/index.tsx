@@ -5,7 +5,8 @@ import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff, Share2 } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
-import { Colors, Shadows } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
@@ -93,8 +94,246 @@ interface DragInfo {
 
 const CARD_HEIGHT = 92;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    toolbarRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 4,
+    },
+    filtersToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 4,
+      paddingVertical: 8,
+      flex: 1,
+    },
+    filtersToggleText: {
+      color: C.textSecondary,
+      fontSize: 13,
+      fontWeight: '600' as const,
+      flex: 1,
+    },
+    filtersToggleTextActive: {
+      color: C.gradientTeal,
+    },
+    reorderDoneBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: C.cardLight,
+      borderWidth: 1.5,
+      borderColor: C.gradientTeal,
+      ...Shadows.subtle,
+    },
+    reorderDoneText: {
+      color: C.gradientTeal,
+      fontSize: 12,
+      fontWeight: '700' as const,
+    },
+    filtersContainer: {
+      gap: 2,
+      marginBottom: 8,
+    },
+    filterRow: {
+      flexDirection: 'row',
+      paddingVertical: 3,
+      gap: 6,
+    },
+    filterChip: {
+      paddingHorizontal: 13,
+      paddingVertical: 6,
+      borderRadius: 10,
+      backgroundColor: C.card,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    filterChipActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.cardLight,
+    },
+    filterText: {
+      color: C.textSecondary,
+      fontSize: 12,
+      fontWeight: '600' as const,
+    },
+    filterTextActive: {
+      color: C.textPrimary,
+    },
+    profitCardWrap: {
+      marginBottom: 12,
+      borderRadius: 20,
+      ...Shadows.card,
+    },
+    privacyModeContent: {
+      paddingVertical: 8,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      marginTop: 4,
+    },
+    privacyModeText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      letterSpacing: 1.5,
+      textTransform: 'uppercase' as const,
+    },
+    selectModeBtn: {
+      padding: 8,
+    },
+    shareBar: {
+      position: 'absolute' as const,
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 16,
+      paddingBottom: 32,
+      paddingTop: 12,
+      backgroundColor: C.background,
+      borderTopWidth: 1,
+      borderTopColor: C.border,
+      alignItems: 'center' as const,
+    },
+    shareBarBtn: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+      backgroundColor: C.gradientTeal,
+      paddingHorizontal: 28,
+      paddingVertical: 14,
+      borderRadius: 14,
+      width: '100%' as const,
+      justifyContent: 'center' as const,
+      ...Shadows.button,
+    },
+    shareBarBtnText: {
+      color: C.white,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      letterSpacing: 0.3,
+    },
+    profitGradient: {
+      borderRadius: 20,
+      padding: 20,
+    },
+    heroLabel: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+    },
+    privacyBtn: {
+      position: 'absolute' as const,
+      top: 16,
+      right: 16,
+      padding: 4,
+      zIndex: 1,
+    },
+    heroValue: {
+      fontSize: 38,
+      fontWeight: '800' as const,
+      letterSpacing: -1,
+      marginBottom: 4,
+    },
+    heroDivider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginVertical: 14,
+    },
+    heroMetricsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    heroMetricItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+    },
+    heroMetricDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: C.border,
+    },
+    heroMetricLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.5,
+    },
+    heroMetricValue: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    listContent: {
+      padding: 16,
+      paddingTop: 16,
+      paddingBottom: 40,
+    },
+    dateGroup: {
+      marginBottom: 8,
+    },
+    dateGroupLabel: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+      marginLeft: 2,
+    },
+    betRow: {
+      position: 'relative',
+    },
+    betRowInner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    betRowDragging: {
+      opacity: 0.45,
+    },
+    betCardWrap: {
+      flex: 1,
+    },
+    dropIndicator: {
+      height: 2,
+      backgroundColor: C.gradientTeal,
+      borderRadius: 1,
+      marginVertical: 2,
+      marginHorizontal: 4,
+    },
+    emptyState: {
+      alignItems: 'center',
+      paddingVertical: 60,
+    },
+    emptyIcon: {
+      marginBottom: 12,
+    },
+    emptyTitle: {
+      color: C.textPrimary,
+      fontSize: 18,
+      fontWeight: '700' as const,
+      marginBottom: 6,
+    },
+    emptySubtitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+    },
+  });
+}
+
 export default function BetsScreen() {
   const { bets, settings, reorderBets } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
@@ -604,7 +843,7 @@ export default function BetsScreen() {
             onPress={handleOpenShare}
             testID="share-bets-btn"
           >
-            <Share2 size={16} color={Colors.background} />
+            <Share2 size={16} color={Colors.white} />
             <Text style={styles.shareBarBtnText}>Share {selectedBetIds.size} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
           </Pressable>
         </View>
@@ -620,237 +859,3 @@ export default function BetsScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  toolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  filtersToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    flex: 1,
-  },
-  filtersToggleText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600' as const,
-    flex: 1,
-  },
-  filtersToggleTextActive: {
-    color: Colors.gradientTeal,
-  },
-  reorderDoneBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: Colors.gradientTeal,
-    ...Shadows.subtle,
-  },
-  reorderDoneText: {
-    color: Colors.gradientTeal,
-    fontSize: 12,
-    fontWeight: '700' as const,
-  },
-  filtersContainer: {
-    gap: 2,
-    marginBottom: 8,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    paddingVertical: 3,
-    gap: 6,
-  },
-  filterChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  filterChipActive: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.cardLight,
-  },
-  filterText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
-  filterTextActive: {
-    color: Colors.textPrimary,
-  },
-  profitCardWrap: {
-    marginBottom: 12,
-    borderRadius: 20,
-    ...Shadows.card,
-  },
-  privacyModeContent: {
-    paddingVertical: 8,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginTop: 4,
-  },
-  privacyModeText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase' as const,
-  },
-  selectModeBtn: {
-    padding: 8,
-  },
-  shareBar: {
-    position: 'absolute' as const,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 16,
-    paddingBottom: 32,
-    paddingTop: 12,
-    backgroundColor: Colors.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    alignItems: 'center' as const,
-  },
-  shareBarBtn: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-    backgroundColor: Colors.gradientTeal,
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-    borderRadius: 14,
-    width: '100%' as const,
-    justifyContent: 'center' as const,
-    ...Shadows.button,
-  },
-  shareBarBtnText: {
-    color: Colors.background,
-    fontSize: 15,
-    fontWeight: '700' as const,
-    letterSpacing: 0.3,
-  },
-  profitGradient: {
-    borderRadius: 20,
-    padding: 20,
-  },
-  heroLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  privacyBtn: {
-    position: 'absolute' as const,
-    top: 16,
-    right: 16,
-    padding: 4,
-    zIndex: 1,
-  },
-  heroValue: {
-    fontSize: 38,
-    fontWeight: '800' as const,
-    letterSpacing: -1,
-    marginBottom: 4,
-  },
-  heroDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: 14,
-  },
-  heroMetricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  heroMetricItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  heroMetricDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Colors.border,
-  },
-  heroMetricLabel: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
-  },
-  heroMetricValue: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  listContent: {
-    padding: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  dateGroup: {
-    marginBottom: 8,
-  },
-  dateGroupLabel: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-    marginLeft: 2,
-  },
-  betRow: {
-    position: 'relative',
-  },
-  betRowInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  betRowDragging: {
-    opacity: 0.45,
-  },
-  betCardWrap: {
-    flex: 1,
-  },
-
-  dropIndicator: {
-    height: 2,
-    backgroundColor: Colors.gradientTeal,
-    borderRadius: 1,
-    marginVertical: 2,
-    marginHorizontal: 4,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '700' as const,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-  },
-});

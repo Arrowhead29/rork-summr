@@ -1,8 +1,9 @@
 import React from 'react';
 import { Stack } from 'expo-router';
-import { Colors } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 
 export default function DashboardLayout() {
+  const Colors = useColors();
   return (
     <Stack
       screenOptions={{

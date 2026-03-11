@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle } from 'react-native-svg';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 
 interface DataPoint {
   date: string;
@@ -32,7 +33,64 @@ function formatTooltipDate(dateStr: string): string {
 const TOOLTIP_W = 106;
 const TOOLTIP_H = 44;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    empty: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 13,
+    },
+    touchOverlay: {
+      backgroundColor: 'transparent',
+    },
+    yLabel: {
+      position: 'absolute',
+      color: C.textMuted,
+      fontSize: 9,
+      textAlign: 'right',
+    },
+    xLabel: {
+      position: 'absolute',
+      color: C.textMuted,
+      fontSize: 9,
+      textAlign: 'center',
+    },
+    tooltip: {
+      position: 'absolute',
+      width: TOOLTIP_W,
+      height: TOOLTIP_H,
+      backgroundColor: C.card,
+      borderRadius: 10,
+      borderWidth: 1,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 2,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 6,
+      elevation: 6,
+    },
+    tooltipDate: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '500' as const,
+    },
+    tooltipValue: {
+      fontSize: 14,
+      fontWeight: '700' as const,
+    },
+  });
+}
+
 export default React.memo(function LineChart({ data, width, height }: LineChartProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const findClosestRef = useRef<(x: number) => void>(() => {});
@@ -258,57 +316,4 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
       </View>
     </Animated.View>
   );
-});
-
-const styles = StyleSheet.create({
-  empty: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-  },
-  touchOverlay: {
-    backgroundColor: 'transparent',
-  },
-  yLabel: {
-    position: 'absolute',
-    color: Colors.textMuted,
-    fontSize: 9,
-    textAlign: 'right',
-  },
-  xLabel: {
-    position: 'absolute',
-    color: Colors.textMuted,
-    fontSize: 9,
-    textAlign: 'center',
-  },
-  tooltip: {
-    position: 'absolute',
-    width: TOOLTIP_W,
-    height: TOOLTIP_H,
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-  tooltipDate: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '500' as const,
-  },
-  tooltipValue: {
-    fontSize: 14,
-    fontWeight: '700' as const,
-  },
 });

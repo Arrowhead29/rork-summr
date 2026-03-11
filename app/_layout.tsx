@@ -3,15 +3,19 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { LinearGradient } from "expo-linear-gradient";
 import { AppProvider } from "@/providers/AppProvider";
-import { Colors } from "@/constants/colors";
+import { ThemeProvider, useColors, useIsDark } from "@/providers/ThemeProvider";
+import { LIGHT_GRADIENT_COLORS } from "@/constants/colors";
 
 void SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
+  const Colors = useColors();
   return (
     <Stack
       screenOptions={{
@@ -30,6 +34,29 @@ function RootLayoutNav() {
   );
 }
 
+function AppShell() {
+  const isDark = useIsDark();
+  return (
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
+      {isDark ? (
+        <View style={{ flex: 1, backgroundColor: '#0A0E1A' }}>
+          <RootLayoutNav />
+        </View>
+      ) : (
+        <LinearGradient
+          colors={LIGHT_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={{ flex: 1 }}
+        >
+          <RootLayoutNav />
+        </LinearGradient>
+      )}
+    </>
+  );
+}
+
 export default function RootLayout() {
   useEffect(() => {
     void SplashScreen.hideAsync();
@@ -39,8 +66,9 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AppProvider>
-          <StatusBar style="light" />
-          <RootLayoutNav />
+          <ThemeProvider>
+            <AppShell />
+          </ThemeProvider>
         </AppProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>

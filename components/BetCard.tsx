@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors, Shadows } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 
@@ -17,12 +18,12 @@ interface BetCardProps {
   isSelected?: boolean;
 }
 
-function getCardTint(status: BetResult): string {
+function getCardTint(status: BetResult, cardColor: string): string {
   switch (status) {
     case 'win': return 'rgba(0, 178, 169, 0.08)';
     case 'loss': return 'rgba(223, 28, 121, 0.08)';
     case 'push': return 'rgba(244, 123, 32, 0.08)';
-    default: return Colors.card;
+    default: return cardColor;
   }
 }
 
@@ -35,7 +36,129 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    card: {
+      borderRadius: 16,
+      padding: 14,
+      marginBottom: 8,
+      borderWidth: 1,
+      ...Shadows.subtle,
+    },
+    infoRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    infoText: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '500' as const,
+    },
+    statusLabel: {
+      fontSize: 11,
+      fontWeight: '700' as const,
+      letterSpacing: 0.5,
+      textTransform: 'uppercase' as const,
+    },
+    betInfo: {
+      gap: 2,
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    stakeText: {
+      color: C.textSecondary,
+      fontSize: 13,
+      flex: 1,
+    },
+    freeBadge: {
+      backgroundColor: C.gradientFuschia,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+    },
+    freeBadgeText: {
+      color: C.white,
+      fontSize: 9,
+      fontWeight: '700' as const,
+    },
+    noteBadge: {
+      backgroundColor: C.gradientOrange,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+      maxWidth: 120,
+    },
+    noteBadgeText: {
+      color: C.white,
+      fontSize: 9,
+      fontWeight: '700' as const,
+    },
+    teamText: {
+      color: C.textPrimary,
+      fontSize: 13,
+      flex: 1,
+      fontWeight: '600' as const,
+    },
+    legRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+    },
+    legStatusDot: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      marginLeft: 8,
+    },
+    dotWin: {
+      backgroundColor: C.win,
+    },
+    dotLoss: {
+      backgroundColor: C.loss,
+    },
+    dotPush: {
+      backgroundColor: C.push,
+    },
+    dotOpen: {
+      backgroundColor: 'transparent',
+      borderWidth: 1.5,
+      borderColor: C.textMuted,
+    },
+    infoRowRight: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+    },
+    checkbox: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      borderColor: C.textMuted,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+    },
+    checkboxSelected: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.gradientTeal,
+    },
+    checkboxInner: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: C.white,
+    },
+  });
+}
+
 export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false }: BetCardProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -75,7 +198,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const cardBg = bet.status !== 'pending' ? getCardTint(bet.status) : Colors.card;
+  const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors.card) : Colors.card;
   const cardBorder = bet.status !== 'pending' ? getCardBorderColor(bet.status) : 'transparent';
 
   const statusColor = bet.status === 'win' ? Colors.win
@@ -149,121 +272,4 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       </Animated.View>
     </Pressable>
   );
-});
-
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-    ...Shadows.subtle,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  infoText: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '500' as const,
-  },
-  statusLabel: {
-    fontSize: 11,
-    fontWeight: '700' as const,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase' as const,
-  },
-  betInfo: {
-    gap: 2,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  stakeText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    flex: 1,
-  },
-  freeBadge: {
-    backgroundColor: Colors.gradientFuschia,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  freeBadgeText: {
-    color: Colors.background,
-    fontSize: 9,
-    fontWeight: '700' as const,
-  },
-  noteBadge: {
-    backgroundColor: Colors.gradientOrange,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-    maxWidth: 120,
-  },
-  noteBadgeText: {
-    color: Colors.background,
-    fontSize: 9,
-    fontWeight: '700' as const,
-  },
-  teamText: {
-    color: Colors.white,
-    fontSize: 13,
-    flex: 1,
-  },
-  legRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-  },
-  legStatusDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginLeft: 8,
-  },
-  dotWin: {
-    backgroundColor: Colors.win,
-  },
-  dotLoss: {
-    backgroundColor: Colors.loss,
-  },
-  dotPush: {
-    backgroundColor: Colors.push,
-  },
-  dotOpen: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: Colors.textMuted,
-  },
-  infoRowRight: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 6,
-  },
-  checkbox: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: Colors.textMuted,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  checkboxSelected: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.gradientTeal,
-  },
-  checkboxInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.background,
-  },
 });

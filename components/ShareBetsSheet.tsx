@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,8 @@ import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { X, Share2, Eye, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 
@@ -26,12 +27,12 @@ interface Props {
   unitSize: number;
 }
 
-function getStatusColor(status: BetResult): string {
+function getStatusColor(status: BetResult, C: ColorScheme): string {
   switch (status) {
-    case 'win': return Colors.win;
-    case 'loss': return Colors.loss;
-    case 'push': return Colors.push;
-    default: return Colors.textMuted;
+    case 'win': return C.win;
+    case 'loss': return C.loss;
+    case 'push': return C.push;
+    default: return C.textMuted;
   }
 }
 
@@ -73,86 +74,6 @@ interface BetShareCardProps {
   privacyMode: boolean;
 }
 
-function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
-  const d = new Date(bet.date);
-  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
-  const statusColor = getStatusColor(bet.status);
-  const statusLabel = getStatusLabel(bet.status);
-  const cardBg = getCardTint(bet.status);
-  const cardBorder = getCardBorder(bet.status);
-
-  const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
-
-  const singleLegColor = getStatusColor(bet.status);
-
-  return (
-    <View style={[
-      shareCardStyles.card,
-      { backgroundColor: cardBg, borderColor: cardBorder },
-      !isLast && shareCardStyles.cardNotLast,
-    ]}>
-      <View style={shareCardStyles.topRow}>
-        <View style={shareCardStyles.metaRow}>
-          <Text style={shareCardStyles.dateText}>{dateStr}</Text>
-          {bet.sportsbook ? (
-            <>
-              <View style={shareCardStyles.dot} />
-              <Text style={shareCardStyles.bookText}>{bet.sportsbook}</Text>
-            </>
-          ) : null}
-          {bet.league ? (
-            <>
-              <View style={shareCardStyles.dot} />
-              <Text style={shareCardStyles.leagueText}>{bet.league}</Text>
-            </>
-          ) : null}
-        </View>
-        <View style={[shareCardStyles.statusChip, { borderColor: statusColor + '55', backgroundColor: statusColor + '1A' }]}>
-          <Text style={[shareCardStyles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-        </View>
-      </View>
-
-      <View style={shareCardStyles.amountOddsRow}>
-        <Text style={shareCardStyles.amountText}>
-          {privacyMode ? '••• to win •••' : `$${fmt(bet.amount)} to win $${fmt(bet.toWin)}`}
-        </Text>
-        <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
-        {bet.isFreeBet && (
-          <View style={shareCardStyles.freeBadge}>
-            <Text style={shareCardStyles.freeBadgeText}>FREE BET</Text>
-          </View>
-        )}
-      </View>
-
-      <View style={shareCardStyles.parlayLegs}>
-        {isParlay ? (
-          bet.parlayLegs!.map((leg) => {
-            const legColor = leg.status === 'win' ? Colors.win
-              : leg.status === 'loss' ? Colors.loss
-              : leg.status === 'push' ? Colors.push
-              : Colors.textMuted;
-            return (
-              <View key={leg.id} style={shareCardStyles.legRow}>
-                <View style={[shareCardStyles.legDot, { backgroundColor: legColor }]} />
-                <Text style={shareCardStyles.legText} numberOfLines={1}>
-                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                </Text>
-              </View>
-            );
-          })
-        ) : (
-          <View style={shareCardStyles.legRow}>
-            <View style={[shareCardStyles.legDot, { backgroundColor: singleLegColor }]} />
-            <Text style={shareCardStyles.legText} numberOfLines={1}>
-              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-            </Text>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
-
 const shareCardStyles = StyleSheet.create({
   card: {
     borderRadius: 14,
@@ -179,20 +100,20 @@ const shareCardStyles = StyleSheet.create({
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: Colors.textMuted,
+    backgroundColor: '#64748B',
   },
   dateText: {
-    color: Colors.textMuted,
+    color: '#94A3B8',
     fontSize: 11,
     fontWeight: '500' as const,
   },
   bookText: {
-    color: Colors.textMuted,
+    color: '#94A3B8',
     fontSize: 11,
     fontWeight: '500' as const,
   },
   leagueText: {
-    color: Colors.textMuted,
+    color: '#94A3B8',
     fontSize: 11,
     fontWeight: '500' as const,
   },
@@ -219,13 +140,13 @@ const shareCardStyles = StyleSheet.create({
     fontWeight: '700' as const,
   },
   oddsText: {
-    color: Colors.gradientTeal,
+    color: '#00B2A9',
     fontSize: 14,
     fontWeight: '700' as const,
     letterSpacing: 0.2,
   },
   freeBadge: {
-    backgroundColor: Colors.gradientFuschia,
+    backgroundColor: '#EF426F',
     paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 4,
@@ -258,7 +179,200 @@ const shareCardStyles = StyleSheet.create({
   },
 });
 
+function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
+  const Colors = useColors();
+  const d = new Date(bet.date);
+  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
+  const statusColor = getStatusColor(bet.status, Colors);
+  const statusLabel = getStatusLabel(bet.status);
+  const cardBg = getCardTint(bet.status);
+  const cardBorder = getCardBorder(bet.status);
+
+  const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
+  const singleLegColor = getStatusColor(bet.status, Colors);
+
+  return (
+    <View style={[
+      shareCardStyles.card,
+      { backgroundColor: cardBg, borderColor: cardBorder },
+      !isLast && shareCardStyles.cardNotLast,
+    ]}>
+      <View style={shareCardStyles.topRow}>
+        <View style={shareCardStyles.metaRow}>
+          <Text style={shareCardStyles.dateText}>{dateStr}</Text>
+          {bet.sportsbook ? (
+            <><View style={shareCardStyles.dot} /><Text style={shareCardStyles.bookText}>{bet.sportsbook}</Text></>
+          ) : null}
+          {bet.league ? (
+            <><View style={shareCardStyles.dot} /><Text style={shareCardStyles.leagueText}>{bet.league}</Text></>
+          ) : null}
+        </View>
+        <View style={[shareCardStyles.statusChip, { borderColor: statusColor + '55', backgroundColor: statusColor + '1A' }]}>
+          <Text style={[shareCardStyles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+        </View>
+      </View>
+
+      <View style={shareCardStyles.amountOddsRow}>
+        <Text style={shareCardStyles.amountText}>
+          {privacyMode ? '••• to win •••' : `$${fmt(bet.amount)} to win $${fmt(bet.toWin)}`}
+        </Text>
+        <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
+        {bet.isFreeBet && (
+          <View style={shareCardStyles.freeBadge}>
+            <Text style={shareCardStyles.freeBadgeText}>FREE BET</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={shareCardStyles.parlayLegs}>
+        {isParlay ? (
+          bet.parlayLegs!.map((leg) => {
+            const legColor = getStatusColor(leg.status, Colors);
+            return (
+              <View key={leg.id} style={shareCardStyles.legRow}>
+                <View style={[shareCardStyles.legDot, { backgroundColor: legColor }]} />
+                <Text style={shareCardStyles.legText} numberOfLines={1}>
+                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                </Text>
+              </View>
+            );
+          })
+        ) : (
+          <View style={shareCardStyles.legRow}>
+            <View style={[shareCardStyles.legDot, { backgroundColor: singleLegColor }]} />
+            <Text style={shareCardStyles.legText} numberOfLines={1}>
+              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    header: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: C.border,
+    },
+    headerTitle: {
+      color: C.textPrimary,
+      fontSize: 17,
+      fontWeight: '700' as const,
+    },
+    headerActions: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+    },
+    privacyBtn: {
+      padding: 4,
+    },
+    closeBtn: {
+      padding: 4,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    captureContainer: {
+      backgroundColor: '#0A0E1A',
+      borderRadius: 20,
+      overflow: 'hidden' as const,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: '#232847',
+    },
+    brandHeader: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 14,
+      backgroundColor: '#161B2E',
+      borderBottomWidth: 1,
+      borderBottomColor: '#232847',
+    },
+    brandRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+    },
+    brandName: {
+      color: '#00B2A9',
+      fontSize: 13,
+      fontWeight: '900' as const,
+      letterSpacing: 2.5,
+    },
+    brandDot: {
+      width: 3,
+      height: 3,
+      borderRadius: 1.5,
+      backgroundColor: '#64748B',
+    },
+    brandSub: {
+      color: '#64748B',
+      fontSize: 11,
+      fontWeight: '500' as const,
+      letterSpacing: 0.3,
+    },
+    brandDate: {
+      color: '#64748B',
+      fontSize: 11,
+      fontWeight: '500' as const,
+    },
+    betsContainer: {
+      padding: 14,
+    },
+    captureFooter: {
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: '#232847',
+      alignItems: 'center' as const,
+      backgroundColor: '#161B2E',
+    },
+    footerText: {
+      color: '#64748B',
+      fontSize: 10,
+      fontWeight: '600' as const,
+      letterSpacing: 1.2,
+    },
+    exportBtn: {
+      backgroundColor: C.gradientTeal,
+      paddingVertical: 15,
+      borderRadius: 14,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      flexDirection: 'row' as const,
+      gap: 8,
+    },
+    exportBtnDisabled: {
+      opacity: 0.6,
+    },
+    exportBtnText: {
+      color: C.white,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      letterSpacing: 0.3,
+    },
+  });
+}
+
 export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const captureViewRef = useRef<View>(null);
   const [exporting, setExporting] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
@@ -366,10 +480,10 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
             testID="export-btn"
           >
             {exporting ? (
-              <ActivityIndicator color={Colors.background} size="small" />
+              <ActivityIndicator color={Colors.white} size="small" />
             ) : (
               <>
-                <Share2 size={16} color={Colors.background} />
+                <Share2 size={16} color={Colors.white} />
                 <Text style={styles.exportBtnText}>Share as Image</Text>
               </>
             )}
@@ -379,121 +493,3 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  headerTitle: {
-    color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700' as const,
-  },
-  headerActions: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-  },
-  privacyBtn: {
-    padding: 4,
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  captureContainer: {
-    backgroundColor: '#0A0E1A',
-    borderRadius: 20,
-    overflow: 'hidden' as const,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  brandHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
-    backgroundColor: '#161B2E',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  brandRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 6,
-  },
-  brandName: {
-    color: Colors.gradientTeal,
-    fontSize: 13,
-    fontWeight: '900' as const,
-    letterSpacing: 2.5,
-  },
-  brandDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: Colors.textMuted,
-  },
-  brandSub: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '500' as const,
-    letterSpacing: 0.3,
-  },
-  brandDate: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '500' as const,
-  },
-  betsContainer: {
-    padding: 14,
-  },
-  captureFooter: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    alignItems: 'center' as const,
-    backgroundColor: '#161B2E',
-  },
-  footerText: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '600' as const,
-    letterSpacing: 1.2,
-  },
-  exportBtn: {
-    backgroundColor: Colors.gradientTeal,
-    paddingVertical: 15,
-    borderRadius: 14,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    flexDirection: 'row' as const,
-    gap: 8,
-  },
-  exportBtnDisabled: {
-    opacity: 0.6,
-  },
-  exportBtnText: {
-    color: Colors.background,
-    fontSize: 15,
-    fontWeight: '700' as const,
-    letterSpacing: 0.3,
-  },
-});

@@ -4,7 +4,8 @@ import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart2 } from 'lucide-react-native';
 
-import { Colors, Shadows } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import {
   calculateTotalProfit,
@@ -29,8 +30,130 @@ import ProfitCalendar from '@/components/ProfitCalendar';
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    heroCard: {
+      marginBottom: 12,
+      borderRadius: 20,
+      ...Shadows.card,
+    },
+    heroGradient: {
+      borderRadius: 20,
+      padding: 20,
+    },
+    heroSectionLabel: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+    },
+    profitValue: {
+      fontSize: 38,
+      fontWeight: '800' as const,
+      letterSpacing: -1,
+      marginBottom: 4,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginVertical: 14,
+    },
+    metricsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    metricItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+    },
+    metricDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: C.border,
+    },
+    metricLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.5,
+    },
+    metricValue: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    metricValueNeutral: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+      color: C.textPrimary,
+    },
+    statsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 16,
+    },
+    chartCard: {
+      backgroundColor: C.card,
+      borderRadius: 18,
+      padding: 18,
+      marginBottom: 12,
+      ...Shadows.card,
+    },
+    chartTitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      marginBottom: 14,
+    },
+    emptyState: {
+      alignItems: 'center',
+      paddingVertical: 60,
+      paddingHorizontal: 32,
+    },
+    emptyIcon: {
+      marginBottom: 16,
+    },
+    emptyTitle: {
+      color: C.textPrimary,
+      fontSize: 20,
+      fontWeight: '700' as const,
+      marginBottom: 8,
+    },
+    emptySubtitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    bottomSpacer: {
+      height: 40,
+    },
+    chartCenter: {
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      width: '100%' as const,
+    },
+    barChartMargin: {
+      marginTop: 12,
+    },
+  });
+}
+
 export default function DashboardScreen() {
   const { bets, settings, isLoading } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   useEffect(() => {
     if (!isLoading && !settings.onboardingComplete) {
       router.replace('/onboarding');
@@ -70,7 +193,6 @@ export default function DashboardScreen() {
   );
 
   const isPositive = totalProfit >= 0;
-
 
   return (
     <View style={styles.container}>
@@ -168,120 +290,3 @@ export default function DashboardScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  heroCard: {
-    marginBottom: 12,
-    borderRadius: 20,
-    ...Shadows.card,
-  },
-  heroGradient: {
-    borderRadius: 20,
-    padding: 20,
-  },
-  heroSectionLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  profitValue: {
-    fontSize: 38,
-    fontWeight: '800' as const,
-    letterSpacing: -1,
-    marginBottom: 4,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: 14,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  metricDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Colors.border,
-  },
-  metricLabel: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
-  },
-  metricValue: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  metricValueNeutral: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-    color: Colors.textPrimary,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  chartCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 12,
-    ...Shadows.card,
-  },
-  chartTitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-    marginBottom: 14,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 32,
-  },
-  emptyIcon: {
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700' as const,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  bottomSpacer: {
-    height: 40,
-  },
-  chartCenter: {
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    width: '100%' as const,
-  },
-  barChartMargin: {
-    marginTop: 12,
-  },
-});
