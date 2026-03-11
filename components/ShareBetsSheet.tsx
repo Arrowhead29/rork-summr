@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { X, Share2 } from 'lucide-react-native';
+import { X, Share2, Eye, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { Bet, BetResult } from '@/types/bet';
@@ -70,9 +70,10 @@ function fmt(n: number): string {
 interface BetShareCardProps {
   bet: Bet;
   isLast: boolean;
+  privacyMode: boolean;
 }
 
-function BetShareCard({ bet, isLast }: BetShareCardProps) {
+function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
   const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
   const statusColor = getStatusColor(bet.status);
@@ -80,9 +81,9 @@ function BetShareCard({ bet, isLast }: BetShareCardProps) {
   const cardBg = getCardTint(bet.status);
   const cardBorder = getCardBorder(bet.status);
 
-  const label = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0
-    ? null
-    : (bet.team ?? bet.sport);
+  const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
+
+  const singleLegColor = getStatusColor(bet.status);
 
   return (
     <View style={[
@@ -111,13 +112,21 @@ function BetShareCard({ bet, isLast }: BetShareCardProps) {
         </View>
       </View>
 
-      {label ? (
-        <Text style={shareCardStyles.teamText} numberOfLines={2}>{label}{bet.betType ? ` · ${bet.betType}` : ''}</Text>
-      ) : null}
+      <View style={shareCardStyles.amountOddsRow}>
+        <Text style={shareCardStyles.amountText}>
+          {privacyMode ? '••• to win •••' : `$${fmt(bet.amount)} to win $${fmt(bet.toWin)}`}
+        </Text>
+        <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
+        {bet.isFreeBet && (
+          <View style={shareCardStyles.freeBadge}>
+            <Text style={shareCardStyles.freeBadgeText}>FREE BET</Text>
+          </View>
+        )}
+      </View>
 
-      {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 && (
-        <View style={shareCardStyles.parlayLegs}>
-          {bet.parlayLegs.map((leg) => {
+      <View style={shareCardStyles.parlayLegs}>
+        {isParlay ? (
+          bet.parlayLegs!.map((leg) => {
             const legColor = leg.status === 'win' ? Colors.win
               : leg.status === 'loss' ? Colors.loss
               : leg.status === 'push' ? Colors.push
@@ -130,21 +139,15 @@ function BetShareCard({ bet, isLast }: BetShareCardProps) {
                 </Text>
               </View>
             );
-          })}
-        </View>
-      )}
-
-      <View style={shareCardStyles.bottomRow}>
-        <Text style={shareCardStyles.oddsText}>{formatOdds(bet.odds)}</Text>
-        {bet.isFreeBet && (
-          <View style={shareCardStyles.freeBadge}>
-            <Text style={shareCardStyles.freeBadgeText}>FREE BET</Text>
+          })
+        ) : (
+          <View style={shareCardStyles.legRow}>
+            <View style={[shareCardStyles.legDot, { backgroundColor: singleLegColor }]} />
+            <Text style={shareCardStyles.legText} numberOfLines={1}>
+              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+            </Text>
           </View>
         )}
-        <View style={{ flex: 1 }} />
-        <Text style={shareCardStyles.amountText}>
-          ${fmt(bet.amount)} to win ${fmt(bet.toWin)}
-        </Text>
       </View>
     </View>
   );
@@ -204,11 +207,35 @@ const shareCardStyles = StyleSheet.create({
     fontWeight: '800' as const,
     letterSpacing: 0.5,
   },
-  teamText: {
+  amountOddsRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    flexWrap: 'wrap' as const,
+    gap: 2,
+  },
+  amountText: {
     color: '#F1F5F9',
     fontSize: 15,
     fontWeight: '700' as const,
-    lineHeight: 20,
+  },
+  oddsText: {
+    color: Colors.gradientTeal,
+    fontSize: 14,
+    fontWeight: '700' as const,
+    letterSpacing: 0.2,
+  },
+  freeBadge: {
+    backgroundColor: Colors.gradientFuschia,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginLeft: 4,
+  },
+  freeBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '800' as const,
+    letterSpacing: 0.5,
   },
   parlayLegs: {
     gap: 4,
@@ -229,40 +256,12 @@ const shareCardStyles = StyleSheet.create({
     fontWeight: '600' as const,
     flex: 1,
   },
-  bottomRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-    marginTop: 2,
-  },
-  oddsText: {
-    color: Colors.gradientTeal,
-    fontSize: 13,
-    fontWeight: '800' as const,
-    letterSpacing: 0.3,
-  },
-  freeBadge: {
-    backgroundColor: Colors.gradientFuschia,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  freeBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '800' as const,
-    letterSpacing: 0.5,
-  },
-  amountText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500' as const,
-  },
 });
 
 export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
   const captureViewRef = useRef<View>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<boolean>(false);
+  const [privacyMode, setPrivacyMode] = useState<boolean>(false);
 
   const today = new Date();
   const dateStr = today.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -310,14 +309,27 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
     }
   }, [bets, dateStr]);
 
+  const togglePrivacy = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setPrivacyMode(prev => !prev);
+  }, []);
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.root}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Share Bets</Text>
-          <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
-            <X size={20} color={Colors.textSecondary} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable onPress={togglePrivacy} style={styles.privacyBtn} testID="share-privacy-toggle">
+              {privacyMode
+                ? <EyeOff size={19} color={Colors.gradientTeal} />
+                : <Eye size={19} color={Colors.textMuted} />
+              }
+            </Pressable>
+            <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
+              <X size={20} color={Colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -333,7 +345,12 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
 
             <View style={styles.betsContainer}>
               {bets.map((bet, idx) => (
-                <BetShareCard key={bet.id} bet={bet} isLast={idx === bets.length - 1} />
+                <BetShareCard
+                  key={bet.id}
+                  bet={bet}
+                  isLast={idx === bets.length - 1}
+                  privacyMode={privacyMode}
+                />
               ))}
             </View>
 
@@ -381,6 +398,14 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontSize: 17,
     fontWeight: '700' as const,
+  },
+  headerActions: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+  },
+  privacyBtn: {
+    padding: 4,
   },
   closeBtn: {
     padding: 4,
