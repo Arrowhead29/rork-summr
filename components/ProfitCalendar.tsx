@@ -183,6 +183,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                   isToday && styles.todayCell,
                   isWin && styles.winCell,
                   isLoss && styles.lossCell,
+                  isZero && styles.zeroCell,
                 ]}
               >
                 <Text style={[
@@ -190,6 +191,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                   isToday && styles.todayDayNum,
                   isWin && styles.winDayNum,
                   isLoss && styles.lossDayNum,
+                  isZero && styles.zeroDayNum,
                 ]}>
                   {day}
                 </Text>
@@ -304,7 +306,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,178,169,0.12)',
   },
   lossCell: {
-    backgroundColor: 'rgba(223,28,121,0.12)',
+    backgroundColor: 'rgba(239,66,111,0.12)',
+  },
+  zeroCell: {
+    backgroundColor: 'rgba(100,116,139,0.15)',
   },
   dayNum: {
     color: Colors.textSecondary,
@@ -321,6 +326,9 @@ const styles = StyleSheet.create({
   },
   lossDayNum: {
     color: Colors.loss,
+  },
+  zeroDayNum: {
+    color: Colors.textMuted,
   },
   profitText: {
     fontSize: 8,
