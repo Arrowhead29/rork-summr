@@ -65,7 +65,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasLifetimeUnlock: false,
   subscriptionActive: false,
   onboardingComplete: false,
-  enabledLeagues: ['NFL', 'NCAA Football', 'NBA', 'NCAAM Basketball', 'MLB', 'NHL'],
+  enabledLeagues: ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'WBC', 'NHL'],
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
 };
