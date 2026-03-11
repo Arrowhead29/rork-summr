@@ -10,7 +10,9 @@ interface BetCardProps {
   trackingMode: 'dollars' | 'units';
   unitSize: number;
   onPress: () => void;
+  onLongPress?: () => void;
   privacyMode?: boolean;
+  reorderMode?: boolean;
 }
 
 function getCardTint(status: BetResult): string {
@@ -31,7 +33,7 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-export default React.memo(function BetCard({ bet, onPress, privacyMode = false }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false }: BetCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -48,8 +50,12 @@ export default React.memo(function BetCard({ bet, onPress, privacyMode = false }
   };
 
   const handleLongPress = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    onPress();
+    if (onLongPress) {
+      onLongPress();
+    } else {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      onPress();
+    }
   };
 
   const d = new Date(bet.date);
@@ -77,11 +83,11 @@ export default React.memo(function BetCard({ bet, onPress, privacyMode = false }
 
   return (
     <Pressable
-      onPress={handlePress}
-      onLongPress={handleLongPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      delayLongPress={400}
+      onPress={reorderMode ? undefined : handlePress}
+      onLongPress={reorderMode ? undefined : handleLongPress}
+      onPressIn={reorderMode ? undefined : handlePressIn}
+      onPressOut={reorderMode ? undefined : handlePressOut}
+      delayLongPress={500}
       testID={`bet-card-${bet.id}`}
     >
       <Animated.View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, transform: [{ scale: scaleAnim }] }]}>

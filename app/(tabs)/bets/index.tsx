@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, GripVertical, ArrowUpDown, Eye, EyeOff } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
@@ -214,6 +214,11 @@ export default function BetsScreen() {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode]);
 
+  const handleBetLongPress = useCallback((_bet: Bet) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setReorderMode(true);
+  }, []);
+
   const handleStatusFilter = useCallback((value: BetResult | 'all') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStatusFilter(value);
@@ -402,19 +407,18 @@ export default function BetsScreen() {
             />
           </Pressable>
 
-          <Pressable
-            style={[styles.reorderToggleBtn, reorderMode && styles.reorderToggleBtnActive]}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setReorderMode(r => !r);
-            }}
-            testID="reorder-toggle"
-          >
-            <ArrowUpDown size={13} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
-            <Text style={[styles.reorderToggleText, reorderMode && styles.reorderToggleTextActive]}>
-              {reorderMode ? 'Done' : 'Reorder'}
-            </Text>
-          </Pressable>
+          {reorderMode && (
+            <Pressable
+              style={styles.reorderDoneBtn}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setReorderMode(false);
+              }}
+              testID="reorder-done"
+            >
+              <Text style={styles.reorderDoneText}>Done</Text>
+            </Pressable>
+          )}
         </View>
 
         {filtersExpanded && (
@@ -511,25 +515,22 @@ export default function BetsScreen() {
                     {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
                       <View style={styles.dropIndicator} />
                     )}
-                    <Animated.View style={[
-                      styles.betRowInner,
-                      isDragging && styles.betRowDragging,
-                    ]}>
-                      {reorderMode && (
-                        <View
-                          {...(pr?.panHandlers ?? {})}
-                          style={styles.dragHandle}
-                        >
-                          <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
-                        </View>
-                      )}
+                    <Animated.View
+                      style={[
+                        styles.betRowInner,
+                        isDragging && styles.betRowDragging,
+                      ]}
+                      {...(pr?.panHandlers ?? {})}
+                    >
                       <View style={styles.betCardWrap}>
                         <BetCard
                           bet={bet}
                           trackingMode={settings.trackingMode}
                           unitSize={settings.unitSize}
                           onPress={() => handleBetPress(bet)}
+                          onLongPress={() => handleBetLongPress(bet)}
                           privacyMode={privacyMode}
+                          reorderMode={reorderMode}
                         />
                       </View>
                     </Animated.View>
@@ -576,28 +577,18 @@ const styles = StyleSheet.create({
   filtersToggleTextActive: {
     color: Colors.gradientTeal,
   },
-  reorderToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+  reorderDoneBtn: {
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  reorderToggleBtnActive: {
-    borderColor: Colors.gradientTeal,
     backgroundColor: Colors.cardLight,
+    borderWidth: 1.5,
+    borderColor: Colors.gradientTeal,
   },
-  reorderToggleText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
-  reorderToggleTextActive: {
+  reorderDoneText: {
     color: Colors.gradientTeal,
+    fontSize: 12,
+    fontWeight: '700' as const,
   },
   filtersContainer: {
     gap: 2,
@@ -716,13 +707,7 @@ const styles = StyleSheet.create({
   betCardWrap: {
     flex: 1,
   },
-  dragHandle: {
-    paddingRight: 8,
-    paddingVertical: 8,
-    paddingLeft: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+
   dropIndicator: {
     height: 2,
     backgroundColor: Colors.gradientTeal,
