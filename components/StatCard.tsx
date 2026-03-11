@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Colors } from '@/constants/colors';
+import { Colors, Shadows } from '@/constants/colors';
 
 interface StatCardProps {
   label: string;
@@ -25,6 +25,7 @@ const styles = StyleSheet.create({
     padding: 14,
     alignItems: 'center',
     gap: 4,
+    ...Shadows.subtle,
   },
   value: {
     color: Colors.textPrimary,

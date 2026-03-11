@@ -5,7 +5,7 @@ import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff, Share2 } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { Colors, Shadows } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
@@ -655,6 +655,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardLight,
     borderWidth: 1.5,
     borderColor: Colors.gradientTeal,
+    ...Shadows.subtle,
   },
   reorderDoneText: {
     color: Colors.gradientTeal,
@@ -692,6 +693,8 @@ const styles = StyleSheet.create({
   },
   profitCardWrap: {
     marginBottom: 12,
+    borderRadius: 20,
+    ...Shadows.card,
   },
   privacyModeContent: {
     paddingVertical: 8,
@@ -732,6 +735,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     width: '100%' as const,
     justifyContent: 'center' as const,
+    ...Shadows.button,
   },
   shareBarBtnText: {
     color: Colors.background,

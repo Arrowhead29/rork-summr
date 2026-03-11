@@ -4,7 +4,7 @@ import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart2 } from 'lucide-react-native';
 
-import { Colors } from '@/constants/colors';
+import { Colors, Shadows } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import {
   calculateTotalProfit,
@@ -179,6 +179,8 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     marginBottom: 12,
+    borderRadius: 20,
+    ...Shadows.card,
   },
   heroGradient: {
     borderRadius: 20,
@@ -243,6 +245,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
     marginBottom: 12,
+    ...Shadows.card,
   },
   chartTitle: {
     color: Colors.textSecondary,

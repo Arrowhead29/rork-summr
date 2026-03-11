@@ -4,7 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
-import { Colors } from '@/constants/colors';
+import { Colors, Shadows } from '@/constants/colors';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DefaultTab } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
@@ -420,6 +420,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     borderWidth: 1,
     borderColor: Colors.gradientTeal + '40',
+    ...Shadows.card,
   },
   proLeft: {
     flexDirection: 'row',
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: 16,
     marginBottom: 24,
-    overflow: 'hidden',
+    ...Shadows.card,
   },
   menuRow: {
     flexDirection: 'row',
