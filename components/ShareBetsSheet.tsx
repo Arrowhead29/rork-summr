@@ -228,7 +228,18 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
         )}
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
           <Text style={shareCardStyles.amountText}>
-            {privacyMode ? '••• to win •••' : ('
+            {privacyMode ? '••• to win •••' : `\${fmt(bet.amount)} to win \${fmt(bet.toWin)}`}
+          </Text>
+          {!privacyMode && (
+            <Text style={shareCardStyles.oddsText}>({formatOdds(bet.odds)})</Text>
+          )}
+        </View>
+        {bet.note ? (
+          <View style={[shareCardStyles.notesBadge, { backgroundColor: '#F47B20' }]}>
+            <Text style={[shareCardStyles.notesBadgeText, { color: Colors.background }]} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
+          </View>
+        ) : null}
+      </View>
 
       <View style={shareCardStyles.parlayLegs}>
         {isParlay ? (
