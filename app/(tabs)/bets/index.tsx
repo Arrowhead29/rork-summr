@@ -737,23 +737,25 @@ export default function BetsScreen() {
           <View style={styles.noDataTopSection}>
             {profitCard}
           </View>
-          <View style={styles.emptyMainContent}>
-            <View style={styles.emptyIconWrapper}>
-              <LinearGradient
-                colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
-                style={styles.emptyIconBg}
-              >
-                <Ticket size={36} color={Colors.gradientTeal} />
-              </LinearGradient>
+          <View style={styles.emptyOverlay} pointerEvents="none">
+            <View style={styles.emptyMainContent}>
+              <View style={styles.emptyIconWrapper}>
+                <LinearGradient
+                  colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                  style={styles.emptyIconBg}
+                >
+                  <Ticket size={36} color={Colors.gradientTeal} />
+                </LinearGradient>
+              </View>
+              <Text style={styles.emptyTitle}>No Bets Yet</Text>
+              <Text style={styles.emptySubtitle}>Start tracking your bets{'\n'}to see your performance</Text>
             </View>
-            <Text style={styles.emptyTitle}>No Bets Yet</Text>
-            <Text style={styles.emptySubtitle}>Start tracking your bets{'\n'}to see your performance</Text>
-          </View>
-          <View style={styles.emptyHintContainer}>
-            <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
-            <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
-              <ChevronDown size={20} color={Colors.gradientTeal} />
-            </Animated.View>
+            <View style={styles.emptyHintContainer}>
+              <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+                <ChevronDown size={20} color={Colors.gradientTeal} />
+              </Animated.View>
+            </View>
           </View>
         </View>
       ) : (
