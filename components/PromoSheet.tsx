@@ -50,7 +50,7 @@ function makeStyles(C: ColorScheme) {
     },
     sheetContainer: {
       maxHeight: '90%',
-      backgroundColor: C.card,
+      backgroundColor: C.background,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
     },
@@ -179,7 +179,7 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'flex-end',
     },
     modalContent: {
-      backgroundColor: C.backgroundLight,
+      backgroundColor: C.background,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
       maxHeight: '70%',

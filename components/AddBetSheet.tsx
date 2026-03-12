@@ -58,7 +58,7 @@ function makeStyles(C: ColorScheme) {
     },
     sheetContainer: {
       maxHeight: '92%',
-      backgroundColor: C.card,
+      backgroundColor: C.background,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
     },
@@ -160,7 +160,7 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       alignSelf: 'center',
       paddingHorizontal: 16,
       paddingVertical: 10,
@@ -215,7 +215,7 @@ function makeStyles(C: ColorScheme) {
     savedLegRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       borderRadius: 10,
       paddingVertical: 12,
       paddingHorizontal: 14,
@@ -329,7 +329,7 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'flex-end',
     },
     modalContent: {
-      backgroundColor: C.card,
+      backgroundColor: C.background,
       borderTopLeftRadius: 20,
       borderTopRightRadius: 20,
       paddingBottom: 40,
@@ -395,7 +395,7 @@ function makeStyles(C: ColorScheme) {
       fontWeight: '600' as const,
     },
     datePickerContent: {
-      backgroundColor: C.card,
+      backgroundColor: C.background,
       borderTopLeftRadius: 20,
       borderTopRightRadius: 20,
       paddingBottom: 40,

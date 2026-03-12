@@ -51,7 +51,7 @@ function makeStyles(C: ColorScheme) {
       right: 0,
       bottom: 0,
       maxHeight: '90%',
-      backgroundColor: C.card,
+      backgroundColor: C.background,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
       overflow: 'hidden',
@@ -111,7 +111,7 @@ function makeStyles(C: ColorScheme) {
       opacity: 0.4,
     },
     profitCard: {
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       borderRadius: 16,
       padding: 20,
       alignItems: 'center',
@@ -127,13 +127,13 @@ function makeStyles(C: ColorScheme) {
       fontWeight: '800' as const,
     },
     detailsCard: {
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       borderRadius: 16,
       padding: 16,
       marginBottom: 12,
     },
     noteCard: {
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       borderRadius: 16,
       padding: 16,
       marginBottom: 12,
@@ -150,7 +150,7 @@ function makeStyles(C: ColorScheme) {
       lineHeight: 20,
     },
     legsCard: {
-      backgroundColor: C.cardLight,
+      backgroundColor: C.card,
       borderRadius: 16,
       padding: 16,
       marginBottom: 12,
