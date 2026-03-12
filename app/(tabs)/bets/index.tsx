@@ -325,6 +325,7 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center' as const,
       paddingHorizontal: 40,
       gap: 12,
+      paddingTop: 60,
     },
     emptyIconWrapper: {
       marginBottom: 8,
@@ -348,8 +349,11 @@ function makeStyles(C: ColorScheme) {
       lineHeight: 22,
     },
     emptyHintContainer: {
+      position: 'absolute' as const,
+      bottom: 20,
+      left: 0,
+      right: 0,
       alignItems: 'center' as const,
-      paddingBottom: 20,
       gap: 4,
     },
     emptyHintText: {
