@@ -3,7 +3,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { View } from "react-native";
+
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppProvider } from "@/providers/AppProvider";
@@ -34,25 +34,22 @@ function RootLayoutNav() {
   );
 }
 
+const DARK_GRADIENT_COLORS: [string, string, string] = ['#0A0E1A', '#0A0E1A', '#0A0E1A'];
+
 function AppShell() {
   const isDark = useIsDark();
+  const gradientColors = isDark ? DARK_GRADIENT_COLORS : LIGHT_GRADIENT_COLORS;
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />
-      {isDark ? (
-        <View style={{ flex: 1, backgroundColor: '#0A0E1A' }}>
-          <RootLayoutNav />
-        </View>
-      ) : (
-        <LinearGradient
-          colors={LIGHT_GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={{ flex: 1 }}
-        >
-          <RootLayoutNav />
-        </LinearGradient>
-      )}
+      <LinearGradient
+        colors={gradientColors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={{ flex: 1 }}
+      >
+        <RootLayoutNav />
+      </LinearGradient>
     </>
   );
 }
