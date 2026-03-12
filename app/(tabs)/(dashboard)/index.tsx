@@ -238,90 +238,54 @@ export default function DashboardScreen() {
 
   const isPositive = totalProfit >= 0;
 
+  const heroCard = (
+    <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
+      <LinearGradient
+        colors={[Colors.cardLight, Colors.card]}
+        style={styles.heroGradient}
+      >
+        <Text style={styles.heroSectionLabel}>All-Time Net</Text>
+        <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
+          {fmt(totalProfit)}
+        </Text>
+
+        <View style={styles.divider} />
+
+        <View style={styles.metricsRow}>
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Today's Net</Text>
+            <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
+              {fmt(todayProfit)}
+            </Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Open Wagers</Text>
+            <Text style={styles.metricValueNeutral}>
+              {fmt(openWagers, false)}
+            </Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Potential</Text>
+            <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
+              {fmt(potentialPayout, false)}
+            </Text>
+          </View>
+        </View>
+      </LinearGradient>
+    </Animated.View>
+  );
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Dashboard', headerShown: true }} />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
-          <LinearGradient
-            colors={[Colors.cardLight, Colors.card]}
-            style={styles.heroGradient}
-          >
-            <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-            <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
-              {fmt(totalProfit)}
-            </Text>
 
-            <View style={styles.divider} />
-
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Today's Net</Text>
-                <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
-                  {fmt(todayProfit)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Open Wagers</Text>
-                <Text style={styles.metricValueNeutral}>
-                  {fmt(openWagers, false)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Potential</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {fmt(potentialPayout, false)}
-                </Text>
-              </View>
-            </View>
-          </LinearGradient>
-        </Animated.View>
-
-        {bets.length > 0 && (
-          <>
-            <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
-              <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
-              <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-              <StatCard label="Bets" value={totalCount.toLocaleString()} />
-            </Animated.View>
-
-            <ProfitCalendar
-              bets={bets}
-              trackingMode={settings.trackingMode}
-              unitSize={settings.unitSize}
-            />
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit Over Time</Text>
-              <View style={styles.chartCenter}>
-                <LineChart data={profitOverTime} width={CHART_W} height={180} />
-              </View>
-            </View>
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit by League</Text>
-              <View style={[styles.chartCenter, styles.barChartMargin]}>
-                <BarChart data={leagueBarData} width={CHART_W} height={160} />
-              </View>
-            </View>
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>League Distribution</Text>
-              <DonutChart data={leagueDistribution} size={180} />
-            </View>
-
-            <View style={styles.bottomSpacer} />
-          </>
-        )}
-      </ScrollView>
-
-      {bets.length === 0 && (
-        <View style={styles.emptyOverlay} pointerEvents="none">
+      {bets.length === 0 ? (
+        <View style={{ flex: 1 }}>
+          <View style={styles.scrollContent}>
+            {heroCard}
+          </View>
           <View style={styles.emptyMainContent}>
             <View style={styles.emptyIconWrapper}>
               <LinearGradient
@@ -341,6 +305,46 @@ export default function DashboardScreen() {
             </Animated.View>
           </View>
         </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {heroCard}
+
+          <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
+            <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
+            <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
+            <StatCard label="Bets" value={totalCount.toLocaleString()} />
+          </Animated.View>
+
+          <ProfitCalendar
+            bets={bets}
+            trackingMode={settings.trackingMode}
+            unitSize={settings.unitSize}
+          />
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Profit Over Time</Text>
+            <View style={styles.chartCenter}>
+              <LineChart data={profitOverTime} width={CHART_W} height={180} />
+            </View>
+          </View>
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Profit by League</Text>
+            <View style={[styles.chartCenter, styles.barChartMargin]}>
+              <BarChart data={leagueBarData} width={CHART_W} height={160} />
+            </View>
+          </View>
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>League Distribution</Text>
+            <DonutChart data={leagueDistribution} size={180} />
+          </View>
+
+          <View style={styles.bottomSpacer} />
+        </ScrollView>
       )}
     </View>
   );
