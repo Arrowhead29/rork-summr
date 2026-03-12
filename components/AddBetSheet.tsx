@@ -160,7 +160,7 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      backgroundColor: C.card,
+      backgroundColor: C.inputBg,
       alignSelf: 'center',
       paddingHorizontal: 16,
       paddingVertical: 10,
