@@ -47,21 +47,21 @@ function getStatusLabel(status: BetResult): string {
   }
 }
 
-function getCardTint(status: BetResult): string {
+function getCardTint(status: BetResult, C: ColorScheme): string {
   switch (status) {
-    case 'win': return 'rgba(0, 178, 169, 0.10)';
-    case 'loss': return 'rgba(239, 66, 111, 0.10)';
-    case 'push': return 'rgba(255, 130, 0, 0.10)';
-    default: return '#161B2E';
+    case 'win': return C.winBg;
+    case 'loss': return C.lossBg;
+    case 'push': return C.pushBg;
+    default: return C.card;
   }
 }
 
-function getCardBorder(status: BetResult): string {
+function getCardBorder(status: BetResult, C: ColorScheme): string {
   switch (status) {
-    case 'win': return 'rgba(0, 178, 169, 0.32)';
-    case 'loss': return 'rgba(239, 66, 111, 0.32)';
-    case 'push': return 'rgba(255, 130, 0, 0.32)';
-    default: return 'transparent';
+    case 'win': return C.win + '55';
+    case 'loss': return C.loss + '55';
+    case 'push': return C.push + '55';
+    default: return C.border;
   }
 }
 
@@ -80,127 +80,130 @@ interface BetShareCardProps {
   privacyMode: boolean;
 }
 
-const shareCardStyles = StyleSheet.create({
-  card: {
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    gap: 8,
-  },
-  cardNotLast: {
-    marginBottom: 10,
-  },
-  topRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-  },
-  metaRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 5,
-    flex: 1,
-    marginRight: 8,
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#64748B',
-  },
-  dateText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '500' as const,
-  },
-  bookText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '500' as const,
-  },
-  leagueText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '500' as const,
-  },
-  statusChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-    borderWidth: 1,
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '800' as const,
-    letterSpacing: 0.5,
-  },
-  amountOddsRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 2,
-  },
-  amountText: {
-    color: '#94A3B8',
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  oddsText: {
-    color: '#00B2A9',
-    fontSize: 14,
-    fontWeight: '700' as const,
-    letterSpacing: 0.2,
-  },
-  freeBadge: {
-    backgroundColor: '#EF426F',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-    marginRight: 6,
-  },
-  freeBadgeText: {
-    fontSize: 9,
-    fontWeight: '700' as const,
-  },
-  notesBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-    marginLeft: 4,
-    maxWidth: 120,
-  },
-  notesBadgeText: {
-    fontSize: 9,
-    fontWeight: '700' as const,
-  },
-  parlayLegs: {
-    gap: 4,
-  },
-  legRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 7,
-  },
-  legDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  legText: {
-    color: '#F1F5F9',
-    fontSize: 13,
-    fontWeight: '600' as const,
-    flex: 1,
-  },
-});
+function makeShareCardStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    card: {
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: 1,
+      gap: 8,
+    },
+    cardNotLast: {
+      marginBottom: 10,
+    },
+    topRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+    },
+    metaRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 5,
+      flex: 1,
+      marginRight: 8,
+    },
+    dot: {
+      width: 3,
+      height: 3,
+      borderRadius: 1.5,
+      backgroundColor: C.textMuted,
+    },
+    dateText: {
+      color: C.textSecondary,
+      fontSize: 11,
+      fontWeight: '500' as const,
+    },
+    bookText: {
+      color: C.textSecondary,
+      fontSize: 11,
+      fontWeight: '500' as const,
+    },
+    leagueText: {
+      color: C.textSecondary,
+      fontSize: 11,
+      fontWeight: '500' as const,
+    },
+    statusChip: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 7,
+      borderWidth: 1,
+    },
+    statusText: {
+      fontSize: 10,
+      fontWeight: '800' as const,
+      letterSpacing: 0.5,
+    },
+    amountOddsRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 2,
+    },
+    amountText: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    oddsText: {
+      color: C.gradientTeal,
+      fontSize: 14,
+      fontWeight: '700' as const,
+      letterSpacing: 0.2,
+    },
+    freeBadge: {
+      backgroundColor: C.gradientFuschia,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+      marginRight: 6,
+    },
+    freeBadgeText: {
+      fontSize: 9,
+      fontWeight: '700' as const,
+    },
+    notesBadge: {
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+      marginLeft: 4,
+      maxWidth: 120,
+    },
+    notesBadgeText: {
+      fontSize: 9,
+      fontWeight: '700' as const,
+    },
+    parlayLegs: {
+      gap: 4,
+    },
+    legRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 7,
+    },
+    legDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+    },
+    legText: {
+      color: C.textPrimary,
+      fontSize: 13,
+      fontWeight: '600' as const,
+      flex: 1,
+    },
+  });
+}
 
 function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
   const Colors = useColors();
+  const shareCardStyles = useMemo(() => makeShareCardStyles(Colors), [Colors]);
   const d = new Date(bet.date);
   const dateStr = String(d.getMonth() + 1) + '/' + String(d.getDate()) + '/' + String(d.getFullYear()).slice(-2);
   const statusColor = getStatusColor(bet.status, Colors);
   const statusLabel = getStatusLabel(bet.status);
-  const cardBg = getCardTint(bet.status);
-  const cardBorder = getCardBorder(bet.status);
+  const cardBg = getCardTint(bet.status, Colors);
+  const cardBorder = getCardBorder(bet.status, Colors);
 
   const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
   const singleLegColor = getStatusColor(bet.status, Colors);
@@ -243,7 +246,7 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
           )}
         </View>
         {bet.note ? (
-          <View style={[shareCardStyles.notesBadge, { backgroundColor: '#F47B20' }]}>
+          <View style={[shareCardStyles.notesBadge, { backgroundColor: Colors.gradientOrange }]}>
             <Text style={[shareCardStyles.notesBadgeText, { color: Colors.background }]} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
           </View>
         ) : null}
@@ -328,12 +331,12 @@ function makeStyles(C: ColorScheme) {
       paddingBottom: 48,
     },
     captureContainer: {
-      backgroundColor: '#0A0E1A',
+      backgroundColor: C.background,
       borderRadius: 20,
       overflow: 'hidden' as const,
       marginBottom: 16,
       borderWidth: 1,
-      borderColor: '#232847',
+      borderColor: C.border,
     },
     brandHeader: {
       flexDirection: 'row' as const,
@@ -342,9 +345,9 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: 18,
       paddingTop: 16,
       paddingBottom: 14,
-      backgroundColor: '#161B2E',
+      backgroundColor: C.card,
       borderBottomWidth: 1,
-      borderBottomColor: '#232847',
+      borderBottomColor: C.border,
     },
     brandRow: {
       flexDirection: 'row' as const,
@@ -361,16 +364,16 @@ function makeStyles(C: ColorScheme) {
       width: 3,
       height: 3,
       borderRadius: 1.5,
-      backgroundColor: '#64748B',
+      backgroundColor: C.textMuted,
     },
     brandSub: {
-      color: '#64748B',
+      color: C.textMuted,
       fontSize: 11,
       fontWeight: '500' as const,
       letterSpacing: 0.3,
     },
     brandDate: {
-      color: '#64748B',
+      color: C.textMuted,
       fontSize: 11,
       fontWeight: '500' as const,
     },
@@ -381,12 +384,12 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: 18,
       paddingVertical: 10,
       borderTopWidth: 1,
-      borderTopColor: '#232847',
+      borderTopColor: C.border,
       alignItems: 'center' as const,
-      backgroundColor: '#161B2E',
+      backgroundColor: C.card,
     },
     footerText: {
-      color: '#64748B',
+      color: C.textMuted,
       fontSize: 10,
       fontWeight: '600' as const,
       letterSpacing: 1.2,

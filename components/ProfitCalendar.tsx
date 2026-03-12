@@ -142,13 +142,13 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: 'rgba(244,123,32,0.08)',
     },
     winCell: {
-      backgroundColor: 'rgba(0,178,169,0.12)',
+      backgroundColor: C.winBg,
     },
     lossCell: {
-      backgroundColor: 'rgba(239,66,111,0.12)',
+      backgroundColor: C.lossBg,
     },
     zeroCell: {
-      backgroundColor: 'rgba(100,116,139,0.15)',
+      backgroundColor: C.pendingBg,
     },
     dayNum: {
       color: C.textSecondary,

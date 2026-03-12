@@ -18,6 +18,8 @@ export type ColorScheme = {
   pending: string;
   pendingBg: string;
 
+  chipActiveBg: string;
+
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
@@ -56,6 +58,8 @@ export const DarkColors: ColorScheme = {
   pending: '#64748B',
   pendingBg: 'rgba(100, 116, 139, 0.12)',
 
+  chipActiveBg: 'rgba(0, 178, 169, 0.14)',
+
   textPrimary: '#F1F5F9',
   textSecondary: '#94A3B8',
   textMuted: '#64748B',
@@ -86,13 +90,15 @@ export const LightColors: ColorScheme = {
   gradientOrange: '#FF8200',
 
   win: '#00948C',
-  winBg: 'rgba(0, 148, 140, 0.10)',
+  winBg: 'rgba(0, 148, 140, 0.20)',
   loss: '#D63860',
-  lossBg: 'rgba(214, 56, 96, 0.10)',
+  lossBg: 'rgba(214, 56, 96, 0.20)',
   push: '#D96B00',
-  pushBg: 'rgba(217, 107, 0, 0.10)',
+  pushBg: 'rgba(217, 107, 0, 0.20)',
   pending: '#64748B',
-  pendingBg: 'rgba(100, 116, 139, 0.10)',
+  pendingBg: 'rgba(100, 116, 139, 0.20)',
+
+  chipActiveBg: 'rgba(0, 148, 140, 0.14)',
 
   textPrimary: '#0F172A',
   textSecondary: '#334155',

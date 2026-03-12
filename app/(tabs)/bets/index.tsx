@@ -155,7 +155,7 @@ function makeStyles(C: ColorScheme) {
     },
     filterChipActive: {
       borderColor: C.gradientTeal,
-      backgroundColor: C.cardLight,
+      backgroundColor: C.chipActiveBg,
     },
     filterText: {
       color: C.textSecondary,

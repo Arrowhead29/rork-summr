@@ -18,12 +18,12 @@ interface BetCardProps {
   isSelected?: boolean;
 }
 
-function getCardTint(status: BetResult, cardColor: string): string {
+function getCardTint(status: BetResult, C: ColorScheme): string {
   switch (status) {
-    case 'win': return 'rgba(0, 178, 169, 0.08)';
-    case 'loss': return 'rgba(223, 28, 121, 0.08)';
-    case 'push': return 'rgba(244, 123, 32, 0.08)';
-    default: return cardColor;
+    case 'win': return C.winBg;
+    case 'loss': return C.lossBg;
+    case 'push': return C.pushBg;
+    default: return C.card;
   }
 }
 
@@ -203,7 +203,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors.card) : Colors.card;
+  const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors) : Colors.card;
   const cardBorder = bet.status !== 'pending' ? getCardBorderColor(bet.status) : 'transparent';
 
   const statusColor = bet.status === 'win' ? Colors.win
