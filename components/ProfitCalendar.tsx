@@ -14,7 +14,7 @@ interface Props {
 const { width: SCREEN_W } = Dimensions.get('window');
 const CELL_SIZE = Math.floor((SCREEN_W - 32 - 36 - 12) / 7);
 
-const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
   'January','February','March','April','May','June',
   'July','August','September','October','November','December',

@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff, Share2 } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2 } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, ColorScheme } from '@/constants/colors';
@@ -117,6 +117,8 @@ function makeStyles(C: ColorScheme) {
       color: C.textSecondary,
       fontSize: 13,
       fontWeight: '600' as const,
+      lineHeight: 14,
+      includeFontPadding: false,
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,
@@ -683,11 +685,10 @@ export default function BetsScreen() {
             <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
               Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </Text>
-            <ChevronDown
-              size={14}
-              color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary}
-              style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
-            />
+            {filtersExpanded
+              ? <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+              : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+            }
           </Pressable>
 
           {!reorderMode && !selectMode && (

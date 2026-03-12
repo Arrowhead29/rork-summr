@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, ChevronDown, Check, Percent, DollarSign, Trash2 } from 'lucide-react-native';
+import { X, ChevronDown, Check, DollarSign, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -143,6 +143,19 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
       zIndex: 1,
     },
+    inputSuffix: {
+      position: 'absolute',
+      right: 14,
+      top: 0,
+      bottom: 0,
+      justifyContent: 'center',
+      zIndex: 1,
+    },
+    inputSuffixText: {
+      color: C.textMuted,
+      fontSize: 15,
+      fontWeight: '500' as const,
+    },
     input: {
       backgroundColor: C.inputBg,
       color: C.inputText,
@@ -155,6 +168,9 @@ function makeStyles(C: ColorScheme) {
     },
     inputWithPrefix: {
       paddingLeft: 38,
+    },
+    inputWithSuffix: {
+      paddingRight: 38,
     },
     detailsInput: {
       minHeight: 90,
@@ -307,11 +323,9 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
   const handleSave = useCallback(() => {
     if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
-    if (!percentage || parseFloat(percentage) <= 0) { Alert.alert('Required', 'Please enter a valid percentage'); return; }
-    if (!maxBetRaw || parseFloat(maxBetRaw) <= 0) { Alert.alert('Required', 'Please enter a valid max bet amount'); return; }
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const promoData = { sportsbook, leagues: selectedLeagues, percentage: parseFloat(percentage), maxBet: parseFloat(maxBetRaw), details: details.trim() };
+    const promoData = { sportsbook, leagues: selectedLeagues, percentage: percentage ? parseFloat(percentage) : 0, maxBet: maxBetRaw ? parseFloat(maxBetRaw) : 0, details: details.trim() };
 
     if (editingPromo) {
       updatePromo(editingPromo.id, promoData);
@@ -368,14 +382,14 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
             </View>
 
             <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')}>
-              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s) — Optional'}</Text>
+              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
               <ChevronDown size={18} color={Colors.textMuted} />
             </Pressable>
 
             <View style={[styles.row, styles.fieldGap]}>
               <View style={[styles.inputWrapper, styles.flex]}>
-                <View style={styles.inputPrefix}><Percent size={15} color={Colors.textMuted} /></View>
-                <TextInput style={[styles.input, styles.inputWithPrefix]} value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
+                <TextInput style={[styles.input, styles.inputWithSuffix]} value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
+                <View style={styles.inputSuffix}><Text style={styles.inputSuffixText}>%</Text></View>
               </View>
               <View style={[styles.inputWrapper, styles.flex]}>
                 <View style={styles.inputPrefix}><DollarSign size={15} color={Colors.textMuted} /></View>
@@ -383,7 +397,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
               </View>
             </View>
 
-            <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details (Optional)" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
+            <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
 
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave}>

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Tag, ArrowDown } from 'lucide-react-native';
+import { Tag, ChevronDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -43,7 +43,7 @@ function PromoCard({ promo, onPress }: PromoCardProps) {
 
   const metaParts: string[] = [];
   if (promo.leagues.length > 0) metaParts.push(promo.leagues.join(', '));
-  metaParts.push(`${promo.percentage}%`);
+  if (promo.percentage > 0) metaParts.push(`${promo.percentage}%`);
   if (promo.details) metaParts.push(promo.details);
 
   return (
@@ -58,9 +58,11 @@ function PromoCard({ promo, onPress }: PromoCardProps) {
       >
         <View style={styles.promoCardTop}>
           <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
-          <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>
+          {promo.maxBet > 0 && <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>}
         </View>
-        <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
+        {metaParts.length > 0 && (
+          <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
+        )}
       </Pressable>
     </Animated.View>
   );
@@ -112,7 +114,10 @@ function makeStyles(C: ColorScheme) {
       fontSize: 13,
       lineHeight: 18,
     },
-    emptyState: {
+    emptyWrapper: {
+      flex: 1,
+    },
+    emptyMainContent: {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
@@ -140,26 +145,16 @@ function makeStyles(C: ColorScheme) {
       textAlign: 'center' as const,
       lineHeight: 22,
     },
-    emptyHintRow: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 8,
-      marginTop: 4,
-      backgroundColor: C.card,
-      paddingHorizontal: 16,
-      paddingVertical: 11,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: C.border,
+    emptyHintContainer: {
+      alignItems: 'center',
+      paddingBottom: 20,
+      gap: 4,
     },
     emptyHintText: {
       color: C.textMuted,
-      fontSize: 13,
+      fontSize: 14,
       fontWeight: '500' as const,
-    },
-    emptyHintAccent: {
-      color: C.gradientTeal,
-      fontWeight: '700' as const,
+      textAlign: 'center' as const,
     },
   });
 }
@@ -170,6 +165,21 @@ export default function PromosScreen() {
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const [showSheet, setShowSheet] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
+
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceAnim, { toValue: 1, duration: 550, useNativeDriver: true }),
+        Animated.timing(bounceAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounceAnim]);
+
+  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const handleEditPromo = useCallback((promo: Promo) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -203,22 +213,25 @@ export default function PromosScreen() {
       <SafeAreaView style={styles.safeArea} edges={[]}>
 
         {sortedPromos.length === 0 ? (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIconWrapper}>
-              <LinearGradient
-                colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
-                style={styles.emptyIconBg}
-              >
-                <Tag size={36} color={Colors.gradientTeal} />
-              </LinearGradient>
+          <View style={styles.emptyWrapper}>
+            <View style={styles.emptyMainContent}>
+              <View style={styles.emptyIconWrapper}>
+                <LinearGradient
+                  colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                  style={styles.emptyIconBg}
+                >
+                  <Tag size={36} color={Colors.gradientTeal} />
+                </LinearGradient>
+              </View>
+              <Text style={styles.emptyTitle}>No Promos Yet</Text>
+              <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
             </View>
-            <Text style={styles.emptyTitle}>No Promos Yet</Text>
-            <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
-            <View style={styles.emptyHintRow}>
-              <ArrowDown size={14} color={Colors.gradientTeal} />
-              <Text style={styles.emptyHintText}>
-                Tap <Text style={styles.emptyHintAccent}>+</Text> in the tab bar to add a promo
-              </Text>
+
+            <View style={styles.emptyHintContainer}>
+              <Text style={styles.emptyHintText}>Tap + to add a promo</Text>
+              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+                <ChevronDown size={20} color={Colors.gradientTeal} />
+              </Animated.View>
             </View>
           </View>
         ) : (
