@@ -363,11 +363,7 @@ export default function BetDetailScreen() {
             <View style={styles.profitCard}>
               <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : 'Profit / Loss'}</Text>
               <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
-                {bet.profit === 0
-                  ? (settings.trackingMode === 'dollars' ? '$0.00' : '0.00u')
-                  : bet.profit < 0
-                    ? (settings.trackingMode === 'dollars' ? `-${Math.abs(bet.profit).toFixed(2)}` : `-${(Math.abs(bet.profit) / (settings.unitSize || 1)).toFixed(2)}u`)
-                    : profitDisplay}
+                {profitDisplay}
               </Text>
             </View>
           )}
