@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BarChart2 } from 'lucide-react-native';
+import { Ticket } from 'lucide-react-native';
 
 import { Shadows, ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -116,24 +116,31 @@ function makeStyles(C: ColorScheme) {
       marginBottom: 14,
     },
     emptyState: {
-      alignItems: 'center',
-      paddingVertical: 60,
-      paddingHorizontal: 32,
+      alignItems: 'center' as const,
+      paddingVertical: 40,
+      paddingHorizontal: 40,
+      gap: 12,
     },
-    emptyIcon: {
-      marginBottom: 16,
+    emptyIconWrapper: {
+      marginBottom: 8,
+    },
+    emptyIconBg: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
     },
     emptyTitle: {
       color: C.textPrimary,
-      fontSize: 20,
+      fontSize: 22,
       fontWeight: '700' as const,
-      marginBottom: 8,
     },
     emptySubtitle: {
-      color: C.textSecondary,
-      fontSize: 14,
-      textAlign: 'center',
-      lineHeight: 20,
+      color: C.textMuted,
+      fontSize: 15,
+      textAlign: 'center' as const,
+      lineHeight: 22,
     },
     bottomSpacer: {
       height: 40,
@@ -275,13 +282,16 @@ export default function DashboardScreen() {
 
         {bets.length === 0 && (
           <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <BarChart2 size={44} color={Colors.textMuted} />
+            <View style={styles.emptyIconWrapper}>
+              <LinearGradient
+                colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                style={styles.emptyIconBg}
+              >
+                <Ticket size={36} color={Colors.gradientTeal} />
+              </LinearGradient>
             </View>
-            <Text style={styles.emptyTitle}>No bets yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Tap the + button to add your first bet and start tracking your performance
-            </Text>
+            <Text style={styles.emptyTitle}>No Bets Yet</Text>
+            <Text style={styles.emptySubtitle}>Start tracking your bets{`\n`}to see your performance</Text>
           </View>
         )}
 
