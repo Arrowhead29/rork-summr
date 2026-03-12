@@ -1,14 +1,19 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 
-export default function HistoryPlaceholder() {
-  return <View style={styles.container} />;
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+  });
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-});
+export default function HistoryPlaceholder() {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  return <View style={styles.container} />;
+}

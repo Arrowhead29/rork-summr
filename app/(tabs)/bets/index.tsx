@@ -2,10 +2,11 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, Eye, EyeOff, Share2 } from 'lucide-react-native';
+import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
@@ -93,14 +94,307 @@ interface DragInfo {
 
 const CARD_HEIGHT = 92;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    toolbarRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 4,
+    },
+    filtersToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 4,
+      paddingVertical: 8,
+      flex: 1,
+    },
+    filtersToggleText: {
+      color: C.textSecondary,
+      fontSize: 13,
+      fontWeight: '600' as const,
+    },
+    filtersToggleTextActive: {
+      color: C.gradientTeal,
+    },
+    reorderDoneBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: C.cardLight,
+      borderWidth: 1.5,
+      borderColor: C.gradientTeal,
+      ...Shadows.subtle,
+    },
+    reorderDoneText: {
+      color: C.gradientTeal,
+      fontSize: 12,
+      fontWeight: '700' as const,
+    },
+    filtersContainer: {
+      gap: 2,
+      marginBottom: 8,
+    },
+    filterRow: {
+      flexDirection: 'row',
+      paddingVertical: 3,
+      gap: 6,
+    },
+    filterChip: {
+      paddingHorizontal: 13,
+      paddingVertical: 6,
+      borderRadius: 10,
+      backgroundColor: C.card,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    filterChipActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.chipActiveBg,
+    },
+    filterText: {
+      color: C.textSecondary,
+      fontSize: 12,
+      fontWeight: '600' as const,
+    },
+    filterTextActive: {
+      color: C.textPrimary,
+    },
+    profitCardWrap: {
+      marginBottom: 12,
+      borderRadius: 20,
+      ...Shadows.card,
+    },
+    privacyModeContent: {
+      paddingVertical: 8,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      marginTop: 4,
+    },
+    privacyModeText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      letterSpacing: 1.5,
+      textTransform: 'uppercase' as const,
+    },
+    selectModeBtn: {
+      padding: 8,
+    },
+    shareBar: {
+      position: 'absolute' as const,
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 16,
+      paddingBottom: 32,
+      paddingTop: 12,
+      backgroundColor: C.background,
+      borderTopWidth: 1,
+      borderTopColor: C.border,
+      alignItems: 'center' as const,
+    },
+    shareBarBtn: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+      backgroundColor: C.gradientTeal,
+      paddingHorizontal: 28,
+      paddingVertical: 14,
+      borderRadius: 14,
+      width: '100%' as const,
+      justifyContent: 'center' as const,
+      ...Shadows.button,
+    },
+    shareBarBtnText: {
+      color: C.white,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      letterSpacing: 0.3,
+    },
+    profitGradient: {
+      borderRadius: 20,
+      padding: 20,
+    },
+    heroLabel: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+    },
+    privacyBtn: {
+      position: 'absolute' as const,
+      top: 16,
+      right: 16,
+      padding: 4,
+      zIndex: 1,
+    },
+    heroValue: {
+      fontSize: 38,
+      fontWeight: '800' as const,
+      letterSpacing: -1,
+      marginBottom: 4,
+    },
+    heroDivider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginVertical: 14,
+    },
+    heroMetricsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    heroMetricItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+    },
+    heroMetricDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: C.border,
+    },
+    heroMetricLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.5,
+    },
+    heroMetricValue: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    listContent: {
+      padding: 16,
+      paddingTop: 16,
+      paddingBottom: 40,
+    },
+    dateGroup: {
+      marginBottom: 8,
+    },
+    dateGroupLabel: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+      marginLeft: 2,
+    },
+    betRow: {
+      position: 'relative',
+    },
+    betRowInner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    betRowDragging: {
+      opacity: 0.45,
+    },
+    betCardWrap: {
+      flex: 1,
+    },
+    dropIndicator: {
+      height: 2,
+      backgroundColor: C.gradientTeal,
+      borderRadius: 1,
+      marginVertical: 2,
+      marginHorizontal: 4,
+    },
+    noDataTopSection: {
+      padding: 16,
+      paddingBottom: 0,
+    },
+    emptyOverlay: {
+      position: 'absolute' as const,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
+    emptyMainContent: {
+      flex: 1,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+      paddingHorizontal: 40,
+      gap: 12,
+      paddingTop: 60,
+    },
+    emptyIconWrapper: {
+      marginBottom: 8,
+    },
+    emptyIconBg: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+    },
+    emptyTitle: {
+      color: C.textPrimary,
+      fontSize: 22,
+      fontWeight: '700' as const,
+    },
+    emptySubtitle: {
+      color: C.textMuted,
+      fontSize: 15,
+      textAlign: 'center' as const,
+      lineHeight: 22,
+    },
+    emptyHintContainer: {
+      position: 'absolute' as const,
+      bottom: 50,
+      left: 0,
+      right: 0,
+      alignItems: 'center' as const,
+      gap: 4,
+    },
+    emptyHintText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '500' as const,
+      textAlign: 'center' as const,
+    },
+    filteredEmptyState: {
+      alignItems: 'center' as const,
+      paddingVertical: 60,
+    },
+    filteredEmptyIcon: {
+      marginBottom: 12,
+    },
+    filteredEmptyTitle: {
+      color: C.textPrimary,
+      fontSize: 18,
+      fontWeight: '700' as const,
+      marginBottom: 6,
+    },
+    filteredEmptySubtitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+      textAlign: 'center' as const,
+    },
+  });
+}
+
 export default function BetsScreen() {
   const { bets, settings, reorderBets } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
+  const reorderAutoExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
@@ -112,6 +406,21 @@ export default function BetsScreen() {
   const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   const groupedBetsRef = useRef<DateGroup[]>([]);
   const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (bets.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceAnim, { toValue: 1, duration: 550, useNativeDriver: true }),
+        Animated.timing(bounceAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounceAnim, bets.length]);
+
+  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -197,11 +506,13 @@ export default function BetsScreen() {
     if (settings.trackingMode === 'units') {
       const unitSize = settings.unitSize ?? 25;
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
-    return `${sign}$${fmtMoney(amount)}`;
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
+    return `${sign}${fmtMoney(amount)}`;
   }, [settings.trackingMode, settings.unitSize]);
 
   const formatAmountAbs = useCallback((amount: number) => {
@@ -232,6 +543,15 @@ export default function BetsScreen() {
     if (selectMode) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setReorderMode(true);
+    if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
+    reorderAutoExitTimerRef.current = setTimeout(() => {
+      setReorderMode(false);
+      setDraggingBetId(null);
+      setDropIndicator(null);
+      setScrollEnabled(true);
+      dragDataRef.current = null;
+      prCacheRef.current.clear();
+    }, 5000);
   }, [selectMode]);
 
   const handleExitSelectMode = useCallback(() => {
@@ -295,6 +615,10 @@ export default function BetsScreen() {
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        if (reorderAutoExitTimerRef.current) {
+          clearTimeout(reorderAutoExitTimerRef.current);
+          reorderAutoExitTimerRef.current = null;
+        }
         dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
         setDraggingBetId(betId);
         setScrollEnabled(false);
@@ -328,6 +652,7 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setScrollEnabled(true);
+        setReorderMode(false);
       },
       onPanResponderTerminate: () => {
         dragDataRef.current = null;
@@ -335,6 +660,7 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setScrollEnabled(true);
+        setReorderMode(false);
       },
     });
     prCacheRef.current.set(betId, pr);
@@ -354,260 +680,281 @@ export default function BetsScreen() {
   const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
   const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
 
+  const profitCard = (
+    <View style={styles.profitCardWrap}>
+      <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setPrivacyMode(p => !p);
+          }}
+          style={styles.privacyBtn}
+          testID="privacy-mode-toggle"
+        >
+          {privacyMode
+            ? <EyeOff size={20} color="#888888" />
+            : <Eye size={20} color="#888888" />}
+        </Pressable>
+        {privacyMode ? (
+          <View style={styles.privacyModeContent}>
+            <Text style={styles.privacyModeText}>Privacy Mode</Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.heroLabel}>All-Time Net</Text>
+            <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
+              {formatAmount(cardStats.allTimeProfit)}
+            </Text>
+            <View style={styles.heroDivider} />
+            <View style={styles.heroMetricsRow}>
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
+                <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
+                  {formatAmount(displayedPeriodProfit)}
+                </Text>
+              </View>
+              <View style={styles.heroMetricDivider} />
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                  {formatAmountAbs(cardStats.openWagers)}
+                </Text>
+              </View>
+              <View style={styles.heroMetricDivider} />
+              <View style={styles.heroMetricItem}>
+                <Text style={styles.heroMetricLabel}>Potential</Text>
+                <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
+                  {formatAmountAbs(cardStats.potentialPayout)}
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
+      </LinearGradient>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
-      <ScrollView
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={scrollEnabled}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.profitCardWrap}>
-          <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-            <Pressable
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setPrivacyMode(p => !p);
-              }}
-              style={styles.privacyBtn}
-              testID="privacy-mode-toggle"
-            >
-              {privacyMode
-                ? <EyeOff size={20} color="#888888" />
-                : <Eye size={20} color="#888888" />}
-            </Pressable>
-            {privacyMode ? (
-              <View style={styles.privacyModeContent}>
-                <Text style={styles.privacyModeText}>Privacy Mode</Text>
+      {bets.length === 0 ? (
+        <View style={{ flex: 1 }}>
+          <View style={styles.noDataTopSection}>
+            {profitCard}
+          </View>
+          <View style={styles.emptyOverlay} pointerEvents="none">
+            <View style={styles.emptyMainContent}>
+              <View style={styles.emptyIconWrapper}>
+                <LinearGradient
+                  colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                  style={styles.emptyIconBg}
+                >
+                  <Ticket size={36} color={Colors.gradientTeal} />
+                </LinearGradient>
+              </View>
+              <Text style={styles.emptyTitle}>No Bets Yet</Text>
+              <Text style={styles.emptySubtitle}>Start tracking your bets{'\n'}to see your performance</Text>
+            </View>
+            <View style={styles.emptyHintContainer}>
+              <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+                <ChevronDown size={20} color={Colors.gradientTeal} />
+              </Animated.View>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <>
+          <ScrollView
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={scrollEnabled}
+            keyboardShouldPersistTaps="handled"
+          >
+            {profitCard}
+
+            <View style={styles.toolbarRow}>
+              <Pressable
+                style={styles.filtersToggle}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setFiltersExpanded(e => !e);
+                }}
+                testID="filters-toggle"
+              >
+                <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
+                  Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                </Text>
+                {filtersExpanded
+                  ? <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                  : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                }
+              </Pressable>
+
+              {!reorderMode && !selectMode && (
+                <Pressable
+                  style={styles.selectModeBtn}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setSelectMode(true);
+                  }}
+                  testID="select-mode-btn"
+                >
+                  <Share2 size={16} color={Colors.textSecondary} />
+                </Pressable>
+              )}
+              {selectMode && (
+                <Pressable
+                  style={styles.reorderDoneBtn}
+                  onPress={handleExitSelectMode}
+                  testID="select-cancel"
+                >
+                  <Text style={styles.reorderDoneText}>Cancel</Text>
+                </Pressable>
+              )}
+            </View>
+
+            {filtersExpanded && (
+              <View style={styles.filtersContainer}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  {DATE_FILTERS.map(f => (
+                    <Pressable
+                      key={f.value}
+                      style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+                      onPress={() => handleDateFilter(f.value)}
+                    >
+                      <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
+                        {f.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  {STATUS_FILTERS.map(f => (
+                    <Pressable
+                      key={f.value}
+                      style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+                      onPress={() => handleStatusFilter(f.value)}
+                    >
+                      <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                        {f.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+
+                {availableLeagues.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    <Pressable
+                      style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
+                      onPress={() => handleLeagueFilter('all')}
+                    >
+                      <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>All</Text>
+                    </Pressable>
+                    {availableLeagues.map(l => (
+                      <Pressable
+                        key={l}
+                        style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
+                        onPress={() => handleLeagueFilter(l)}
+                      >
+                        <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+
+                {availableSportsbooks.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    <Pressable
+                      style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
+                      onPress={() => handleSportsbookFilter('all')}
+                    >
+                      <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>All</Text>
+                    </Pressable>
+                    {availableSportsbooks.map(s => (
+                      <Pressable
+                        key={s}
+                        style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
+                        onPress={() => handleSportsbookFilter(s)}
+                      >
+                        <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>{s}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            )}
+
+            {groupedBets.length === 0 ? (
+              <View style={styles.filteredEmptyState}>
+                <View style={styles.filteredEmptyIcon}>
+                  <ClipboardList size={36} color={Colors.textMuted} />
+                </View>
+                <Text style={styles.filteredEmptyTitle}>No bets found</Text>
+                <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
               </View>
             ) : (
-              <>
-                <Text style={styles.heroLabel}>All-Time Net</Text>
-                <Text style={[styles.heroValue, { color: allTimeProfitColor }]}>
-                  {formatAmount(cardStats.allTimeProfit)}
-                </Text>
-                <View style={styles.heroDivider} />
-                <View style={styles.heroMetricsRow}>
-                  <View style={styles.heroMetricItem}>
-                    <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
-                    <Text style={[styles.heroMetricValue, { color: periodProfitColor }]}>
-                      {formatAmount(displayedPeriodProfit)}
-                    </Text>
-                  </View>
-                  <View style={styles.heroMetricDivider} />
-                  <View style={styles.heroMetricItem}>
-                    <Text style={styles.heroMetricLabel}>Open Wagers</Text>
-                    <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                      {formatAmountAbs(cardStats.openWagers)}
-                    </Text>
-                  </View>
-                  <View style={styles.heroMetricDivider} />
-                  <View style={styles.heroMetricItem}>
-                    <Text style={styles.heroMetricLabel}>Potential</Text>
-                    <Text style={[styles.heroMetricValue, { color: Colors.textPrimary }]}>
-                      {formatAmountAbs(cardStats.potentialPayout)}
-                    </Text>
-                  </View>
-                </View>
-              </>
-            )}
-          </LinearGradient>
-        </View>
+              groupedBets.map(group => (
+                <View key={group.dateKey} style={styles.dateGroup}>
+                  <Text style={styles.dateGroupLabel}>{group.label}</Text>
+                  {group.bets.map((bet, betIdx) => {
+                    const isDragging = draggingBetId === bet.id;
+                    const isDropTarget = dropIndicator?.dateKey === group.dateKey && dropIndicator.toIdx === betIdx && dropIndicator.fromIdx !== betIdx;
+                    const pr = reorderMode ? getOrCreatePR(bet.id, group.dateKey, betIdx) : null;
 
-        <View style={styles.toolbarRow}>
-          <Pressable
-            style={styles.filtersToggle}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setFiltersExpanded(e => !e);
-            }}
-            testID="filters-toggle"
-          >
-            <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-            <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-            </Text>
-            <ChevronDown
-              size={14}
-              color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary}
-              style={{ transform: [{ rotate: filtersExpanded ? '180deg' : '0deg' }] }}
-            />
-          </Pressable>
-
-          {reorderMode && (
-            <Pressable
-              style={styles.reorderDoneBtn}
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setReorderMode(false);
-              }}
-              testID="reorder-done"
-            >
-              <Text style={styles.reorderDoneText}>Done</Text>
-            </Pressable>
-          )}
-          {!reorderMode && !selectMode && (
-            <Pressable
-              style={styles.selectModeBtn}
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setSelectMode(true);
-              }}
-              testID="select-mode-btn"
-            >
-              <Share2 size={16} color={Colors.textSecondary} />
-            </Pressable>
-          )}
-          {selectMode && (
-            <Pressable
-              style={styles.reorderDoneBtn}
-              onPress={handleExitSelectMode}
-              testID="select-cancel"
-            >
-              <Text style={styles.reorderDoneText}>Cancel</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {filtersExpanded && (
-          <View style={styles.filtersContainer}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {DATE_FILTERS.map(f => (
-                <Pressable
-                  key={f.value}
-                  style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-                  onPress={() => handleDateFilter(f.value)}
-                >
-                  <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
-                    {f.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {STATUS_FILTERS.map(f => (
-                <Pressable
-                  key={f.value}
-                  style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
-                  onPress={() => handleStatusFilter(f.value)}
-                >
-                  <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
-                    {f.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {availableLeagues.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                <Pressable
-                  style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
-                  onPress={() => handleLeagueFilter('all')}
-                >
-                  <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>All</Text>
-                </Pressable>
-                {availableLeagues.map(l => (
-                  <Pressable
-                    key={l}
-                    style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
-                    onPress={() => handleLeagueFilter(l)}
-                  >
-                    <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-
-            {availableSportsbooks.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                <Pressable
-                  style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
-                  onPress={() => handleSportsbookFilter('all')}
-                >
-                  <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>All</Text>
-                </Pressable>
-                {availableSportsbooks.map(s => (
-                  <Pressable
-                    key={s}
-                    style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
-                    onPress={() => handleSportsbookFilter(s)}
-                  >
-                    <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>{s}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        )}
-
-        {groupedBets.length === 0 ? (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <ClipboardList size={36} color={Colors.textMuted} />
-            </View>
-            <Text style={styles.emptyTitle}>No bets found</Text>
-            <Text style={styles.emptySubtitle}>Try adjusting your filters</Text>
-          </View>
-        ) : (
-          groupedBets.map(group => (
-            <View key={group.dateKey} style={styles.dateGroup}>
-              <Text style={styles.dateGroupLabel}>{group.label}</Text>
-              {group.bets.map((bet, betIdx) => {
-                const isDragging = draggingBetId === bet.id;
-                const isDropTarget = dropIndicator?.dateKey === group.dateKey && dropIndicator.toIdx === betIdx && dropIndicator.fromIdx !== betIdx;
-                const pr = reorderMode ? getOrCreatePR(bet.id, group.dateKey, betIdx) : null;
-
-                return (
-                  <View key={bet.id} style={styles.betRow}>
-                    {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
-                      <View style={styles.dropIndicator} />
-                    )}
-                    <Animated.View
-                      style={[
-                        styles.betRowInner,
-                        isDragging && styles.betRowDragging,
-                      ]}
-                      {...(pr?.panHandlers ?? {})}
-                    >
-                      <View style={styles.betCardWrap}>
-                        <BetCard
-                          bet={bet}
-                          trackingMode={settings.trackingMode}
-                          unitSize={settings.unitSize}
-                          onPress={() => handleBetPress(bet)}
-                          onLongPress={() => handleBetLongPress(bet)}
-                          privacyMode={privacyMode}
-                          reorderMode={reorderMode}
-                          selectMode={selectMode}
-                          isSelected={selectedBetIds.has(bet.id)}
-                        />
+                    return (
+                      <View key={bet.id} style={styles.betRow}>
+                        {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
+                          <View style={styles.dropIndicator} />
+                        )}
+                        <Animated.View
+                          style={[
+                            styles.betRowInner,
+                            isDragging && styles.betRowDragging,
+                          ]}
+                          {...(pr?.panHandlers ?? {})}
+                        >
+                          <View style={styles.betCardWrap}>
+                            <BetCard
+                              bet={bet}
+                              trackingMode={settings.trackingMode}
+                              unitSize={settings.unitSize}
+                              onPress={() => handleBetPress(bet)}
+                              onLongPress={() => handleBetLongPress(bet)}
+                              privacyMode={privacyMode}
+                              reorderMode={reorderMode}
+                              selectMode={selectMode}
+                              isSelected={selectedBetIds.has(bet.id)}
+                            />
+                          </View>
+                        </Animated.View>
+                        {isDropTarget && betIdx > (dropIndicator?.fromIdx ?? -1) && (
+                          <View style={styles.dropIndicator} />
+                        )}
                       </View>
-                    </Animated.View>
-                    {isDropTarget && betIdx > (dropIndicator?.fromIdx ?? -1) && (
-                      <View style={styles.dropIndicator} />
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          ))
-        )}
-      </ScrollView>
+                    );
+                  })}
+                </View>
+              ))
+            )}
+          </ScrollView>
 
-      {selectMode && selectedBetIds.size > 0 && (
-        <View style={styles.shareBar}>
-          <Pressable
-            style={styles.shareBarBtn}
-            onPress={handleOpenShare}
-            testID="share-bets-btn"
-          >
-            <Share2 size={16} color={Colors.background} />
-            <Text style={styles.shareBarBtnText}>Share {selectedBetIds.size} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
-          </Pressable>
-        </View>
+          {selectMode && selectedBetIds.size > 0 && (
+            <View style={styles.shareBar}>
+              <Pressable
+                style={styles.shareBarBtn}
+                onPress={handleOpenShare}
+                testID="share-bets-btn"
+              >
+                <Share2 size={16} color={Colors.white} />
+                <Text style={styles.shareBarBtnText}>Share {selectedBetIds.size} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
+              </Pressable>
+            </View>
+          )}
+        </>
       )}
 
       <ShareBetsSheet
@@ -616,237 +963,8 @@ export default function BetsScreen() {
         bets={filteredBets.filter(b => selectedBetIds.has(b.id))}
         trackingMode={settings.trackingMode}
         unitSize={settings.unitSize ?? 25}
+        initialPrivacyMode={privacyMode}
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  toolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  filtersToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    flex: 1,
-  },
-  filtersToggleText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600' as const,
-    flex: 1,
-  },
-  filtersToggleTextActive: {
-    color: Colors.gradientTeal,
-  },
-  reorderDoneBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: Colors.gradientTeal,
-  },
-  reorderDoneText: {
-    color: Colors.gradientTeal,
-    fontSize: 12,
-    fontWeight: '700' as const,
-  },
-  filtersContainer: {
-    gap: 2,
-    marginBottom: 8,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    paddingVertical: 3,
-    gap: 6,
-  },
-  filterChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  filterChipActive: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.cardLight,
-  },
-  filterText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
-  filterTextActive: {
-    color: Colors.textPrimary,
-  },
-  profitCardWrap: {
-    marginBottom: 12,
-  },
-  privacyModeContent: {
-    paddingVertical: 8,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginTop: 4,
-  },
-  privacyModeText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase' as const,
-  },
-  selectModeBtn: {
-    padding: 8,
-  },
-  shareBar: {
-    position: 'absolute' as const,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 16,
-    paddingBottom: 32,
-    paddingTop: 12,
-    backgroundColor: Colors.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    alignItems: 'center' as const,
-  },
-  shareBarBtn: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-    backgroundColor: Colors.gradientTeal,
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-    borderRadius: 14,
-    width: '100%' as const,
-    justifyContent: 'center' as const,
-  },
-  shareBarBtnText: {
-    color: Colors.background,
-    fontSize: 15,
-    fontWeight: '700' as const,
-    letterSpacing: 0.3,
-  },
-  profitGradient: {
-    borderRadius: 20,
-    padding: 20,
-  },
-  heroLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  privacyBtn: {
-    position: 'absolute' as const,
-    top: 16,
-    right: 16,
-    padding: 4,
-    zIndex: 1,
-  },
-  heroValue: {
-    fontSize: 38,
-    fontWeight: '800' as const,
-    letterSpacing: -1,
-    marginBottom: 4,
-  },
-  heroDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: 14,
-  },
-  heroMetricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  heroMetricItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  heroMetricDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Colors.border,
-  },
-  heroMetricLabel: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
-  },
-  heroMetricValue: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  listContent: {
-    padding: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  dateGroup: {
-    marginBottom: 8,
-  },
-  dateGroupLabel: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-    marginLeft: 2,
-  },
-  betRow: {
-    position: 'relative',
-  },
-  betRowInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  betRowDragging: {
-    opacity: 0.45,
-  },
-  betCardWrap: {
-    flex: 1,
-  },
-
-  dropIndicator: {
-    height: 2,
-    backgroundColor: Colors.gradientTeal,
-    borderRadius: 1,
-    marginVertical: 2,
-    marginHorizontal: 4,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '700' as const,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-  },
-});

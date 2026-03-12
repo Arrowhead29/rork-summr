@@ -1,9 +1,10 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Crown, X, Zap, BarChart3, Infinity as InfinityIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 
 interface PremiumModalProps {
@@ -11,8 +12,104 @@ interface PremiumModalProps {
   onClose: () => void;
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.75)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 24,
+    },
+    content: {
+      backgroundColor: C.card,
+      borderRadius: 24,
+      padding: 28,
+      width: '100%',
+      maxWidth: 380,
+      alignItems: 'center',
+      ...Shadows.card,
+    },
+    closeBtn: {
+      position: 'absolute',
+      top: 16,
+      right: 16,
+      padding: 4,
+    },
+    iconWrap: {
+      width: 64,
+      height: 64,
+      borderRadius: 20,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 16,
+    },
+    title: {
+      color: C.textPrimary,
+      fontSize: 24,
+      fontWeight: '700' as const,
+      marginBottom: 6,
+    },
+    subtitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+      marginBottom: 24,
+      textAlign: 'center',
+    },
+    features: {
+      width: '100%',
+      gap: 12,
+      marginBottom: 28,
+    },
+    featureRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    featureText: {
+      color: C.textPrimary,
+      fontSize: 15,
+    },
+    primaryBtn: {
+      width: '100%',
+      paddingVertical: 16,
+      paddingHorizontal: 32,
+      borderRadius: 14,
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    primaryBtnText: {
+      color: C.white,
+      fontSize: 16,
+      fontWeight: '700' as const,
+    },
+    secondaryBtn: {
+      width: '100%',
+      paddingVertical: 14,
+      paddingHorizontal: 32,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: C.border,
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    secondaryBtnText: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '600' as const,
+    },
+    restoreText: {
+      color: C.textMuted,
+      fontSize: 13,
+      marginTop: 4,
+    },
+  });
+}
+
 export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
   const { updateSettings } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -97,94 +194,3 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  content: {
-    backgroundColor: Colors.card,
-    borderRadius: 24,
-    padding: 28,
-    width: '100%',
-    maxWidth: 380,
-    alignItems: 'center',
-  },
-  closeBtn: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    padding: 4,
-  },
-  iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    color: Colors.textPrimary,
-    fontSize: 24,
-    fontWeight: '700' as const,
-    marginBottom: 6,
-  },
-  subtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  features: {
-    width: '100%',
-    gap: 12,
-    marginBottom: 28,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  featureText: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-  },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    borderRadius: 14,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  primaryBtnText: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '700' as const,
-  },
-  secondaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  secondaryBtnText: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600' as const,
-  },
-  restoreText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    marginTop: 4,
-  },
-});

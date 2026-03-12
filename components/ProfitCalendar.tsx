@@ -1,7 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { Bet } from '@/types/bet';
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 const { width: SCREEN_W } = Dimensions.get('window');
 const CELL_SIZE = Math.floor((SCREEN_W - 32 - 36 - 12) / 7);
 
-const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
   'January','February','March','April','May','June',
   'July','August','September','October','November','December',
@@ -58,7 +59,142 @@ function toDateKey(year: number, month: number, day: number): string {
   return `${year}-${mm}-${dd}`;
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      backgroundColor: C.card,
+      borderRadius: 18,
+      padding: 14,
+      marginBottom: 12,
+      ...Shadows.card,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    headerCenter: {
+      alignItems: 'center',
+      gap: 2,
+    },
+    navBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: C.cardLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monthLabel: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      letterSpacing: 0.2,
+    },
+    monthTotal: {
+      fontSize: 13,
+      fontWeight: '600' as const,
+    },
+    dayHeaderRow: {
+      flexDirection: 'row',
+      marginBottom: 4,
+      gap: 2,
+    },
+    dayHeaderCell: {
+      width: CELL_SIZE,
+      alignItems: 'center',
+      paddingBottom: 4,
+    },
+    dayHeaderText: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '600' as const,
+    },
+    weekRow: {
+      flexDirection: 'row',
+      marginBottom: 3,
+      gap: 2,
+    },
+    emptyCell: {
+      width: CELL_SIZE,
+      height: CELL_SIZE,
+    },
+    cell: {
+      width: CELL_SIZE,
+      height: CELL_SIZE,
+      borderRadius: 8,
+      alignItems: 'flex-start',
+      justifyContent: 'flex-start',
+      backgroundColor: C.backgroundLight,
+      padding: 3,
+    },
+    profitCenter: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    todayCell: {
+      borderWidth: 1.5,
+      borderColor: C.gradientOrange,
+      backgroundColor: 'rgba(244,123,32,0.08)',
+    },
+    winCell: {
+      backgroundColor: C.winBg,
+    },
+    lossCell: {
+      backgroundColor: C.lossBg,
+    },
+    zeroCell: {
+      backgroundColor: C.pendingBg,
+    },
+    dayNum: {
+      color: C.textSecondary,
+      fontSize: 9,
+      fontWeight: '800' as const,
+      lineHeight: 11,
+      zIndex: 1,
+    },
+    todayDayNum: {
+      color: C.gradientOrange,
+    },
+    winDayNum: {
+      color: C.win,
+    },
+    lossDayNum: {
+      color: C.loss,
+    },
+    zeroDayNum: {
+      color: C.textMuted,
+    },
+    profitText: {
+      fontSize: 8,
+      fontWeight: '700' as const,
+      marginTop: 1,
+      color: C.textMuted,
+    },
+    zeroProfitText: {
+      fontSize: 8,
+      fontWeight: '700' as const,
+      marginTop: 1,
+      color: C.textMuted,
+    },
+    winProfitText: {
+      color: C.win,
+    },
+    lossProfitText: {
+      color: C.loss,
+    },
+  });
+}
+
 export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
@@ -104,26 +240,30 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const formatAmount = useCallback((amount: number) => {
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
     if (abs >= 1000) {
-      return `${sign}$${(abs / 1000).toFixed(1)}k`;
+      return `${sign}${(abs / 1000).toFixed(1)}k`;
     }
-    return `${sign}$${abs.toFixed(2)}`;
+    return `${sign}${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const formatMonthTotal = useCallback((amount: number) => {
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
-    return `${sign}$${abs.toFixed(2)}`;
+    return `${sign}${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const isMonthZero = monthTotal === 0;
@@ -221,131 +361,3 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: Colors.card,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  headerCenter: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  navBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: Colors.cardLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthLabel: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700' as const,
-    letterSpacing: 0.2,
-  },
-  monthTotal: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-  },
-  dayHeaderRow: {
-    flexDirection: 'row',
-    marginBottom: 4,
-  },
-  dayHeaderCell: {
-    width: CELL_SIZE,
-    alignItems: 'center',
-    paddingBottom: 4,
-  },
-  dayHeaderText: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600' as const,
-  },
-  weekRow: {
-    flexDirection: 'row',
-    marginBottom: 3,
-  },
-  emptyCell: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
-  },
-  cell: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
-    borderRadius: 8,
-    alignItems: 'flex-start',
-    justifyContent: 'flex-start',
-    backgroundColor: Colors.backgroundLight,
-    padding: 3,
-  },
-  profitCenter: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  todayCell: {
-    borderWidth: 1.5,
-    borderColor: Colors.gradientOrange,
-    backgroundColor: 'rgba(244,123,32,0.08)',
-  },
-  winCell: {
-    backgroundColor: 'rgba(0,178,169,0.12)',
-  },
-  lossCell: {
-    backgroundColor: 'rgba(239,66,111,0.12)',
-  },
-  zeroCell: {
-    backgroundColor: 'rgba(100,116,139,0.15)',
-  },
-  dayNum: {
-    color: Colors.textSecondary,
-    fontSize: 9,
-    fontWeight: '800' as const,
-    lineHeight: 11,
-    zIndex: 1,
-  },
-  todayDayNum: {
-    color: Colors.gradientOrange,
-  },
-  winDayNum: {
-    color: Colors.win,
-  },
-  lossDayNum: {
-    color: Colors.loss,
-  },
-  zeroDayNum: {
-    color: Colors.textMuted,
-  },
-  profitText: {
-    fontSize: 8,
-    fontWeight: '700' as const,
-    marginTop: 1,
-    color: Colors.textMuted,
-  },
-  zeroProfitText: {
-    fontSize: 8,
-    fontWeight: '700' as const,
-    marginTop: 1,
-    color: Colors.textMuted,
-  },
-  winProfitText: {
-    color: Colors.win,
-  },
-  lossProfitText: {
-    color: Colors.loss,
-  },
-});

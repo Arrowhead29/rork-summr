@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, Ticket, Settings, Plus, Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
@@ -13,12 +13,12 @@ function AddButton() {
   return (
     <View style={fabStyles.wrapper}>
       <LinearGradient
-        colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
+        colors={['#00B2A9', '#EF426F', '#FF8200']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={fabStyles.button}
       >
-        <Plus size={28} color={Colors.white} strokeWidth={3} />
+        <Plus size={28} color="#FFFFFF" strokeWidth={3} />
       </LinearGradient>
     </View>
   );
@@ -41,7 +41,7 @@ const fabStyles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: Colors.gradientFuschia,
+    shadowColor: '#EF426F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -56,6 +56,13 @@ function TabLayoutInner() {
   const router = useRouter();
   const { settings, isLoading } = useApp();
   const hasInitialized = useRef(false);
+  const C = useColors();
+
+  const tabBarStyle = useMemo(() => ({
+    backgroundColor: C.tabBar,
+    borderTopColor: C.tabBarBorder,
+    borderTopWidth: 0.5,
+  }), [C]);
 
   useEffect(() => {
     if (!isLoading && !hasInitialized.current) {
@@ -81,13 +88,9 @@ function TabLayoutInner() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarStyle: {
-            backgroundColor: Colors.tabBar,
-            borderTopColor: Colors.tabBarBorder,
-            borderTopWidth: 0.5,
-          },
-          tabBarActiveTintColor: Colors.tabActive,
-          tabBarInactiveTintColor: Colors.tabInactive,
+          tabBarStyle,
+          tabBarActiveTintColor: C.tabActive,
+          tabBarInactiveTintColor: C.tabInactive,
           tabBarLabelStyle: {
             fontSize: 11,
             fontWeight: '600' as const,

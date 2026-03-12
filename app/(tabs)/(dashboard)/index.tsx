@@ -2,9 +2,10 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BarChart2 } from 'lucide-react-native';
+import { Ticket, ChevronDown } from 'lucide-react-native';
 
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import {
   calculateTotalProfit,
@@ -29,14 +30,184 @@ import ProfitCalendar from '@/components/ProfitCalendar';
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    heroCard: {
+      marginBottom: 12,
+      borderRadius: 20,
+      ...Shadows.card,
+    },
+    heroGradient: {
+      borderRadius: 20,
+      padding: 20,
+    },
+    heroSectionLabel: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+    },
+    profitValue: {
+      fontSize: 38,
+      fontWeight: '800' as const,
+      letterSpacing: -1,
+      marginBottom: 4,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginVertical: 14,
+    },
+    metricsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    metricItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+    },
+    metricDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: C.border,
+    },
+    metricLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '500' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.5,
+    },
+    metricValue: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    metricValueNeutral: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+      color: C.textPrimary,
+    },
+    statsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 16,
+    },
+    chartCard: {
+      backgroundColor: C.card,
+      borderRadius: 18,
+      padding: 18,
+      marginBottom: 12,
+      ...Shadows.card,
+    },
+    chartTitle: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      marginBottom: 14,
+    },
+    emptyWrapper: {
+      flex: 1,
+    },
+    emptyOverlay: {
+      position: 'absolute' as const,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
+    emptyMainContent: {
+      flex: 1,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+      paddingHorizontal: 40,
+      gap: 12,
+      paddingTop: 60,
+    },
+    emptyIconWrapper: {
+      marginBottom: 8,
+    },
+    emptyIconBg: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+    },
+    emptyTitle: {
+      color: C.textPrimary,
+      fontSize: 22,
+      fontWeight: '700' as const,
+    },
+    emptySubtitle: {
+      color: C.textMuted,
+      fontSize: 15,
+      textAlign: 'center' as const,
+      lineHeight: 22,
+    },
+    emptyHintContainer: {
+      position: 'absolute' as const,
+      bottom: 50,
+      left: 0,
+      right: 0,
+      alignItems: 'center' as const,
+      gap: 4,
+    },
+    emptyHintText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '500' as const,
+      textAlign: 'center' as const,
+    },
+    bottomSpacer: {
+      height: 40,
+    },
+    chartCenter: {
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      width: '100%' as const,
+    },
+    barChartMargin: {
+      marginTop: 12,
+    },
+  });
+}
+
 export default function DashboardScreen() {
   const { bets, settings, isLoading } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   useEffect(() => {
     if (!isLoading && !settings.onboardingComplete) {
       router.replace('/onboarding');
     }
   }, [isLoading, settings.onboardingComplete]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (bets.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceAnim, { toValue: 1, duration: 550, useNativeDriver: true }),
+        Animated.timing(bounceAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounceAnim, bets.length]);
+
+  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const totalProfit = useMemo(() => calculateTotalProfit(bets), [bets]);
   const todayProfit = useMemo(() => getTodayProfit(bets), [bets]);
@@ -69,216 +240,118 @@ export default function DashboardScreen() {
     [profitByLeague]
   );
 
-  const isPositive = totalProfit >= 0;
+  const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
+  const heroCard = (
+    <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
+      <LinearGradient
+        colors={[Colors.cardLight, Colors.card]}
+        style={styles.heroGradient}
+      >
+        <Text style={styles.heroSectionLabel}>All-Time Net</Text>
+        <Text style={[styles.profitValue, { color: profitColor }]}>
+          {fmt(totalProfit)}
+        </Text>
+
+        <View style={styles.divider} />
+
+        <View style={styles.metricsRow}>
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Today's Net</Text>
+            <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
+              {fmt(todayProfit)}
+            </Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Open Wagers</Text>
+            <Text style={styles.metricValueNeutral}>
+              {fmt(openWagers, false)}
+            </Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>Potential</Text>
+            <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
+              {fmt(potentialPayout, false)}
+            </Text>
+          </View>
+        </View>
+      </LinearGradient>
+    </Animated.View>
+  );
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Dashboard', headerShown: true }} />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
-          <LinearGradient
-            colors={[Colors.cardLight, Colors.card]}
-            style={styles.heroGradient}
-          >
-            <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-            <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
-              {fmt(totalProfit)}
-            </Text>
 
-            <View style={styles.divider} />
-
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Today's Net</Text>
-                <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
-                  {fmt(todayProfit)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Open Wagers</Text>
-                <Text style={styles.metricValueNeutral}>
-                  {fmt(openWagers, false)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Potential</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {fmt(potentialPayout, false)}
-                </Text>
-              </View>
-            </View>
-          </LinearGradient>
-        </Animated.View>
-
-        <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
-          <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
-          <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-          <StatCard label="Bets" value={totalCount.toLocaleString()} />
-        </Animated.View>
-
-        {bets.length > 0 && (
-          <>
-            <ProfitCalendar
-              bets={bets}
-              trackingMode={settings.trackingMode}
-              unitSize={settings.unitSize}
-            />
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit Over Time</Text>
-              <View style={styles.chartCenter}>
-                <LineChart data={profitOverTime} width={CHART_W} height={180} />
-              </View>
-            </View>
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit by League</Text>
-              <View style={[styles.chartCenter, styles.barChartMargin]}>
-                <BarChart data={leagueBarData} width={CHART_W} height={160} />
-              </View>
-            </View>
-
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>League Distribution</Text>
-              <DonutChart data={leagueDistribution} size={180} />
-            </View>
-          </>
-        )}
-
-        {bets.length === 0 && (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <BarChart2 size={44} color={Colors.textMuted} />
-            </View>
-            <Text style={styles.emptyTitle}>No bets yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Tap the + button to add your first bet and start tracking your performance
-            </Text>
+      {bets.length === 0 ? (
+        <View style={{ flex: 1 }}>
+          <View style={styles.scrollContent}>
+            {heroCard}
           </View>
-        )}
+          <View style={styles.emptyOverlay} pointerEvents="none">
+            <View style={styles.emptyMainContent}>
+              <View style={styles.emptyIconWrapper}>
+                <LinearGradient
+                  colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                  style={styles.emptyIconBg}
+                >
+                  <Ticket size={36} color={Colors.gradientTeal} />
+                </LinearGradient>
+              </View>
+              <Text style={styles.emptyTitle}>No Bets Yet</Text>
+              <Text style={styles.emptySubtitle}>Start tracking your bets{`\n`}to see your performance</Text>
+            </View>
+            <View style={styles.emptyHintContainer}>
+              <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+                <ChevronDown size={20} color={Colors.gradientTeal} />
+              </Animated.View>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {heroCard}
 
-        <View style={styles.bottomSpacer} />
-      </ScrollView>
+          <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
+            <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
+            <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
+            <StatCard label="Bets" value={totalCount.toLocaleString()} />
+          </Animated.View>
+
+          <ProfitCalendar
+            bets={bets}
+            trackingMode={settings.trackingMode}
+            unitSize={settings.unitSize}
+          />
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Profit Over Time</Text>
+            <View style={styles.chartCenter}>
+              <LineChart data={profitOverTime} width={CHART_W} height={180} />
+            </View>
+          </View>
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Profit by League</Text>
+            <View style={[styles.chartCenter, styles.barChartMargin]}>
+              <BarChart data={leagueBarData} width={CHART_W} height={160} />
+            </View>
+          </View>
+
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>League Distribution</Text>
+            <DonutChart data={leagueDistribution} size={180} />
+          </View>
+
+          <View style={styles.bottomSpacer} />
+        </ScrollView>
+      )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  heroCard: {
-    marginBottom: 12,
-  },
-  heroGradient: {
-    borderRadius: 20,
-    padding: 20,
-  },
-  heroSectionLabel: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  profitValue: {
-    fontSize: 38,
-    fontWeight: '800' as const,
-    letterSpacing: -1,
-    marginBottom: 4,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: 14,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  metricDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Colors.border,
-  },
-  metricLabel: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '500' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
-  },
-  metricValue: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  metricValueNeutral: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-    color: Colors.textPrimary,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  chartCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 12,
-  },
-  chartTitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-    marginBottom: 14,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 32,
-  },
-  emptyIcon: {
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700' as const,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  bottomSpacer: {
-    height: 40,
-  },
-  chartCenter: {
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    width: '100%' as const,
-  },
-  barChartMargin: {
-    marginTop: 12,
-  },
-});

@@ -1,12 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import Svg, { Circle as SvgCircle } from 'react-native-svg';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 
 const CHART_COLORS = [
-  Colors.gradientTeal,
-  Colors.gradientFuschia,
-  Colors.gradientOrange,
+  '#00B2A9',
+  '#EF426F',
+  '#FF8200',
   '#3FE997',
   '#818CF8',
   '#38BDF8',
@@ -19,7 +20,69 @@ interface DonutChartProps {
   size: number;
 }
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      alignItems: 'center',
+      gap: 12,
+    },
+    empty: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 13,
+    },
+    centerLabel: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    centerValue: {
+      color: C.textPrimary,
+      fontSize: 22,
+      fontWeight: '700' as const,
+    },
+    centerCaption: {
+      color: C.textMuted,
+      fontSize: 11,
+    },
+    legend: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 8,
+    },
+    legendItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: C.card,
+      borderRadius: 8,
+    },
+    legendDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    legendLabel: {
+      color: C.textSecondary,
+      fontSize: 11,
+      maxWidth: 70,
+    },
+    legendCount: {
+      color: C.textMuted,
+      fontSize: 11,
+    },
+  });
+}
+
 export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -101,62 +164,4 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
       </View>
     </Animated.View>
   );
-});
-
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    gap: 12,
-  },
-  empty: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    color: Colors.textMuted,
-    fontSize: 13,
-  },
-  centerLabel: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  centerValue: {
-    color: Colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '700' as const,
-  },
-  centerCaption: {
-    color: Colors.textMuted,
-    fontSize: 11,
-  },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 8,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: Colors.card,
-    borderRadius: 8,
-  },
-  legendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  legendLabel: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    maxWidth: 70,
-  },
-  legendCount: {
-    color: Colors.textMuted,
-    fontSize: 11,
-  },
 });

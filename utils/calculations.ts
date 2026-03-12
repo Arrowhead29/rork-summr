@@ -164,7 +164,10 @@ export function generateId(): string {
 }
 
 export function formatCurrency(amount: number): string {
-  const sign = amount >= 0 ? '+' : '-';
+  if (amount === 0) {
+    return '$0.00';
+  }
+  const sign = amount > 0 ? '+' : '-';
   const formatted = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return sign + '$' + formatted;
 }
@@ -176,7 +179,8 @@ export function formatCurrencyAbs(amount: number): string {
 export function formatUnits(amount: number, unitSize: number): string {
   if (unitSize === 0) return '0u';
   const units = amount / unitSize;
-  const sign = units >= 0 ? '+' : '';
+  if (units === 0) return '0.00u';
+  const sign = units > 0 ? '+' : '';
   return sign + units.toFixed(2) + 'u';
 }
 

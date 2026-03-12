@@ -1,10 +1,11 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { TrendingUp, DollarSign, Hash, Rocket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Colors } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
@@ -18,8 +19,208 @@ const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+      paddingHorizontal: 24,
+      paddingTop: 80,
+      paddingBottom: 50,
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 40,
+    },
+    backBtnSlot: {
+      width: 60,
+      height: 28,
+      justifyContent: 'center',
+    },
+    dotsRow: {
+      flex: 1,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: C.border,
+    },
+    dotActive: {
+      backgroundColor: C.gradientTeal,
+      width: 24,
+    },
+    center: {
+      flex: 1,
+      justifyContent: 'center',
+    },
+    stepContent: {
+      alignItems: 'center',
+      gap: 16,
+      flex: 1,
+      justifyContent: 'center',
+    },
+    iconCircle: {
+      width: 100,
+      height: 100,
+      borderRadius: 30,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    heading: {
+      color: C.textPrimary,
+      fontSize: 28,
+      fontWeight: '800' as const,
+      textAlign: 'center',
+    },
+    subheading: {
+      color: C.textSecondary,
+      fontSize: 16,
+      textAlign: 'center',
+      lineHeight: 22,
+      maxWidth: 280,
+    },
+    optionsRow: {
+      flexDirection: 'row',
+      gap: 16,
+      marginTop: 12,
+    },
+    optionCard: {
+      width: (SCREEN_W - 80) / 2,
+      backgroundColor: C.inputBg,
+      borderRadius: 18,
+      padding: 24,
+      alignItems: 'center',
+      gap: 12,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    optionCardActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.cardLight,
+    },
+    optionLabel: {
+      color: C.textMuted,
+      fontSize: 16,
+      fontWeight: '600' as const,
+    },
+    optionLabelActive: {
+      color: C.textPrimary,
+    },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: C.card,
+      borderRadius: 16,
+      paddingHorizontal: 20,
+      paddingVertical: 4,
+      marginTop: 8,
+      width: SCREEN_W - 48,
+    },
+    dollarPrefix: {
+      color: C.textMuted,
+      fontSize: 28,
+      fontWeight: '600' as const,
+    },
+    unitInput: {
+      color: C.textPrimary,
+      fontSize: 28,
+      fontWeight: '700' as const,
+      padding: 12,
+      minWidth: 50,
+      textAlign: 'center',
+    },
+    leagueScrollContainer: {
+      maxHeight: 360,
+      width: '100%',
+      marginTop: 8,
+    },
+    leagueScrollContent: {
+      paddingBottom: 16,
+      gap: 4,
+    },
+    sportSection: {
+      width: '100%',
+      marginBottom: 8,
+    },
+    sportsbookGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+      justifyContent: 'center',
+      marginTop: 8,
+      paddingHorizontal: 8,
+    },
+    sportHeader: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.8,
+      marginBottom: 8,
+      marginLeft: 2,
+    },
+    leagueGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    leagueChip: {
+      backgroundColor: C.inputBg,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    leagueChipActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.cardLight,
+    },
+    leagueChipText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    leagueChipTextActive: {
+      color: C.textPrimary,
+    },
+    bottomSection: {
+      paddingTop: 20,
+      gap: 4,
+    },
+    backBtn: {
+      paddingVertical: 4,
+    },
+    backBtnText: {
+      color: C.textMuted,
+      fontSize: 16,
+      fontWeight: '600' as const,
+    },
+    nextBtn: {
+      paddingVertical: 18,
+      borderRadius: 16,
+      alignItems: 'center',
+    },
+    nextBtnText: {
+      color: C.white,
+      fontSize: 17,
+      fontWeight: '700' as const,
+    },
+  });
+}
+
 export default function OnboardingScreen() {
   const { updateSettings } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   const [step, setStep] = useState(0);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');
   const [unitSize, setUnitSize] = useState('25');
@@ -268,198 +469,3 @@ export default function OnboardingScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: 24,
-    paddingTop: 80,
-    paddingBottom: 50,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 40,
-  },
-  backBtnSlot: {
-    width: 60,
-    height: 28,
-    justifyContent: 'center',
-  },
-  dotsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.border,
-  },
-  dotActive: {
-    backgroundColor: Colors.gradientTeal,
-    width: 24,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  stepContent: {
-    alignItems: 'center',
-    gap: 16,
-    flex: 1,
-    justifyContent: 'center',
-  },
-  iconCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  heading: {
-    color: Colors.textPrimary,
-    fontSize: 28,
-    fontWeight: '800' as const,
-    textAlign: 'center',
-  },
-  subheading: {
-    color: Colors.textSecondary,
-    fontSize: 16,
-    textAlign: 'center',
-    lineHeight: 22,
-    maxWidth: 280,
-  },
-  optionsRow: {
-    flexDirection: 'row',
-    gap: 16,
-    marginTop: 12,
-  },
-  optionCard: {
-    width: (SCREEN_W - 80) / 2,
-    backgroundColor: Colors.card,
-    borderRadius: 18,
-    padding: 24,
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  optionCardActive: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.cardLight,
-  },
-  optionLabel: {
-    color: Colors.textMuted,
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  optionLabelActive: {
-    color: Colors.textPrimary,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 4,
-    marginTop: 8,
-    width: SCREEN_W - 48,
-  },
-  dollarPrefix: {
-    color: Colors.textMuted,
-    fontSize: 28,
-    fontWeight: '600' as const,
-  },
-  unitInput: {
-    color: Colors.textPrimary,
-    fontSize: 28,
-    fontWeight: '700' as const,
-    padding: 12,
-    minWidth: 50,
-    textAlign: 'center',
-  },
-  leagueScrollContainer: {
-    maxHeight: 360,
-    width: '100%',
-    marginTop: 8,
-  },
-  leagueScrollContent: {
-    paddingBottom: 16,
-    gap: 4,
-  },
-  sportSection: {
-    width: '100%',
-    marginBottom: 8,
-  },
-  sportsbookGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    justifyContent: 'center',
-    marginTop: 8,
-    paddingHorizontal: 8,
-  },
-  sportHeader: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    marginLeft: 2,
-  },
-  leagueGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  leagueChip: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  leagueChipActive: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.cardLight,
-  },
-  leagueChipText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  leagueChipTextActive: {
-    color: Colors.textPrimary,
-  },
-  bottomSection: {
-    paddingTop: 20,
-    gap: 4,
-  },
-  backBtn: {
-    paddingVertical: 4,
-  },
-  backBtnText: {
-    color: Colors.textMuted,
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  nextBtn: {
-    paddingVertical: 18,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  nextBtnText: {
-    color: Colors.white,
-    fontSize: 17,
-    fontWeight: '700' as const,
-  },
-});

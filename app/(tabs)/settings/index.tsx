@@ -1,18 +1,304 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
-import { Colors } from '@/constants/colors';
+import { Shadows, ColorScheme } from '@/constants/colors';
+import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
-import { TrackingMode, DefaultTab } from '@/types/bet';
+import { TrackingMode, DefaultTab, ThemePreference } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    proCard: {
+      backgroundColor: C.card,
+      borderRadius: 16,
+      padding: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 24,
+      borderWidth: 1,
+      borderColor: C.gradientTeal + '40',
+      ...Shadows.card,
+    },
+    proLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    proTitle: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    proSubtitle: {
+      color: C.textMuted,
+      fontSize: 12,
+      marginTop: 2,
+    },
+    sectionTitle: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 1,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    card: {
+      backgroundColor: C.card,
+      borderRadius: 16,
+      marginBottom: 24,
+      ...Shadows.card,
+    },
+    menuRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    menuLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      flex: 1,
+    },
+    menuText: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '500' as const,
+    },
+    menuSub: {
+      color: C.textMuted,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginLeft: 16,
+    },
+    toggleLabelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    toggleLabel: {
+      color: C.textMuted,
+      fontSize: 13,
+      fontWeight: '500' as const,
+    },
+    iconBox: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: C.cardLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    proBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 12,
+    },
+    proBadgeText: {
+      color: C.gradientOrange,
+      fontSize: 14,
+      fontWeight: '700' as const,
+    },
+    bottomSpacer: {
+      height: 40,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.7)',
+      justifyContent: 'flex-end',
+    },
+    modalContent: {
+      backgroundColor: C.card,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      padding: 20,
+      paddingBottom: 40,
+      maxHeight: '90%',
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 16,
+    },
+    modalTitle: {
+      color: C.textPrimary,
+      fontSize: 20,
+      fontWeight: '700' as const,
+    },
+    modalCloseBtn: {
+      padding: 4,
+    },
+    importHint: {
+      color: C.textMuted,
+      fontSize: 12,
+      lineHeight: 17,
+      marginBottom: 10,
+    },
+    filePicker: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: C.cardLight,
+      borderRadius: 14,
+      padding: 16,
+      marginBottom: 16,
+      borderWidth: 1.5,
+      borderColor: C.border,
+      borderStyle: 'dashed' as const,
+    },
+    filePickerTextContainer: {
+      flex: 1,
+    },
+    filePickerLabel: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '500' as const,
+    },
+    filePickerName: {
+      color: C.gradientTeal,
+      fontSize: 12,
+      fontWeight: '600' as const,
+      marginTop: 2,
+    },
+    importBtn: {
+      backgroundColor: C.gradientTeal,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 16,
+      borderRadius: 14,
+    },
+    importBtnDisabled: {
+      opacity: 0.4,
+    },
+    importBtnText: {
+      color: C.white,
+      fontSize: 16,
+      fontWeight: '700' as const,
+    },
+    unitDollarIcon: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    unitDollarText: {
+      color: C.gradientTeal,
+      fontSize: 16,
+      fontWeight: '700' as const,
+    },
+    unitSizeInputContainer: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      backgroundColor: C.cardLight,
+      borderRadius: 8,
+      paddingHorizontal: 8,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    unitSizeDollarSign: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    unitSizeInput: {
+      paddingVertical: 4,
+      color: C.textPrimary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      width: 52,
+      textAlign: 'center' as const,
+    },
+    segmentRow: {
+      flexDirection: 'row' as const,
+      gap: 6,
+    },
+    segmentBtn: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: C.cardLight,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    segmentBtnActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.background,
+    },
+    segmentText: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600' as const,
+    },
+    segmentTextActive: {
+      color: C.gradientTeal,
+    },
+    deleteText: {
+      color: C.loss,
+      fontSize: 15,
+      fontWeight: '500' as const,
+    },
+    themeSegmentRow: {
+      flexDirection: 'row' as const,
+      gap: 6,
+    },
+    themeBtn: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 9,
+      backgroundColor: C.cardLight,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    themeBtnActive: {
+      borderColor: C.gradientTeal,
+      backgroundColor: C.background,
+    },
+    themeBtnText: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600' as const,
+    },
+    themeBtnTextActive: {
+      color: C.gradientTeal,
+    },
+  });
+}
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings, updateSettings, isPro, exportData, importJSON, betCount, freeBetLimit, deleteAllBets } = useApp();
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+
   const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
@@ -121,6 +407,8 @@ export default function SettingsScreen() {
   const enabledLeaguesCount = (settings.enabledLeagues ?? []).length;
   const enabledSportsbooksCount = (settings.enabledSportsbooks ?? []).length;
 
+  const currentTheme = settings.themePreference ?? 'dark';
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Settings', headerShown: true }} />
@@ -141,6 +429,42 @@ export default function SettingsScreen() {
 
         <Text style={styles.sectionTitle}>Preferences</Text>
         <View style={styles.card}>
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              {currentTheme === 'light'
+                ? <Sun size={18} color={Colors.gradientTeal} />
+                : <Moon size={18} color={Colors.gradientTeal} />
+              }
+              <View>
+                <Text style={styles.menuText}>Theme</Text>
+                <Text style={styles.menuSub}>{currentTheme === 'light' ? 'Light mode' : 'Dark mode'}</Text>
+              </View>
+            </View>
+            <View style={styles.themeSegmentRow}>
+              <Pressable
+                style={[styles.themeBtn, currentTheme === 'dark' && styles.themeBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ themePreference: 'dark' as ThemePreference });
+                }}
+              >
+                <Moon size={13} color={currentTheme === 'dark' ? Colors.gradientTeal : Colors.textMuted} />
+                <Text style={[styles.themeBtnText, currentTheme === 'dark' && styles.themeBtnTextActive]}>Dark</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.themeBtn, currentTheme === 'light' && styles.themeBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ themePreference: 'light' as ThemePreference });
+                }}
+              >
+                <Sun size={13} color={currentTheme === 'light' ? Colors.gradientTeal : Colors.textMuted} />
+                <Text style={[styles.themeBtnText, currentTheme === 'light' && styles.themeBtnTextActive]}>Light</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
               <LayoutDashboard size={18} color={Colors.gradientTeal} />
@@ -401,308 +725,3 @@ export default function SettingsScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  proCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: Colors.gradientTeal + '40',
-  },
-  proLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  proTitle: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700' as const,
-  },
-  proSubtitle: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  sectionTitle: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 1,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  card: {
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    marginBottom: 24,
-    overflow: 'hidden',
-  },
-  menuRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  menuLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  menuText: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '500' as const,
-  },
-  menuSub: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    marginTop: 1,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginLeft: 16,
-  },
-  toggleLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  toggleLabel: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    fontWeight: '500' as const,
-  },
-  iconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: Colors.cardLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  proBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-  },
-  proBadgeText: {
-    color: Colors.gradientOrange,
-    fontSize: 14,
-    fontWeight: '700' as const,
-  },
-  bottomSpacer: {
-    height: 40,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: Colors.background,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 40,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700' as const,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  importModeTabs: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
-  },
-  importModeTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: Colors.cardLight,
-  },
-  importModeTabActive: {
-    backgroundColor: Colors.gradientTeal,
-  },
-  importModeTabText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  importModeTabTextActive: {
-    color: Colors.white,
-  },
-  sampleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  sampleRowText: {
-    color: Colors.gradientTeal,
-    fontSize: 13,
-    fontWeight: '500' as const,
-  },
-  sampleBox: {
-    backgroundColor: Colors.card,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  sampleText: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    lineHeight: 16,
-  },
-  importHint: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 10,
-  },
-  filePicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: Colors.card,
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderStyle: 'dashed' as const,
-  },
-  filePickerTextContainer: {
-    flex: 1,
-  },
-  filePickerLabel: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500' as const,
-  },
-  filePickerName: {
-    color: Colors.gradientTeal,
-    fontSize: 12,
-    fontWeight: '600' as const,
-    marginTop: 2,
-  },
-  importBtn: {
-    backgroundColor: Colors.gradientTeal,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 16,
-    borderRadius: 14,
-  },
-  importBtnDisabled: {
-    opacity: 0.4,
-  },
-  unitDollarIcon: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unitDollarText: {
-    color: Colors.gradientTeal,
-    fontSize: 16,
-    fontWeight: '700' as const,
-  },
-  unitSizeInputContainer: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: Colors.cardLight,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  unitSizeDollarSign: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  unitSizeInput: {
-    paddingVertical: 4,
-    color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600' as const,
-    width: 52,
-    textAlign: 'center' as const,
-  },
-  segmentRow: {
-    flexDirection: 'row' as const,
-    gap: 6,
-  },
-  segmentBtn: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: Colors.cardLight,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  segmentBtnActive: {
-    borderColor: Colors.gradientTeal,
-    backgroundColor: Colors.background,
-  },
-  segmentText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
-  segmentTextActive: {
-    color: Colors.gradientTeal,
-  },
-  deleteText: {
-    color: Colors.loss,
-    fontSize: 15,
-    fontWeight: '500' as const,
-  },
-  importBtnText: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '700' as const,
-  },
-});
