@@ -510,33 +510,6 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
     </Modal>
   );
 }
- + fmt(bet.amount) + ' to win 
-
-      <View style={shareCardStyles.parlayLegs}>
-        {isParlay ? (
-          bet.parlayLegs!.map((leg) => {
-            const legColor = getStatusColor(leg.status, Colors);
-            return (
-              <View key={leg.id} style={shareCardStyles.legRow}>
-                <View style={[shareCardStyles.legDot, { backgroundColor: legColor }]} />
-                <Text style={shareCardStyles.legText} numberOfLines={1}>
-                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                </Text>
-              </View>
-            );
-          })
-        ) : (
-          <View style={shareCardStyles.legRow}>
-            <View style={[shareCardStyles.legDot, { backgroundColor: singleLegColor }]} />
-            <Text style={shareCardStyles.legText} numberOfLines={1}>
-              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-            </Text>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
