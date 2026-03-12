@@ -99,6 +99,7 @@ function makeStyles(C: ColorScheme) {
     dayHeaderRow: {
       flexDirection: 'row',
       marginBottom: 4,
+      gap: 2,
     },
     dayHeaderCell: {
       width: CELL_SIZE,

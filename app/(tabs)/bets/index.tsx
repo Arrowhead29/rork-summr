@@ -117,8 +117,6 @@ function makeStyles(C: ColorScheme) {
       color: C.textSecondary,
       fontSize: 13,
       fontWeight: '600' as const,
-      lineHeight: 14,
-      includeFontPadding: false,
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,
@@ -310,8 +308,29 @@ function makeStyles(C: ColorScheme) {
       marginVertical: 2,
       marginHorizontal: 4,
     },
+    fullEmptyWrapper: {
+      flex: 1,
+    },
+    emptyMainContent: {
+      flex: 1,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+      paddingHorizontal: 40,
+      gap: 12,
+    },
+    emptyHintContainer: {
+      alignItems: 'center' as const,
+      paddingBottom: 20,
+      gap: 4,
+    },
+    emptyHintText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '500' as const,
+      textAlign: 'center' as const,
+    },
     emptyState: {
-      alignItems: 'center',
+      alignItems: 'center' as const,
       paddingVertical: 60,
     },
     emptyIcon: {
@@ -326,6 +345,7 @@ function makeStyles(C: ColorScheme) {
     emptySubtitle: {
       color: C.textSecondary,
       fontSize: 14,
+      textAlign: 'center' as const,
     },
   });
 }
@@ -353,6 +373,21 @@ export default function BetsScreen() {
   const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   const groupedBetsRef = useRef<DateGroup[]>([]);
   const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (bets.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceAnim, { toValue: 1, duration: 550, useNativeDriver: true }),
+        Animated.timing(bounceAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounceAnim, bets.length]);
+
+  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const availableLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -609,6 +644,27 @@ export default function BetsScreen() {
   const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
   const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
   const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
+
+  if (bets.length === 0) {
+    return (
+      <View style={styles.container}>
+        <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
+        <View style={styles.fullEmptyWrapper}>
+          <View style={styles.emptyMainContent}>
+            <ClipboardList size={44} color={Colors.textMuted} />
+            <Text style={styles.emptyTitle}>No Bets Yet</Text>
+            <Text style={styles.emptySubtitle}>Start tracking your bets{`\n`}to see your performance</Text>
+          </View>
+          <View style={styles.emptyHintContainer}>
+            <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+            <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+              <ChevronDown size={20} color={Colors.gradientTeal} />
+            </Animated.View>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
