@@ -92,7 +92,7 @@ function makeStyles(C: ColorScheme) {
     },
     optionCard: {
       width: (SCREEN_W - 80) / 2,
-      backgroundColor: C.card,
+      backgroundColor: C.inputBg,
       borderRadius: 18,
       padding: 24,
       alignItems: 'center',
@@ -172,7 +172,7 @@ function makeStyles(C: ColorScheme) {
       gap: 8,
     },
     leagueChip: {
-      backgroundColor: C.card,
+      backgroundColor: C.inputBg,
       borderRadius: 10,
       paddingHorizontal: 14,
       paddingVertical: 9,
