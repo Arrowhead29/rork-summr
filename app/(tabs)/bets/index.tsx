@@ -726,7 +726,7 @@ export default function BetsScreen() {
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
       {bets.length === 0 ? (
-        <>
+        <View style={{ flex: 1 }}>
           <View style={styles.noDataTopSection}>
             {profitCard}
           </View>
@@ -748,7 +748,7 @@ export default function BetsScreen() {
               <ChevronDown size={20} color={Colors.gradientTeal} />
             </Animated.View>
           </View>
-        </>
+        </View>
       ) : (
         <>
           <ScrollView

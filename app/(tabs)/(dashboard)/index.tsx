@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ticket } from 'lucide-react-native';
+import { Ticket, ChevronDown } from 'lucide-react-native';
 
 import { Shadows, ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -115,9 +115,13 @@ function makeStyles(C: ColorScheme) {
       fontWeight: '600' as const,
       marginBottom: 14,
     },
-    emptyState: {
+    emptyWrapper: {
+      flex: 1,
+    },
+    emptyMainContent: {
+      flex: 1,
+      justifyContent: 'center' as const,
       alignItems: 'center' as const,
-      paddingVertical: 40,
       paddingHorizontal: 40,
       gap: 12,
     },
@@ -141,6 +145,17 @@ function makeStyles(C: ColorScheme) {
       fontSize: 15,
       textAlign: 'center' as const,
       lineHeight: 22,
+    },
+    emptyHintContainer: {
+      alignItems: 'center' as const,
+      paddingBottom: 20,
+      gap: 4,
+    },
+    emptyHintText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '500' as const,
+      textAlign: 'center' as const,
     },
     bottomSpacer: {
       height: 40,
@@ -167,6 +182,21 @@ export default function DashboardScreen() {
     }
   }, [isLoading, settings.onboardingComplete]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (bets.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceAnim, { toValue: 1, duration: 550, useNativeDriver: true }),
+        Animated.timing(bounceAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounceAnim, bets.length]);
+
+  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const totalProfit = useMemo(() => calculateTotalProfit(bets), [bets]);
   const todayProfit = useMemo(() => getTodayProfit(bets), [bets]);
@@ -208,51 +238,51 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
-          <LinearGradient
-            colors={[Colors.cardLight, Colors.card]}
-            style={styles.heroGradient}
-          >
-            <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-            <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
-              {fmt(totalProfit)}
-            </Text>
-
-            <View style={styles.divider} />
-
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Today's Net</Text>
-                <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
-                  {fmt(todayProfit)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Open Wagers</Text>
-                <Text style={styles.metricValueNeutral}>
-                  {fmt(openWagers, false)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Potential</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {fmt(potentialPayout, false)}
-                </Text>
-              </View>
-            </View>
-          </LinearGradient>
-        </Animated.View>
-
-        <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
-          <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
-          <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-          <StatCard label="Bets" value={totalCount.toLocaleString()} />
-        </Animated.View>
-
         {bets.length > 0 && (
           <>
+            <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
+              <LinearGradient
+                colors={[Colors.cardLight, Colors.card]}
+                style={styles.heroGradient}
+              >
+                <Text style={styles.heroSectionLabel}>All-Time Net</Text>
+                <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
+                  {fmt(totalProfit)}
+                </Text>
+
+                <View style={styles.divider} />
+
+                <View style={styles.metricsRow}>
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Today's Net</Text>
+                    <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
+                      {fmt(todayProfit)}
+                    </Text>
+                  </View>
+                  <View style={styles.metricDivider} />
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Open Wagers</Text>
+                    <Text style={styles.metricValueNeutral}>
+                      {fmt(openWagers, false)}
+                    </Text>
+                  </View>
+                  <View style={styles.metricDivider} />
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Potential</Text>
+                    <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
+                      {fmt(potentialPayout, false)}
+                    </Text>
+                  </View>
+                </View>
+              </LinearGradient>
+            </Animated.View>
+
+            <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
+              <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
+              <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
+              <StatCard label="Bets" value={totalCount.toLocaleString()} />
+            </Animated.View>
+
             <ProfitCalendar
               bets={bets}
               trackingMode={settings.trackingMode}
@@ -277,11 +307,15 @@ export default function DashboardScreen() {
               <Text style={styles.chartTitle}>League Distribution</Text>
               <DonutChart data={leagueDistribution} size={180} />
             </View>
+
+            <View style={styles.bottomSpacer} />
           </>
         )}
+      </ScrollView>
 
-        {bets.length === 0 && (
-          <View style={styles.emptyState}>
+      {bets.length === 0 && (
+        <View style={styles.emptyWrapper}>
+          <View style={styles.emptyMainContent}>
             <View style={styles.emptyIconWrapper}>
               <LinearGradient
                 colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
@@ -293,10 +327,14 @@ export default function DashboardScreen() {
             <Text style={styles.emptyTitle}>No Bets Yet</Text>
             <Text style={styles.emptySubtitle}>Start tracking your bets{`\n`}to see your performance</Text>
           </View>
-        )}
-
-        <View style={styles.bottomSpacer} />
-      </ScrollView>
+          <View style={styles.emptyHintContainer}>
+            <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+            <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+              <ChevronDown size={20} color={Colors.gradientTeal} />
+            </Animated.View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
