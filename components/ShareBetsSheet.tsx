@@ -135,9 +135,9 @@ const shareCardStyles = StyleSheet.create({
     gap: 2,
   },
   amountText: {
-    color: '#F1F5F9',
-    fontSize: 15,
-    fontWeight: '700' as const,
+    color: '#94A3B8',
+    fontSize: 14,
+    fontWeight: '600' as const,
   },
   oddsText: {
     color: '#00B2A9',
@@ -150,10 +150,9 @@ const shareCardStyles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 4,
-    marginLeft: 4,
+    marginRight: 6,
   },
   freeBadgeText: {
-    color: '#FFFFFF',
     fontSize: 8,
     fontWeight: '800' as const,
     letterSpacing: 0.5,
@@ -213,15 +212,15 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
       </View>
 
       <View style={shareCardStyles.amountOddsRow}>
-        <Text style={shareCardStyles.amountText}>
-          {privacyMode ? '••• to win •••' : `$${fmt(bet.amount)} to win $${fmt(bet.toWin)}`}
-        </Text>
-        <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
         {bet.isFreeBet && (
           <View style={shareCardStyles.freeBadge}>
-            <Text style={shareCardStyles.freeBadgeText}>FREE BET</Text>
+            <Text style={[shareCardStyles.freeBadgeText, { color: Colors.background }]}>FREE BET</Text>
           </View>
         )}
+        <Text style={shareCardStyles.amountText}>
+          {privacyMode ? '••• to win •••' : `${fmt(bet.amount)} to win ${fmt(bet.toWin)}`}
+        </Text>
+        <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
       </View>
 
       <View style={shareCardStyles.parlayLegs}>
