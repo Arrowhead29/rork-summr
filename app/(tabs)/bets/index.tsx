@@ -350,7 +350,7 @@ function makeStyles(C: ColorScheme) {
     },
     emptyHintContainer: {
       position: 'absolute' as const,
-      bottom: 20,
+      bottom: 50,
       left: 0,
       right: 0,
       alignItems: 'center' as const,
