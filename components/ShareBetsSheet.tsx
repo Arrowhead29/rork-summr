@@ -203,10 +203,6 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
   const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
   const singleLegColor = getStatusColor(bet.status, Colors);
 
-  const amountText = privacyMode
-    ? '\u2022\u2022\u2022 to win \u2022\u2022\u2022'
-    : fmtWithDollar(bet.amount) + ' to win ' + fmtWithDollar(bet.toWin);
-
   return (
     <View style={[
       shareCardStyles.card,
@@ -235,9 +231,13 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
           </View>
         )}
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-          <Text style={shareCardStyles.amountText}>{amountText}</Text>
-          {!privacyMode && (
-            <Text style={shareCardStyles.oddsText}>({formatOdds(bet.odds)})</Text>
+          {privacyMode ? (
+            <Text style={shareCardStyles.oddsText}>{formatOdds(bet.odds)}</Text>
+          ) : (
+            <>
+              <Text style={shareCardStyles.amountText}>{fmtWithDollar(bet.amount) + ' to win ' + fmtWithDollar(bet.toWin)} </Text>
+              <Text style={shareCardStyles.oddsText}>({formatOdds(bet.odds)})</Text>
+            </>
           )}
         </View>
         {bet.note ? (

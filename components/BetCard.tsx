@@ -82,9 +82,15 @@ function makeStyles(C: ColorScheme) {
       borderRadius: 4,
     },
     freeBadgeText: {
-      color: C.white,
+      color: C.background,
       fontSize: 9,
       fontWeight: '700' as const,
+    },
+    oddsText: {
+      color: C.gradientTeal,
+      fontSize: 13,
+      fontWeight: '700' as const,
+      letterSpacing: 0.2,
     },
     noteBadge: {
       backgroundColor: C.gradientOrange,
@@ -238,9 +244,12 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
               </View>
             )}
             {privacyMode ? (
-              <Text style={styles.stakeText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
+              <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
             ) : (
-              <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} ({formatOdds(bet.odds)})</Text>
+              <>
+                <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
+                <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
+              </>
             )}
             {bet.note ? (
               <View style={styles.noteBadge}>
