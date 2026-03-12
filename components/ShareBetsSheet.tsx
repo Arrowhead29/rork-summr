@@ -157,6 +157,21 @@ const shareCardStyles = StyleSheet.create({
     fontWeight: '800' as const,
     letterSpacing: 0.5,
   },
+  notesBadge: {
+    backgroundColor: 'rgba(100, 116, 139, 0.25)',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(100, 116, 139, 0.4)',
+    marginLeft: 4,
+  },
+  notesBadgeText: {
+    color: '#94A3B8',
+    fontSize: 8,
+    fontWeight: '700' as const,
+    letterSpacing: 0.5,
+  },
   parlayLegs: {
     gap: 4,
   },
@@ -221,6 +236,11 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
           {privacyMode ? '••• to win •••' : `${fmt(bet.amount)} to win ${fmt(bet.toWin)}`}
         </Text>
         <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
+        {bet.note ? (
+          <View style={shareCardStyles.notesBadge}>
+            <Text style={shareCardStyles.notesBadgeText}>NOTE</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={shareCardStyles.parlayLegs}>
