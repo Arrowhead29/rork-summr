@@ -73,7 +73,6 @@ function makeStyles(C: ColorScheme) {
     stakeText: {
       color: C.textSecondary,
       fontSize: 13,
-      flex: 1,
     },
     freeBadge: {
       backgroundColor: C.gradientFuschia,
@@ -251,6 +250,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
                 <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
               </>
             )}
+            <View style={{ flex: 1 }} />
             {bet.note ? (
               <View style={styles.noteBadge}>
                 <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
