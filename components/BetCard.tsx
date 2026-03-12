@@ -94,7 +94,7 @@ function makeStyles(C: ColorScheme) {
       maxWidth: 120,
     },
     noteBadgeText: {
-      color: C.white,
+      color: C.background,
       fontSize: 9,
       fontWeight: '700' as const,
     },

@@ -158,19 +158,15 @@ const shareCardStyles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   notesBadge: {
-    backgroundColor: 'rgba(100, 116, 139, 0.25)',
     paddingHorizontal: 5,
-    paddingVertical: 2,
+    paddingVertical: 1,
     borderRadius: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(100, 116, 139, 0.4)',
     marginLeft: 4,
+    maxWidth: 120,
   },
   notesBadgeText: {
-    color: '#94A3B8',
-    fontSize: 8,
+    fontSize: 9,
     fontWeight: '700' as const,
-    letterSpacing: 0.5,
   },
   parlayLegs: {
     gap: 4,
@@ -237,8 +233,8 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
         </Text>
         <Text style={shareCardStyles.oddsText}> ({formatOdds(bet.odds)})</Text>
         {bet.note ? (
-          <View style={shareCardStyles.notesBadge}>
-            <Text style={shareCardStyles.notesBadgeText}>NOTE</Text>
+          <View style={[shareCardStyles.notesBadge, { backgroundColor: Colors.gradientOrange }]}>
+            <Text style={[shareCardStyles.notesBadgeText, { color: Colors.background }]} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
           </View>
         ) : null}
       </View>
