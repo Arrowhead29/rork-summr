@@ -240,7 +240,7 @@ export default function DashboardScreen() {
     [profitByLeague]
   );
 
-  const isPositive = totalProfit >= 0;
+  const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
   const heroCard = (
     <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
@@ -249,7 +249,7 @@ export default function DashboardScreen() {
         style={styles.heroGradient}
       >
         <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-        <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
+        <Text style={[styles.profitValue, { color: profitColor }]}>
           {fmt(totalProfit)}
         </Text>
 

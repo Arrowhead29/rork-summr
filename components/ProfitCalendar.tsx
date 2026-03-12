@@ -240,26 +240,30 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const formatAmount = useCallback((amount: number) => {
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
     if (abs >= 1000) {
-      return `${sign}$${(abs / 1000).toFixed(1)}k`;
+      return `${sign}${(abs / 1000).toFixed(1)}k`;
     }
-    return `${sign}$${abs.toFixed(2)}`;
+    return `${sign}${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const formatMonthTotal = useCallback((amount: number) => {
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
-    return `${sign}$${abs.toFixed(2)}`;
+    return `${sign}${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const isMonthZero = monthTotal === 0;

@@ -506,11 +506,13 @@ export default function BetsScreen() {
     if (settings.trackingMode === 'units') {
       const unitSize = settings.unitSize ?? 25;
       const units = unitSize > 0 ? amount / unitSize : 0;
-      const sign = units >= 0 ? '+' : '';
+      if (units === 0) return '0.00u';
+      const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    const sign = amount >= 0 ? '+' : '-';
-    return `${sign}$${fmtMoney(amount)}`;
+    if (amount === 0) return '$0.00';
+    const sign = amount > 0 ? '+' : '-';
+    return `${sign}${fmtMoney(amount)}`;
   }, [settings.trackingMode, settings.unitSize]);
 
   const formatAmountAbs = useCallback((amount: number) => {
