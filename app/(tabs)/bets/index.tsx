@@ -859,6 +859,7 @@ export default function BetsScreen() {
         bets={filteredBets.filter(b => selectedBetIds.has(b.id))}
         trackingMode={settings.trackingMode}
         unitSize={settings.unitSize ?? 25}
+        initialPrivacyMode={privacyMode}
       />
     </View>
   );

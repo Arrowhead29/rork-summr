@@ -6,13 +6,14 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Switch,
   Platform,
   ActivityIndicator,
   Share,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { X, Share2, Eye, EyeOff } from 'lucide-react-native';
+import { X, Share2, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -25,6 +26,7 @@ interface Props {
   bets: Bet[];
   trackingMode: 'dollars' | 'units';
   unitSize: number;
+  initialPrivacyMode?: boolean;
 }
 
 function getStatusColor(status: BetResult, C: ColorScheme): string {
@@ -298,11 +300,28 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center' as const,
       gap: 8,
     },
-    privacyBtn: {
-      padding: 4,
-    },
     closeBtn: {
       padding: 4,
+    },
+    privacyRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: C.border,
+      backgroundColor: C.card,
+    },
+    privacyRowLeft: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 7,
+    },
+    privacyRowLabel: {
+      color: C.textSecondary,
+      fontSize: 13,
+      fontWeight: '600' as const,
     },
     scrollContent: {
       padding: 16,
@@ -393,12 +412,16 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
+export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyMode = false }: Props) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const captureViewRef = useRef<View>(null);
   const [exporting, setExporting] = useState<boolean>(false);
-  const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  const [privacyMode, setPrivacyMode] = useState<boolean>(initialPrivacyMode);
+
+  React.useEffect(() => {
+    if (visible) setPrivacyMode(initialPrivacyMode);
+  }, [visible, initialPrivacyMode]);
 
   const today = new Date();
   const dateStr = today.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -456,17 +479,23 @@ export default function ShareBetsSheet({ visible, onClose, bets }: Props) {
       <View style={styles.root}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Share Bets</Text>
-          <View style={styles.headerActions}>
-            <Pressable onPress={togglePrivacy} style={styles.privacyBtn} testID="share-privacy-toggle">
-              {privacyMode
-                ? <EyeOff size={19} color={Colors.gradientTeal} />
-                : <Eye size={19} color={Colors.textMuted} />
-              }
-            </Pressable>
-            <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
-              <X size={20} color={Colors.textSecondary} />
-            </Pressable>
+          <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
+            <X size={20} color={Colors.textSecondary} />
+          </Pressable>
+        </View>
+
+        <View style={styles.privacyRow}>
+          <View style={styles.privacyRowLeft}>
+            <EyeOff size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
+            <Text style={[styles.privacyRowLabel, privacyMode && { color: Colors.gradientTeal }]}>Privacy Mode</Text>
           </View>
+          <Switch
+            value={privacyMode}
+            onValueChange={togglePrivacy}
+            trackColor={{ false: Colors.border, true: Colors.gradientTeal + '55' }}
+            thumbColor={privacyMode ? Colors.gradientTeal : Colors.textMuted}
+            testID="share-privacy-toggle"
+          />
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
