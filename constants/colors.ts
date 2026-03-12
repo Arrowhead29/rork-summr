@@ -75,11 +75,11 @@ export const DarkColors: ColorScheme = {
 };
 
 export const LightColors: ColorScheme = {
-  background: '#F0FFFE',
+  background: '#F8F9FA',
   backgroundLight: '#FFFFFF',
   card: '#FFFFFF',
-  cardLight: '#E8F9F8',
-  border: '#C8E6E4',
+  cardLight: '#F1F5F9',
+  border: '#E2E8F0',
 
   gradientTeal: '#00B2A9',
   gradientFuschia: '#EF426F',
@@ -99,12 +99,12 @@ export const LightColors: ColorScheme = {
   textMuted: '#64748B',
 
   tabBar: '#FFFFFF',
-  tabBarBorder: '#C8E6E4',
+  tabBarBorder: '#E2E8F0',
   tabInactive: '#94A3B8',
   tabActive: '#00B2A9',
 
-  inputBg: '#E8F9F8',
-  inputBorder: '#A8D8D5',
+  inputBg: '#F1F5F9',
+  inputBorder: '#CBD5E1',
   inputText: '#0F172A',
   placeholder: '#94A3B8',
 
@@ -114,7 +114,7 @@ export const LightColors: ColorScheme = {
 
 export const Colors = DarkColors;
 
-export const LIGHT_GRADIENT_COLORS: [string, string, string] = ['#E4F9F8', '#FEF8FC', '#FAF6F0'];
+export const LIGHT_GRADIENT_COLORS: [string, string, string] = ['#F8F9FA', '#FFFFFF', '#F1F5F9'];
 
 export const Shadows = {
   card: {
