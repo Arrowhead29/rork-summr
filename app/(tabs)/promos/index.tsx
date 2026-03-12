@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Tag } from 'lucide-react-native';
+import { Tag, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -140,19 +140,26 @@ function makeStyles(C: ColorScheme) {
       textAlign: 'center' as const,
       lineHeight: 22,
     },
-    emptyAddBtn: {
-      marginTop: 8,
-      backgroundColor: C.gradientTeal + '20',
-      paddingHorizontal: 24,
-      paddingVertical: 12,
+    emptyHintRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+      marginTop: 4,
+      backgroundColor: C.card,
+      paddingHorizontal: 16,
+      paddingVertical: 11,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: C.gradientTeal + '40',
+      borderColor: C.border,
     },
-    emptyAddBtnText: {
+    emptyHintText: {
+      color: C.textMuted,
+      fontSize: 13,
+      fontWeight: '500' as const,
+    },
+    emptyHintAccent: {
       color: C.gradientTeal,
-      fontSize: 15,
-      fontWeight: '600' as const,
+      fontWeight: '700' as const,
     },
   });
 }
@@ -163,12 +170,6 @@ export default function PromosScreen() {
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const [showSheet, setShowSheet] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
-
-  const handleAddPromo = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setEditingPromo(null);
-    setShowSheet(true);
-  }, []);
 
   const handleEditPromo = useCallback((promo: Promo) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -213,9 +214,12 @@ export default function PromosScreen() {
             </View>
             <Text style={styles.emptyTitle}>No Promos Yet</Text>
             <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
-            <Pressable style={styles.emptyAddBtn} onPress={handleAddPromo}>
-              <Text style={styles.emptyAddBtnText}>Add Your First Promo</Text>
-            </Pressable>
+            <View style={styles.emptyHintRow}>
+              <ArrowDown size={14} color={Colors.gradientTeal} />
+              <Text style={styles.emptyHintText}>
+                Tap <Text style={styles.emptyHintAccent}>+</Text> in the tab bar to add a promo
+              </Text>
+            </View>
           </View>
         ) : (
           <FlatList

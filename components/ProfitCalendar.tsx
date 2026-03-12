@@ -113,6 +113,7 @@ function makeStyles(C: ColorScheme) {
     weekRow: {
       flexDirection: 'row',
       marginBottom: 3,
+      gap: 2,
     },
     emptyCell: {
       width: CELL_SIZE,

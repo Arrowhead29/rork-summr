@@ -117,7 +117,6 @@ function makeStyles(C: ColorScheme) {
       color: C.textSecondary,
       fontSize: 13,
       fontWeight: '600' as const,
-      flex: 1,
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,

@@ -427,7 +427,7 @@ export default function SettingsScreen() {
           </Pressable>
         )}
 
-        <Text style={styles.sectionTitle}>Appearance</Text>
+        <Text style={styles.sectionTitle}>Preferences</Text>
         <View style={styles.card}>
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
@@ -463,10 +463,8 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
 
-        <Text style={styles.sectionTitle}>Preferences</Text>
-        <View style={styles.card}>
+          <View style={styles.divider} />
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
               <LayoutDashboard size={18} color={Colors.gradientTeal} />
