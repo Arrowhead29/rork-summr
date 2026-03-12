@@ -118,6 +118,13 @@ function makeStyles(C: ColorScheme) {
     emptyWrapper: {
       flex: 1,
     },
+    emptyOverlay: {
+      position: 'absolute' as const,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
     emptyMainContent: {
       flex: 1,
       justifyContent: 'center' as const,
@@ -238,45 +245,45 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
+          <LinearGradient
+            colors={[Colors.cardLight, Colors.card]}
+            style={styles.heroGradient}
+          >
+            <Text style={styles.heroSectionLabel}>All-Time Net</Text>
+            <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
+              {fmt(totalProfit)}
+            </Text>
+
+            <View style={styles.divider} />
+
+            <View style={styles.metricsRow}>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Today's Net</Text>
+                <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
+                  {fmt(todayProfit)}
+                </Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Open Wagers</Text>
+                <Text style={styles.metricValueNeutral}>
+                  {fmt(openWagers, false)}
+                </Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Potential</Text>
+                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
+                  {fmt(potentialPayout, false)}
+                </Text>
+              </View>
+            </View>
+          </LinearGradient>
+        </Animated.View>
+
         {bets.length > 0 && (
           <>
-            <Animated.View style={[styles.heroCard, { opacity: fadeAnim }]}>
-              <LinearGradient
-                colors={[Colors.cardLight, Colors.card]}
-                style={styles.heroGradient}
-              >
-                <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-                <Text style={[styles.profitValue, { color: isPositive ? Colors.win : Colors.loss }]}>
-                  {fmt(totalProfit)}
-                </Text>
-
-                <View style={styles.divider} />
-
-                <View style={styles.metricsRow}>
-                  <View style={styles.metricItem}>
-                    <Text style={styles.metricLabel}>Today's Net</Text>
-                    <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
-                      {fmt(todayProfit)}
-                    </Text>
-                  </View>
-                  <View style={styles.metricDivider} />
-                  <View style={styles.metricItem}>
-                    <Text style={styles.metricLabel}>Open Wagers</Text>
-                    <Text style={styles.metricValueNeutral}>
-                      {fmt(openWagers, false)}
-                    </Text>
-                  </View>
-                  <View style={styles.metricDivider} />
-                  <View style={styles.metricItem}>
-                    <Text style={styles.metricLabel}>Potential</Text>
-                    <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                      {fmt(potentialPayout, false)}
-                    </Text>
-                  </View>
-                </View>
-              </LinearGradient>
-            </Animated.View>
-
             <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
               <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
               <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
@@ -314,7 +321,7 @@ export default function DashboardScreen() {
       </ScrollView>
 
       {bets.length === 0 && (
-        <View style={styles.emptyWrapper}>
+        <View style={styles.emptyOverlay} pointerEvents="none">
           <View style={styles.emptyMainContent}>
             <View style={styles.emptyIconWrapper}>
               <LinearGradient
