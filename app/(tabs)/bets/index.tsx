@@ -340,6 +340,7 @@ export default function BetsScreen() {
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
+  const reorderAutoExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
@@ -471,6 +472,15 @@ export default function BetsScreen() {
     if (selectMode) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setReorderMode(true);
+    if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
+    reorderAutoExitTimerRef.current = setTimeout(() => {
+      setReorderMode(false);
+      setDraggingBetId(null);
+      setDropIndicator(null);
+      setScrollEnabled(true);
+      dragDataRef.current = null;
+      prCacheRef.current.clear();
+    }, 5000);
   }, [selectMode]);
 
   const handleExitSelectMode = useCallback(() => {
@@ -534,6 +544,10 @@ export default function BetsScreen() {
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        if (reorderAutoExitTimerRef.current) {
+          clearTimeout(reorderAutoExitTimerRef.current);
+          reorderAutoExitTimerRef.current = null;
+        }
         dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
         setDraggingBetId(betId);
         setScrollEnabled(false);
@@ -567,6 +581,7 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setScrollEnabled(true);
+        setReorderMode(false);
       },
       onPanResponderTerminate: () => {
         dragDataRef.current = null;
@@ -574,6 +589,7 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setScrollEnabled(true);
+        setReorderMode(false);
       },
     });
     prCacheRef.current.set(betId, pr);
@@ -675,18 +691,6 @@ export default function BetsScreen() {
             />
           </Pressable>
 
-          {reorderMode && (
-            <Pressable
-              style={styles.reorderDoneBtn}
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setReorderMode(false);
-              }}
-              testID="reorder-done"
-            >
-              <Text style={styles.reorderDoneText}>Done</Text>
-            </Pressable>
-          )}
           {!reorderMode && !selectMode && (
             <Pressable
               style={styles.selectModeBtn}
