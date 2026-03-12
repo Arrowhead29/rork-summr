@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2 } from 'lucide-react-native';
@@ -649,7 +650,7 @@ export default function BetsScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
-        <View style={styles.fullEmptyWrapper}>
+        <SafeAreaView style={styles.fullEmptyWrapper} edges={[]}>
           <View style={styles.emptyMainContent}>
             <ClipboardList size={44} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>No Bets Yet</Text>
@@ -661,7 +662,7 @@ export default function BetsScreen() {
               <ChevronDown size={20} color={Colors.gradientTeal} />
             </Animated.View>
           </View>
-        </View>
+        </SafeAreaView>
       </View>
     );
   }
