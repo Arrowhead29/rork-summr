@@ -8,7 +8,7 @@ import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatCurrency, formatUnits, formatOdds } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds } from '@/utils/calculations';
 import EditBetSheet from '@/components/EditBetSheet';
 
 function makeDetailStyles(C: ColorScheme) {
@@ -417,8 +417,8 @@ export default function BetDetailScreen() {
             {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
             {bet.league && <DetailRow label="League" value={bet.league} />}
             {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientTeal} />}
-            <DetailRow label="Stake" value={`${bet.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-            <DetailRow label="To Win" value={`${bet.toWin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+            <DetailRow label="Stake" value={formatCurrencyAbs(bet.amount)} />
+            <DetailRow label="To Win" value={formatCurrencyAbs(bet.toWin)} />
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
           </View>
 
