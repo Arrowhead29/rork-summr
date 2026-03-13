@@ -293,7 +293,19 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
     },
     betRowDragging: {
-      opacity: 0.45,
+      opacity: 0.2,
+    },
+    ghostCard: {
+      position: 'absolute' as const,
+      left: 16,
+      right: 16,
+      zIndex: 999,
+      elevation: 12,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.35,
+      shadowRadius: 12,
+      opacity: 0.92,
     },
     betCardWrap: {
       flex: 1,
@@ -398,12 +410,18 @@ export default function BetsScreen() {
   const [shareSheetVisible, setShareSheetVisible] = useState(false);
   const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
   const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
+  const [draggingBetObj, setDraggingBetObj] = useState<Bet | null>(null);
+  const [ghostCardTop, setGhostCardTop] = useState(0);
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const dragDataRef = useRef<DragInfo | null>(null);
   const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   const groupedBetsRef = useRef<DateGroup[]>([]);
   const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
   const bounceAnim = useRef(new Animated.Value(0)).current;
+  const ghostY = useRef(new Animated.Value(0)).current;
+  const cardViewRefsMap = useRef<Map<string, View | null>>(new Map());
+  const containerViewRef = useRef<View | null>(null);
+  const containerTopOffset = useRef(0);
 
   useEffect(() => {
     if (bets.length > 0) return;
@@ -598,6 +616,7 @@ export default function BetsScreen() {
   useEffect(() => {
     if (!reorderMode) {
       prCacheRef.current.clear();
+      cardViewRefsMap.current.clear();
     }
   }, [reorderMode]);
 
@@ -617,6 +636,16 @@ export default function BetsScreen() {
         dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
         setDraggingBetId(betId);
         setScrollEnabled(false);
+        ghostY.setValue(0);
+        const group = groupedBetsRef.current.find(g => g.dateKey === dateKey);
+        const betObj = group?.bets[fromIdx];
+        const cardView = cardViewRefsMap.current.get(betId);
+        if (cardView && betObj) {
+          cardView.measureInWindow((_x, y) => {
+            setGhostCardTop(y - containerTopOffset.current);
+            setDraggingBetObj(betObj);
+          });
+        }
       },
       onPanResponderMove: (_, gs) => {
         if (!dragDataRef.current) return;
@@ -629,6 +658,7 @@ export default function BetsScreen() {
           dragDataRef.current = { dateKey, fromIdx, toIdx: newTo };
           setDropIndicator({ dateKey, fromIdx, toIdx: newTo });
         }
+        ghostY.setValue(gs.dy);
       },
       onPanResponderRelease: () => {
         const info = dragDataRef.current;
@@ -646,6 +676,7 @@ export default function BetsScreen() {
         prCacheRef.current.clear();
         setDropIndicator(null);
         setDraggingBetId(null);
+        setDraggingBetObj(null);
         setScrollEnabled(true);
         setReorderMode(false);
       },
@@ -654,13 +685,14 @@ export default function BetsScreen() {
         prCacheRef.current.clear();
         setDropIndicator(null);
         setDraggingBetId(null);
+        setDraggingBetObj(null);
         setScrollEnabled(true);
         setReorderMode(false);
       },
     });
     prCacheRef.current.set(betId, pr);
     return pr;
-  }, []);
+  }, [ghostY]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -730,7 +762,15 @@ export default function BetsScreen() {
   );
 
   return (
-    <View style={styles.container}>
+    <View
+      ref={containerViewRef}
+      onLayout={() => {
+        containerViewRef.current?.measureInWindow((_x, y) => {
+          containerTopOffset.current = y;
+        });
+      }}
+      style={styles.container}
+    >
       <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
 
       {bets.length === 0 ? (
@@ -901,7 +941,12 @@ export default function BetsScreen() {
                     const pr = reorderMode ? getOrCreatePR(bet.id, group.dateKey, betIdx) : null;
 
                     return (
-                      <View key={bet.id} style={styles.betRow}>
+                      <View
+                        key={bet.id}
+                        style={styles.betRow}
+                        collapsable={false}
+                        ref={v => { cardViewRefsMap.current.set(bet.id, v); }}
+                      >
                         {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
                           <View style={styles.dropIndicator} />
                         )}
@@ -950,6 +995,31 @@ export default function BetsScreen() {
             </View>
           )}
         </>
+      )}
+
+      {draggingBetObj && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.ghostCard,
+            {
+              top: ghostCardTop,
+              transform: [{ translateY: ghostY }],
+            },
+          ]}
+        >
+          <BetCard
+            bet={draggingBetObj}
+            trackingMode={settings.trackingMode}
+            unitSize={settings.unitSize}
+            onPress={() => {}}
+            onLongPress={() => {}}
+            privacyMode={privacyMode}
+            reorderMode={false}
+            selectMode={false}
+            isSelected={false}
+          />
+        </Animated.View>
       )}
 
       <ShareBetsSheet
