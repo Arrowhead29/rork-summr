@@ -10,10 +10,7 @@ import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-
-function fmtMoney(amount: number): string {
-  return Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+import { formatCurrency, formatCurrencyAbs } from '@/utils/calculations';
 
 type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year';
 
@@ -510,9 +507,7 @@ export default function BetsScreen() {
       const sign = units > 0 ? '+' : '';
       return `${sign}${units.toFixed(2)}u`;
     }
-    if (amount === 0) return '$0.00';
-    const sign = amount > 0 ? '+' : '-';
-    return `${sign}${fmtMoney(amount)}`;
+    return formatCurrency(amount);
   }, [settings.trackingMode, settings.unitSize]);
 
   const formatAmountAbs = useCallback((amount: number) => {
@@ -521,7 +516,7 @@ export default function BetsScreen() {
       const units = unitSize > 0 ? Math.abs(amount) / unitSize : 0;
       return `${units.toFixed(2)}u`;
     }
-    return `$${fmtMoney(Math.abs(amount))}`;
+    return formatCurrencyAbs(amount);
   }, [settings.trackingMode, settings.unitSize]);
 
   const handleBetPress = useCallback((bet: Bet) => {
