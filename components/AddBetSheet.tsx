@@ -737,7 +737,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const datePickerYears = useMemo(() => {
     const current = new Date().getFullYear();
     const years: number[] = [];
-    for (let y = current; y >= current - 5; y--) years.push(y);
+    for (let y = current + 50; y >= current - 5; y--) years.push(y);
     return years;
   }, []);
 
