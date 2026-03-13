@@ -476,7 +476,10 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
-              <LayoutDashboard size={18} color={Colors.gradientTeal} />
+              {settings.defaultTab === 'bets'
+                ? <ListChecks size={18} color={Colors.gradientTeal} />
+                : <LayoutDashboard size={18} color={Colors.gradientTeal} />
+              }
               <View>
                 <Text style={styles.menuText}>Default Tab</Text>
                 <Text style={styles.menuSub}>{settings.defaultTab === 'bets' ? 'Bets' : 'Dashboard'}</Text>
