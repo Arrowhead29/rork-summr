@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -497,6 +497,10 @@ export default function EditBetScreen() {
   const [toWinInput, setToWinInput] = useState(initialToWin);
   const [note, setNote] = useState(bet?.note ?? '');
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
+  const monthScrollRef = useRef<ScrollView>(null);
+  const dayScrollRef = useRef<ScrollView>(null);
+  const yearScrollRef = useRef<ScrollView>(null);
+  const prevDayCountRef = useRef(0);
 
   const calculatedOdds = useMemo(() => {
     const s = parseFloat(stake);
@@ -677,9 +681,20 @@ export default function EditBetScreen() {
   }, [tempDate]);
 
   const openDatePicker = useCallback(() => {
-    setTempDate(new Date(placedDate));
+    const date = new Date(placedDate);
+    setTempDate(date);
     setShowDatePicker(true);
-  }, [placedDate]);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    const count = getDaysInMonth(date.getFullYear(), date.getMonth());
+    prevDayCountRef.current = count;
+    setTimeout(() => {
+      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + date.getMonth()) * CELL_H - CENTER), animated: false });
+      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + date.getDate() - 1) * CELL_H - CENTER), animated: false });
+      const yIdx = datePickerYears.indexOf(date.getFullYear());
+      if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, yIdx * CELL_H - CENTER), animated: false });
+    }, 50);
+  }, [placedDate, datePickerYears]);
 
   const confirmDate = useCallback(() => {
     setPlacedDate(new Date(tempDate));
@@ -692,12 +707,23 @@ export default function EditBetScreen() {
     const maxDay = getDaysInMonth(next.getFullYear(), m);
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    setTimeout(() => {
+      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + m) * CELL_H - CENTER), animated: true });
+    }, 10);
   }, [tempDate]);
 
   const setTempDay = useCallback((d: number) => {
     const next = new Date(tempDate);
     next.setDate(d);
     setTempDate(next);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    const count = getDaysInMonth(next.getFullYear(), next.getMonth());
+    setTimeout(() => {
+      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + d - 1) * CELL_H - CENTER), animated: true });
+    }, 10);
   }, [tempDate]);
 
   const setTempYear = useCallback((y: number) => {
@@ -707,6 +733,20 @@ export default function EditBetScreen() {
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
   }, [tempDate]);
+
+  useEffect(() => {
+    if (!showDatePicker) return;
+    const count = datePickerDays.length;
+    if (prevDayCountRef.current !== count) {
+      prevDayCountRef.current = count;
+      const CELL_H = 42;
+      const CENTER = 260 / 2 - CELL_H / 2;
+      const day = tempDate.getDate();
+      setTimeout(() => {
+        dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + day - 1) * CELL_H - CENTER), animated: false });
+      }, 30);
+    }
+  }, [datePickerDays, showDatePicker, tempDate]);
 
   if (!bet) {
     return (
@@ -945,21 +985,25 @@ export default function EditBetScreen() {
               </Pressable>
             </View>
             <View style={styles.dateColumnsRow}>
-              <ScrollView style={styles.dateColumn} showsVerticalScrollIndicator={false}>
-                {MONTHS.map((m, idx) => (
-                  <Pressable key={m} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
-                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
-                  </Pressable>
-                ))}
+              <ScrollView ref={monthScrollRef} style={styles.dateColumn} showsVerticalScrollIndicator={false}>
+                {[0, 1, 2, 3, 4].flatMap(rep =>
+                  MONTHS.map((m, idx) => (
+                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
+                      <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
+                    </Pressable>
+                  ))
+                )}
               </ScrollView>
-              <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
-                {datePickerDays.map(d => (
-                  <Pressable key={d} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
-                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
-                  </Pressable>
-                ))}
+              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+                {[0, 1, 2, 3, 4].flatMap(rep =>
+                  datePickerDays.map(d => (
+                    <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
+                      <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
+                    </Pressable>
+                  ))
+                )}
               </ScrollView>
-              <ScrollView style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
                 {datePickerYears.map(y => (
                   <Pressable key={y} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
                     <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>

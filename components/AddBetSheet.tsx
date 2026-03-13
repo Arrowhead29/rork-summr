@@ -487,6 +487,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
+  const prevDayCountRef = useRef(0);
   const [dragFrom, setDragFrom] = useState(-1);
   const [dragTo, setDragTo] = useState(-1);
   const dragFromRef = useRef(-1);
@@ -752,9 +753,11 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setShowDatePicker(true);
     const CELL_H = 42;
     const CENTER = 260 / 2 - CELL_H / 2;
+    const count = getDaysInMonth(date.getFullYear(), date.getMonth());
+    prevDayCountRef.current = count;
     setTimeout(() => {
-      monthScrollRef.current?.scrollTo({ y: Math.max(0, date.getMonth() * CELL_H - CENTER), animated: false });
-      dayScrollRef.current?.scrollTo({ y: Math.max(0, (date.getDate() - 1) * CELL_H - CENTER), animated: false });
+      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + date.getMonth()) * CELL_H - CENTER), animated: false });
+      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + date.getDate() - 1) * CELL_H - CENTER), animated: false });
       const yIdx = datePickerYears.indexOf(date.getFullYear());
       if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, yIdx * CELL_H - CENTER), animated: false });
     }, 50);
@@ -765,14 +768,41 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     const maxDay = getDaysInMonth(next.getFullYear(), m);
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    setTimeout(() => {
+      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + m) * CELL_H - CENTER), animated: true });
+    }, 10);
   }, [tempDate]);
-  const setTempDay = useCallback((d: number) => { const next = new Date(tempDate); next.setDate(d); setTempDate(next); }, [tempDate]);
+  const setTempDay = useCallback((d: number) => {
+    const next = new Date(tempDate); next.setDate(d); setTempDate(next);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    const count = getDaysInMonth(next.getFullYear(), next.getMonth());
+    setTimeout(() => {
+      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + d - 1) * CELL_H - CENTER), animated: true });
+    }, 10);
+  }, [tempDate]);
   const setTempYear = useCallback((y: number) => {
     const next = new Date(tempDate); next.setFullYear(y);
     const maxDay = getDaysInMonth(y, next.getMonth());
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
   }, [tempDate]);
+
+  useEffect(() => {
+    if (!showDatePicker) return;
+    const count = datePickerDays.length;
+    if (prevDayCountRef.current !== count) {
+      prevDayCountRef.current = count;
+      const CELL_H = 42;
+      const CENTER = 260 / 2 - CELL_H / 2;
+      const day = tempDate.getDate();
+      setTimeout(() => {
+        dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + day - 1) * CELL_H - CENTER), animated: false });
+      }, 30);
+    }
+  }, [datePickerDays, showDatePicker, tempDate]);
 
   if (!visible) return null;
 
@@ -951,18 +981,22 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
             </View>
             <View style={styles.dateColumnsRow}>
               <ScrollView ref={monthScrollRef} style={styles.dateColumn} showsVerticalScrollIndicator={false}>
-                {MONTHS.map((m, idx) => (
-                  <Pressable key={m} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
-                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
-                  </Pressable>
-                ))}
+                {[0, 1, 2, 3, 4].flatMap(rep =>
+                  MONTHS.map((m, idx) => (
+                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
+                      <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
+                    </Pressable>
+                  ))
+                )}
               </ScrollView>
               <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
-                {datePickerDays.map(d => (
-                  <Pressable key={d} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
-                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
-                  </Pressable>
-                ))}
+                {[0, 1, 2, 3, 4].flatMap(rep =>
+                  datePickerDays.map(d => (
+                    <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
+                      <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
+                    </Pressable>
+                  ))
+                )}
               </ScrollView>
               <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
                 {datePickerYears.map(y => (
