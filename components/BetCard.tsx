@@ -1,7 +1,7 @@
 import React, { useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { Shadows, DarkShadows, DarkGlow, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
@@ -38,14 +38,19 @@ function getCardBorderColor(status: BetResult): string {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
+    cardGlowWrapper: {
+      borderRadius: 16,
+      marginBottom: 8,
+      ...DarkGlow,
+    },
     card: {
       borderRadius: 16,
       padding: 14,
-      marginBottom: 8,
       ...(isDark ? {
         ...DarkShadows.subtle,
         ...DARK_CARD_BORDER,
       } : {
+        marginBottom: 8,
         borderWidth: 1,
         borderColor: 'transparent',
         ...Shadows.subtle,
@@ -221,20 +226,15 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const selectBorderColor = isSelected ? Colors.gradientTeal : 'transparent';
   const selectBg = isSelected ? 'rgba(0,178,169,0.10)' : cardBg;
 
-  return (
-    <Pressable
-      onPress={reorderMode ? undefined : handlePress}
-      onLongPress={reorderMode ? undefined : handleLongPress}
-      onPressIn={reorderMode ? undefined : handlePressIn}
-      onPressOut={reorderMode ? undefined : handlePressOut}
-      delayLongPress={500}
-      testID={`bet-card-${bet.id}`}
-    >
-      <Animated.View style={[styles.card, (() => {
-        const bc = selectMode ? selectBorderColor : cardBorder;
-        return { backgroundColor: selectMode ? selectBg : cardBg, ...(bc !== 'transparent' ? { borderColor: bc, borderWidth: 1 } : {}), transform: [{ scale: scaleAnim }] };
-      })()]}>
-        <View style={styles.infoRow}>
+  const glowBg = selectMode ? selectBg : cardBg;
+  const dynamicCardStyle = (() => {
+    const bc = selectMode ? selectBorderColor : cardBorder;
+    return { backgroundColor: glowBg, ...(bc !== 'transparent' ? { borderColor: bc, borderWidth: 1 } : {}), transform: [{ scale: scaleAnim }] };
+  })();
+
+  const cardInner = (
+    <Animated.View style={[styles.card, dynamicCardStyle]}>
+      <View style={styles.infoRow}>
           <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
           <View style={styles.infoRowRight}>
             {selectMode && (
@@ -289,6 +289,22 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
           )}
         </View>
       </Animated.View>
+  );
+
+  return (
+    <Pressable
+      onPress={reorderMode ? undefined : handlePress}
+      onLongPress={reorderMode ? undefined : handleLongPress}
+      onPressIn={reorderMode ? undefined : handlePressIn}
+      onPressOut={reorderMode ? undefined : handlePressOut}
+      delayLongPress={500}
+      testID={`bet-card-${bet.id}`}
+    >
+      {isDark ? (
+        <View style={[styles.cardGlowWrapper, { backgroundColor: glowBg }]}>
+          {cardInner}
+        </View>
+      ) : cardInner}
     </Pressable>
   );
 });
