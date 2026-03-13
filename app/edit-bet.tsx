@@ -692,7 +692,7 @@ export default function EditBetScreen() {
       monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + date.getMonth()) * CELL_H - CENTER), animated: false });
       dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + date.getDate() - 1) * CELL_H - CENTER), animated: false });
       const yIdx = datePickerYears.indexOf(date.getFullYear());
-      if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, yIdx * CELL_H - CENTER), animated: false });
+      if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: false });
     }, 50);
   }, [placedDate, datePickerYears]);
 
@@ -732,7 +732,15 @@ export default function EditBetScreen() {
     const maxDay = getDaysInMonth(y, next.getMonth());
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-  }, [tempDate]);
+    const CELL_H = 42;
+    const CENTER = 260 / 2 - CELL_H / 2;
+    const yIdx = datePickerYears.indexOf(y);
+    if (yIdx >= 0) {
+      setTimeout(() => {
+        yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: true });
+      }, 10);
+    }
+  }, [tempDate, datePickerYears]);
 
   useEffect(() => {
     if (!showDatePicker) return;
@@ -1004,11 +1012,13 @@ export default function EditBetScreen() {
                 )}
               </ScrollView>
               <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
-                {datePickerYears.map(y => (
-                  <Pressable key={y} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
-                    <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>
-                  </Pressable>
-                ))}
+                {[0, 1, 2, 3, 4].flatMap(rep =>
+                  datePickerYears.map(y => (
+                    <Pressable key={`${rep}-${y}`} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
+                      <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>
+                    </Pressable>
+                  ))
+                )}
               </ScrollView>
             </View>
           </Pressable>
