@@ -1,7 +1,7 @@
 import React, { useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, DarkShadows, DarkGlow, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
@@ -38,17 +38,13 @@ function getCardBorderColor(status: BetResult): string {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
-    cardGlowWrapper: {
-      borderRadius: 16,
-      marginBottom: 8,
-      ...DarkGlow,
-    },
     card: {
       borderRadius: 16,
       padding: 14,
       ...(isDark ? {
         ...DarkShadows.subtle,
         ...DARK_CARD_BORDER,
+        marginBottom: 8,
       } : {
         marginBottom: 8,
         borderWidth: 1,
@@ -300,11 +296,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       delayLongPress={500}
       testID={`bet-card-${bet.id}`}
     >
-      {isDark ? (
-        <View style={[styles.cardGlowWrapper, { backgroundColor: glowBg }]}>
-          {cardInner}
-        </View>
-      ) : cardInner}
+      {cardInner}
     </Pressable>
   );
 });

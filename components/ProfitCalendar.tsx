@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Shadows, DarkShadows, DarkGlow, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet } from '@/types/bet';
 
@@ -61,17 +61,11 @@ function toDateKey(year: number, month: number, day: number): string {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
-    containerGlow: {
-      borderRadius: 18,
-      marginBottom: 12,
-      backgroundColor: C.card,
-      ...DarkGlow,
-    },
     container: {
       backgroundColor: C.card,
       borderRadius: 18,
       padding: 14,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : { marginBottom: 12, ...Shadows.card }),
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
     },
     header: {
       flexDirection: 'row',
@@ -278,97 +272,6 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const weeks: (number | null)[][] = [];
   for (let i = 0; i < calendarDays.length; i += 7) {
     weeks.push(calendarDays.slice(i, i + 7));
-  }
-
-  if (isDark) {
-    return (
-      <View style={styles.containerGlow}>
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={prevMonth} style={styles.navBtn} testID="cal-prev">
-              <ChevronLeft size={18} color={Colors.textSecondary} />
-            </TouchableOpacity>
-            <View style={styles.headerCenter}>
-              <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
-              <Text style={[styles.monthTotal, { color: isMonthZero ? Colors.textMuted : isMonthPositive ? Colors.win : Colors.loss }]}>
-                {formatMonthTotal(monthTotal)}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={nextMonth} style={styles.navBtn} testID="cal-next">
-              <ChevronRight size={18} color={Colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.dayHeaderRow}>
-            {DAYS.map(d => (
-              <View key={d} style={styles.dayHeaderCell}>
-                <Text style={styles.dayHeaderText}>{d}</Text>
-              </View>
-            ))}
-          </View>
-
-          {weeks.map((week, wi) => (
-            <View key={wi} style={styles.weekRow}>
-              {week.map((day, di) => {
-                if (day === null) {
-                  return <View key={di} style={styles.emptyCell} />;
-                }
-                const key = toDateKey(year, month, day);
-                const profit = dailyMap.get(key);
-                const isToday = key === todayKey;
-                const hasBets = betDays.has(key);
-                const hasProfit = profit !== undefined;
-                const isWin = hasProfit && profit! > 0;
-                const isLoss = hasProfit && profit! < 0;
-                const isZero = hasBets && hasProfit && profit === 0;
-
-                return (
-                  <View
-                    key={di}
-                    testID={`cal-day-${key}`}
-                    style={[
-                      styles.cell,
-                      isToday && styles.todayCell,
-                      isWin && styles.winCell,
-                      isLoss && styles.lossCell,
-                      isZero && styles.zeroCell,
-                    ]}
-                  >
-                    <Text style={[
-                      styles.dayNum,
-                      isToday && styles.todayDayNum,
-                      isWin && styles.winDayNum,
-                      isLoss && styles.lossDayNum,
-                      isZero && styles.zeroDayNum,
-                    ]}>
-                      {day}
-                    </Text>
-                    {isZero && (
-                      <View style={styles.profitCenter}>
-                        <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
-                          $0.00
-                        </Text>
-                      </View>
-                    )}
-                    {hasProfit && !isZero && (
-                      <View style={styles.profitCenter}>
-                        <Text style={[
-                          styles.profitText,
-                          isWin && styles.winProfitText,
-                          isLoss && styles.lossProfitText,
-                        ]} numberOfLines={1} adjustsFontSizeToFit>
-                          {formatAmount(profit!)}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      </View>
-    );
   }
 
   return (

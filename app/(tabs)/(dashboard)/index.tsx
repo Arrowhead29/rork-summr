@@ -4,7 +4,7 @@ import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, ChevronDown } from 'lucide-react-native';
 
-import { Shadows, DarkShadows, DarkGlow, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import {
@@ -45,15 +45,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     scrollContent: {
       padding: 16,
     },
-    heroCardGlow: {
-      marginBottom: 12,
-      borderRadius: 20,
-      backgroundColor: C.cardLight,
-      ...DarkGlow,
-    },
     heroCard: {
       borderRadius: 20,
-      ...(isDark ? DarkShadows.card : { marginBottom: 12, ...Shadows.card }),
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
     },
     heroGradient: {
       borderRadius: 20,
@@ -113,17 +107,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       gap: 8,
       marginBottom: 16,
     },
-    chartCardGlow: {
-      marginBottom: 12,
-      borderRadius: 18,
-      backgroundColor: C.card,
-      ...DarkGlow,
-    },
     chartCard: {
       backgroundColor: C.card,
       borderRadius: 18,
       padding: 18,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : { marginBottom: 12, ...Shadows.card }),
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
     },
     chartTitle: {
       color: C.textSecondary,
@@ -195,16 +183,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     barChartMargin: {
       marginTop: 12,
     },
-    carouselCardGlow: {
-      borderRadius: 18,
-      backgroundColor: C.card,
-      ...DarkGlow,
-    },
     carouselCard: {
       backgroundColor: C.card,
       borderRadius: 18,
       ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
-      overflow: 'hidden' as const,
     },
     carouselSlide: {
       width: CAROUSEL_W,
@@ -242,8 +224,7 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
 
   return (
     <View>
-      <View style={isDark ? styles.carouselCardGlow : undefined}>
-        <View style={styles.carouselCard}>
+      <View style={styles.carouselCard}>
           <ScrollView
             horizontal
             pagingEnabled
@@ -262,7 +243,6 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
               </View>
             ))}
           </ScrollView>
-        </View>
       </View>
       <View style={styles.carouselDotsRow}>
         {slides.map((_, i) => (
@@ -357,8 +337,7 @@ export default function DashboardScreen() {
 
   const heroCard = (
     <Animated.View style={{ opacity: fadeAnim }}>
-      <View style={isDark ? styles.heroCardGlow : undefined}>
-        <View style={styles.heroCard}>
+      <View style={styles.heroCard}>
       <LinearGradient
         colors={[Colors.cardLight, Colors.card]}
         style={styles.heroGradient}
@@ -393,7 +372,6 @@ export default function DashboardScreen() {
           </View>
         </View>
       </LinearGradient>
-        </View>
       </View>
     </Animated.View>
   );
@@ -447,12 +425,10 @@ export default function DashboardScreen() {
             unitSize={settings.unitSize}
           />
 
-          <View style={isDark ? styles.chartCardGlow : undefined}>
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Profit Over Time</Text>
-              <View style={styles.chartCenter}>
-                <LineChart data={profitOverTime} width={CHART_W} height={180} />
-              </View>
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Profit Over Time</Text>
+            <View style={styles.chartCenter}>
+              <LineChart data={profitOverTime} width={CHART_W} height={180} />
             </View>
           </View>
 
