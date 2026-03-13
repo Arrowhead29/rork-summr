@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Shadows, ColorScheme } from '@/constants/colors';
@@ -236,11 +236,10 @@ function makeStyles(C: ColorScheme) {
       gap: 6,
     },
     segmentBtn: {
-      flexDirection: 'row' as const,
+      width: 36,
+      height: 32,
       alignItems: 'center' as const,
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
+      justifyContent: 'center' as const,
       borderRadius: 8,
       backgroundColor: C.cardLight,
       borderWidth: 1.5,
@@ -268,11 +267,10 @@ function makeStyles(C: ColorScheme) {
       gap: 6,
     },
     themeBtn: {
-      flexDirection: 'row' as const,
+      width: 36,
+      height: 32,
       alignItems: 'center' as const,
-      gap: 5,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      justifyContent: 'center' as const,
       borderRadius: 9,
       backgroundColor: C.cardLight,
       borderWidth: 1.5,
@@ -440,7 +438,7 @@ export default function SettingsScreen() {
               <View>
                 <Text style={styles.menuText}>Theme</Text>
                 <Text style={styles.menuSub}>
-                  {currentTheme === 'light' ? 'Light mode' : currentTheme === 'dark' ? 'Dark mode' : 'Follows device'}
+                  {currentTheme === 'light' ? 'Light' : currentTheme === 'dark' ? 'Dark' : 'Follow Device'}
                 </Text>
               </View>
             </View>
@@ -452,8 +450,7 @@ export default function SettingsScreen() {
                   updateSettings({ themePreference: 'system' as ThemePreference });
                 }}
               >
-                <Smartphone size={13} color={currentTheme === 'system' ? Colors.gradientTeal : Colors.textMuted} />
-                <Text style={[styles.themeBtnText, currentTheme === 'system' && styles.themeBtnTextActive]}>Follow</Text>
+                <Smartphone size={15} color={currentTheme === 'system' ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
               <Pressable
                 style={[styles.themeBtn, currentTheme === 'dark' && styles.themeBtnActive]}
@@ -462,8 +459,7 @@ export default function SettingsScreen() {
                   updateSettings({ themePreference: 'dark' as ThemePreference });
                 }}
               >
-                <Moon size={13} color={currentTheme === 'dark' ? Colors.gradientTeal : Colors.textMuted} />
-                <Text style={[styles.themeBtnText, currentTheme === 'dark' && styles.themeBtnTextActive]}>Dark</Text>
+                <Moon size={15} color={currentTheme === 'dark' ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
               <Pressable
                 style={[styles.themeBtn, currentTheme === 'light' && styles.themeBtnActive]}
@@ -472,8 +468,7 @@ export default function SettingsScreen() {
                   updateSettings({ themePreference: 'light' as ThemePreference });
                 }}
               >
-                <Sun size={13} color={currentTheme === 'light' ? Colors.gradientTeal : Colors.textMuted} />
-                <Text style={[styles.themeBtnText, currentTheme === 'light' && styles.themeBtnTextActive]}>Light</Text>
+                <Sun size={15} color={currentTheme === 'light' ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
             </View>
           </View>
@@ -484,7 +479,7 @@ export default function SettingsScreen() {
               <LayoutDashboard size={18} color={Colors.gradientTeal} />
               <View>
                 <Text style={styles.menuText}>Default Tab</Text>
-                <Text style={styles.menuSub}>Tab shown on launch</Text>
+                <Text style={styles.menuSub}>{settings.defaultTab === 'bets' ? 'Bets' : 'Dashboard'}</Text>
               </View>
             </View>
             <View style={styles.segmentRow}>
@@ -495,7 +490,7 @@ export default function SettingsScreen() {
                   updateSettings({ defaultTab: 'dashboard' as DefaultTab });
                 }}
               >
-                <Text style={[styles.segmentText, settings.defaultTab === 'dashboard' && styles.segmentTextActive]}>Dashboard</Text>
+                <LayoutDashboard size={15} color={settings.defaultTab === 'dashboard' ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
               <Pressable
                 style={[styles.segmentBtn, settings.defaultTab === 'bets' && styles.segmentBtnActive]}
@@ -504,7 +499,7 @@ export default function SettingsScreen() {
                   updateSettings({ defaultTab: 'bets' as DefaultTab });
                 }}
               >
-                <Text style={[styles.segmentText, settings.defaultTab === 'bets' && styles.segmentTextActive]}>Bets</Text>
+                <ListChecks size={15} color={settings.defaultTab === 'bets' ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
             </View>
           </View>
@@ -531,7 +526,7 @@ export default function SettingsScreen() {
                 }}
                 testID="tracking-mode-toggle"
               >
-                <Text style={[styles.segmentText, !isUnits && styles.segmentTextActive]}>Dollars</Text>
+                <DollarSign size={15} color={!isUnits ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
               <Pressable
                 style={[styles.segmentBtn, isUnits && styles.segmentBtnActive]}
@@ -540,7 +535,7 @@ export default function SettingsScreen() {
                   updateSettings({ trackingMode: 'units' as TrackingMode });
                 }}
               >
-                <Text style={[styles.segmentText, isUnits && styles.segmentTextActive]}>Units</Text>
+                <Hash size={15} color={isUnits ? Colors.gradientTeal : Colors.textMuted} />
               </Pressable>
             </View>
           </View>
