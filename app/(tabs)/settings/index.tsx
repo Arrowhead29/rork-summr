@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Shadows, ColorScheme } from '@/constants/colors';
@@ -407,7 +407,7 @@ export default function SettingsScreen() {
   const enabledLeaguesCount = (settings.enabledLeagues ?? []).length;
   const enabledSportsbooksCount = (settings.enabledSportsbooks ?? []).length;
 
-  const currentTheme = settings.themePreference ?? 'dark';
+  const currentTheme = settings.themePreference ?? 'system';
 
   return (
     <View style={styles.container}>
@@ -433,14 +433,28 @@ export default function SettingsScreen() {
             <View style={styles.menuLeft}>
               {currentTheme === 'light'
                 ? <Sun size={18} color={Colors.gradientTeal} />
-                : <Moon size={18} color={Colors.gradientTeal} />
+                : currentTheme === 'dark'
+                ? <Moon size={18} color={Colors.gradientTeal} />
+                : <Smartphone size={18} color={Colors.gradientTeal} />
               }
               <View>
                 <Text style={styles.menuText}>Theme</Text>
-                <Text style={styles.menuSub}>{currentTheme === 'light' ? 'Light mode' : 'Dark mode'}</Text>
+                <Text style={styles.menuSub}>
+                  {currentTheme === 'light' ? 'Light mode' : currentTheme === 'dark' ? 'Dark mode' : 'Follows device'}
+                </Text>
               </View>
             </View>
             <View style={styles.themeSegmentRow}>
+              <Pressable
+                style={[styles.themeBtn, currentTheme === 'system' && styles.themeBtnActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  updateSettings({ themePreference: 'system' as ThemePreference });
+                }}
+              >
+                <Smartphone size={13} color={currentTheme === 'system' ? Colors.gradientTeal : Colors.textMuted} />
+                <Text style={[styles.themeBtnText, currentTheme === 'system' && styles.themeBtnTextActive]}>Follow</Text>
+              </Pressable>
               <Pressable
                 style={[styles.themeBtn, currentTheme === 'dark' && styles.themeBtnActive]}
                 onPress={() => {

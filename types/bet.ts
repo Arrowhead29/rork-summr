@@ -61,7 +61,7 @@ export interface Promo {
 export const DEFAULT_SETTINGS: AppSettings = {
   trackingMode: 'dollars',
   unitSize: 25,
-  themePreference: 'dark',
+  themePreference: 'system',
   hasLifetimeUnlock: false,
   subscriptionActive: false,
   onboardingComplete: false,
