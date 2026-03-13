@@ -250,7 +250,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     if (abs >= 1000) {
       return `${sign}${(abs / 1000).toFixed(1)}k`;
     }
-    return `${sign}${abs.toFixed(2)}`;
+    return `${sign}$${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const formatMonthTotal = useCallback((amount: number) => {
@@ -263,7 +263,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     if (amount === 0) return '$0.00';
     const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
-    return `${sign}${abs.toFixed(2)}`;
+    return `${sign}$${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
   const isMonthZero = monthTotal === 0;
