@@ -1,8 +1,8 @@
 import React, { useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 
@@ -36,14 +36,20 @@ function getCardBorderColor(status: BetResult): string {
   }
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     card: {
       borderRadius: 16,
       padding: 14,
       marginBottom: 8,
-      borderWidth: 1,
-      ...Shadows.subtle,
+      ...(isDark ? {
+        ...DarkShadows.subtle,
+        ...DARK_CARD_BORDER,
+      } : {
+        borderWidth: 1,
+        borderColor: 'transparent',
+        ...Shadows.subtle,
+      }),
     },
     infoRow: {
       flexDirection: 'row',
@@ -163,7 +169,8 @@ function makeStyles(C: ColorScheme) {
 
 export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false }: BetCardProps) {
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -223,7 +230,10 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       delayLongPress={500}
       testID={`bet-card-${bet.id}`}
     >
-      <Animated.View style={[styles.card, { backgroundColor: selectMode ? selectBg : cardBg, borderColor: selectMode ? selectBorderColor : cardBorder, transform: [{ scale: scaleAnim }] }]}>
+      <Animated.View style={[styles.card, (() => {
+        const bc = selectMode ? selectBorderColor : cardBorder;
+        return { backgroundColor: selectMode ? selectBg : cardBg, ...(bc !== 'transparent' ? { borderColor: bc, borderWidth: 1 } : {}), transform: [{ scale: scaleAnim }] };
+      })()]}>
         <View style={styles.infoRow}>
           <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
           <View style={styles.infoRowRight}>

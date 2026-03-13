@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, Modal, Pressable, Animated } from 'react-native
 import { LinearGradient } from 'expo-linear-gradient';
 import { Crown, X, Zap, BarChart3, Infinity as InfinityIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 
 interface PremiumModalProps {
@@ -12,7 +12,7 @@ interface PremiumModalProps {
   onClose: () => void;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
@@ -28,7 +28,7 @@ function makeStyles(C: ColorScheme) {
       width: '100%',
       maxWidth: 380,
       alignItems: 'center',
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     closeBtn: {
       position: 'absolute',
@@ -109,7 +109,8 @@ function makeStyles(C: ColorScheme) {
 export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
   const { updateSettings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import createContextHook from '@nkzw/create-context-hook';
 import { useApp } from '@/providers/AppProvider';
-import { DarkColors, LightColors, ColorScheme } from '@/constants/colors';
+import { DarkColors, LightColors, ColorScheme, DarkShadows, Shadows } from '@/constants/colors';
 
 export const [ThemeProvider, useThemeContext] = createContextHook(() => {
   const { settings } = useApp();
@@ -19,4 +19,9 @@ export function useColors(): ColorScheme {
 
 export function useIsDark(): boolean {
   return useThemeContext().isDark;
+}
+
+export function useShadows() {
+  const isDark = useIsDark();
+  return isDark ? DarkShadows : Shadows;
 }

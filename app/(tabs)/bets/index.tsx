@@ -5,8 +5,8 @@ import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
@@ -91,7 +91,7 @@ interface DragInfo {
 
 const CARD_HEIGHT = 92;
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -125,7 +125,7 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: C.cardLight,
       borderWidth: 1.5,
       borderColor: C.gradientTeal,
-      ...Shadows.subtle,
+      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
     },
     reorderDoneText: {
       color: C.gradientTeal,
@@ -164,7 +164,7 @@ function makeStyles(C: ColorScheme) {
     profitCardWrap: {
       marginBottom: 12,
       borderRadius: 20,
-      ...Shadows.card,
+      ...(isDark ? DarkShadows.card : Shadows.card),
     },
     privacyModeContent: {
       paddingVertical: 8,
@@ -205,7 +205,7 @@ function makeStyles(C: ColorScheme) {
       borderRadius: 14,
       width: '100%' as const,
       justifyContent: 'center' as const,
-      ...Shadows.button,
+      ...(isDark ? DarkShadows.button : Shadows.button),
     },
     shareBarBtnText: {
       color: C.white,
@@ -395,7 +395,8 @@ function makeStyles(C: ColorScheme) {
 export default function BetsScreen() {
   const { bets, settings, reorderBets } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');

@@ -146,4 +146,39 @@ export const Shadows = {
   },
 } as const;
 
+export const DarkShadows = {
+  card: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
+    elevation: 16,
+  },
+  subtle: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  button: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.55,
+    shadowRadius: 14,
+    elevation: 12,
+  },
+} as const;
+
+export const DARK_CARD_BORDER = {
+  borderTopWidth: 0.5 as number,
+  borderTopColor: 'rgba(255,255,255,0.10)' as string,
+  borderBottomWidth: 0.5 as number,
+  borderBottomColor: 'rgba(0,0,0,0.55)' as string,
+  borderLeftWidth: 0.5 as number,
+  borderLeftColor: 'rgba(255,255,255,0.06)' as string,
+  borderRightWidth: 0.5 as number,
+  borderRightColor: 'rgba(0,0,0,0.35)' as string,
+};
+
 export default Colors;

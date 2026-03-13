@@ -2,8 +2,8 @@ import React, { useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { LEAGUES, LEAGUE_TO_SPORT } from '@/constants/sports';
 
@@ -14,7 +14,7 @@ const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map
   leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
 })).filter(g => g.leagues.length > 0);
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -78,7 +78,7 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: C.card,
       borderRadius: 16,
       overflow: 'hidden',
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     leagueRow: {
       flexDirection: 'row',
@@ -125,7 +125,8 @@ function makeStyles(C: ColorScheme) {
 export default function LeaguesScreen() {
   const { settings, updateSettings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const toggleLeague = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

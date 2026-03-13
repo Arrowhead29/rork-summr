@@ -4,8 +4,8 @@ import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, ChevronDown } from 'lucide-react-native';
 
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import {
   calculateTotalProfit,
@@ -36,7 +36,7 @@ const CHART_W = SCREEN_W - 48;
 const CAROUSEL_W = SCREEN_W - 32;
 const CAROUSEL_CHART_W = CAROUSEL_W - 36;
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -48,7 +48,7 @@ function makeStyles(C: ColorScheme) {
     heroCard: {
       marginBottom: 12,
       borderRadius: 20,
-      ...Shadows.card,
+      ...(isDark ? DarkShadows.card : Shadows.card),
     },
     heroGradient: {
       borderRadius: 20,
@@ -113,7 +113,7 @@ function makeStyles(C: ColorScheme) {
       borderRadius: 18,
       padding: 18,
       marginBottom: 12,
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     chartTitle: {
       color: C.textSecondary,
@@ -188,7 +188,7 @@ function makeStyles(C: ColorScheme) {
     carouselCard: {
       backgroundColor: C.card,
       borderRadius: 18,
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
       overflow: 'hidden' as const,
     },
     carouselSlide: {
@@ -221,7 +221,8 @@ interface CarouselSlide {
 
 function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const [activeIndex, setActiveIndex] = useState(0);
 
   return (
@@ -265,7 +266,8 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
 export default function DashboardScreen() {
   const { bets, settings, isLoading } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   useEffect(() => {
     if (!isLoading && !settings.onboardingComplete) {

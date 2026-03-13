@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 
 interface StatCardProps {
   label: string;
@@ -9,7 +9,7 @@ interface StatCardProps {
   color?: string;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     card: {
       flex: 1,
@@ -18,7 +18,7 @@ function makeStyles(C: ColorScheme) {
       padding: 14,
       alignItems: 'center',
       gap: 4,
-      ...Shadows.subtle,
+      ...(isDark ? { ...DarkShadows.subtle, ...DARK_CARD_BORDER } : Shadows.subtle),
     },
     value: {
       color: C.textPrimary,
@@ -36,7 +36,8 @@ function makeStyles(C: ColorScheme) {
 
 export default React.memo(function StatCard({ label, value, color }: StatCardProps) {
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   return (
     <View style={styles.card}>
       <Text style={[styles.value, color ? { color } : undefined]}>{value}</Text>

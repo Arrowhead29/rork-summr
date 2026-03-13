@@ -4,13 +4,13 @@ import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DefaultTab, ThemePreference } from '@/types/bet';
 import PremiumModal from '@/components/PremiumModal';
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -29,7 +29,7 @@ function makeStyles(C: ColorScheme) {
       marginBottom: 24,
       borderWidth: 1,
       borderColor: C.gradientTeal + '40',
-      ...Shadows.card,
+      ...(isDark ? DarkShadows.card : Shadows.card),
     },
     proLeft: {
       flexDirection: 'row',
@@ -59,7 +59,7 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: C.card,
       borderRadius: 16,
       marginBottom: 24,
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     menuRow: {
       flexDirection: 'row',
@@ -295,7 +295,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings, updateSettings, isPro, exportData, importJSON, betCount, freeBetLimit, deleteAllBets } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);

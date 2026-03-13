@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet } from '@/types/bet';
 
 interface Props {
@@ -59,14 +59,14 @@ function toDateKey(year: number, month: number, day: number): string {
   return `${year}-${mm}-${dd}`;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       backgroundColor: C.card,
       borderRadius: 18,
       padding: 14,
       marginBottom: 12,
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     header: {
       flexDirection: 'row',
@@ -194,7 +194,8 @@ function makeStyles(C: ColorScheme) {
 
 export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) {
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());

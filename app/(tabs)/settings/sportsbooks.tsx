@@ -2,14 +2,14 @@ import React, { useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { SPORTSBOOKS } from '@/constants/sports';
 
 const BOOKS = (SPORTSBOOKS.filter(s => s !== 'Other') as string[]).sort((a, b) => a.localeCompare(b));
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -56,7 +56,7 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: C.card,
       borderRadius: 16,
       overflow: 'hidden',
-      ...Shadows.card,
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
     bookRow: {
       flexDirection: 'row',
@@ -103,7 +103,8 @@ function makeStyles(C: ColorScheme) {
 export default function SportsbooksScreen() {
   const { settings, updateSettings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const toggleSportsbook = useCallback((book: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

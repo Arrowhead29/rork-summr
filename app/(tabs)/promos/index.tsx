@@ -12,8 +12,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import { Tag, ChevronDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import PromoSheet from '@/components/PromoSheet';
@@ -30,7 +30,8 @@ interface PromoCardProps {
 
 function PromoCard({ promo, onPress }: PromoCardProps) {
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = useCallback(() => {
@@ -68,7 +69,7 @@ function PromoCard({ promo, onPress }: PromoCardProps) {
   );
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -86,9 +87,7 @@ function makeStyles(C: ColorScheme) {
       borderRadius: 14,
       paddingHorizontal: 14,
       paddingVertical: 12,
-      borderWidth: 0.5,
-      borderColor: C.border,
-      ...Shadows.subtle,
+      ...(isDark ? { ...DarkShadows.subtle, ...DARK_CARD_BORDER } : { borderWidth: 0.5, borderColor: C.border, ...Shadows.subtle }),
     },
     promoCardTop: {
       flexDirection: 'row',
@@ -166,7 +165,8 @@ function makeStyles(C: ColorScheme) {
 export default function PromosScreen() {
   const { promos, deletePromo } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const [showSheet, setShowSheet] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
 
