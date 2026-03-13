@@ -86,6 +86,28 @@ export function getBetTypeDistribution(bets: Bet[]): { label: string; count: num
     .sort((a, b) => b.count - a.count);
 }
 
+export function getSportDistribution(bets: Bet[]): { label: string; count: number }[] {
+  const map = new Map<string, number>();
+  bets.forEach(b => {
+    const sport = b.sport || 'Other';
+    map.set(sport, (map.get(sport) ?? 0) + 1);
+  });
+  return Array.from(map.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function getSportsbookDistribution(bets: Bet[]): { label: string; count: number }[] {
+  const map = new Map<string, number>();
+  bets.forEach(b => {
+    const sb = b.sportsbook || 'Other';
+    map.set(sb, (map.get(sb) ?? 0) + 1);
+  });
+  return Array.from(map.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
 export function getLeagueDistribution(bets: Bet[]): { label: string; count: number }[] {
   const map = new Map<string, number>();
   bets

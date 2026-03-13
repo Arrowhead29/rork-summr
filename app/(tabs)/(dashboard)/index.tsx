@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,7 +13,11 @@ import {
   calculateWinRate,
   getProfitOverTime,
   getProfitByLeague,
+  getProfitBySport,
+  getProfitBySportsbook,
   getLeagueDistribution,
+  getSportDistribution,
+  getSportsbookDistribution,
   getTodayProfit,
   getOpenWagers,
   getPotentialPayout,
@@ -29,6 +33,8 @@ import ProfitCalendar from '@/components/ProfitCalendar';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
+const CAROUSEL_W = SCREEN_W - 32;
+const CAROUSEL_CHART_W = CAROUSEL_W - 36;
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -179,7 +185,81 @@ function makeStyles(C: ColorScheme) {
     barChartMargin: {
       marginTop: 12,
     },
+    carouselCard: {
+      backgroundColor: C.card,
+      borderRadius: 18,
+      ...Shadows.card,
+      overflow: 'hidden' as const,
+    },
+    carouselSlide: {
+      width: CAROUSEL_W,
+      padding: 18,
+    },
+    carouselDotsRow: {
+      flexDirection: 'row' as const,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+      paddingTop: 10,
+      marginBottom: 12,
+    },
+    dot: {
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: C.border,
+    },
+    dotActive: {
+      backgroundColor: C.gradientTeal,
+    },
   });
+}
+
+interface CarouselSlide {
+  title: string;
+  content: React.ReactNode;
+}
+
+function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
+  const Colors = useColors();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  return (
+    <View>
+      <View style={styles.carouselCard}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          decelerationRate="fast"
+          onMomentumScrollEnd={(e) => {
+            const index = Math.round(e.nativeEvent.contentOffset.x / CAROUSEL_W);
+            setActiveIndex(index);
+          }}
+        >
+          {slides.map((slide, i) => (
+            <View key={i} style={styles.carouselSlide}>
+              <Text style={styles.chartTitle}>{slide.title}</Text>
+              {slide.content}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+      <View style={styles.carouselDotsRow}>
+        {slides.map((_, i) => (
+          <View
+            key={i}
+            style={[
+              styles.dot,
+              { width: i === activeIndex ? 18 : 6 },
+              i === activeIndex ? styles.dotActive : null,
+            ]}
+          />
+        ))}
+      </View>
+    </View>
+  );
 }
 
 export default function DashboardScreen() {
@@ -218,7 +298,11 @@ export default function DashboardScreen() {
   const totalCount = useMemo(() => bets.length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
   const profitByLeague = useMemo(() => getProfitByLeague(bets), [bets]);
+  const profitBySport = useMemo(() => getProfitBySport(bets), [bets]);
+  const profitBySportsbook = useMemo(() => getProfitBySportsbook(bets), [bets]);
   const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);
+  const sportDistribution = useMemo(() => getSportDistribution(bets), [bets]);
+  const sportsbookDistribution = useMemo(() => getSportsbookDistribution(bets), [bets]);
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -238,6 +322,16 @@ export default function DashboardScreen() {
   const leagueBarData = useMemo(
     () => profitByLeague.slice(0, 6).map(s => ({ label: s.league, value: s.profit })),
     [profitByLeague]
+  );
+
+  const sportBarData = useMemo(
+    () => profitBySport.slice(0, 6).map(s => ({ label: s.sport, value: s.profit })),
+    [profitBySport]
+  );
+
+  const sportsbookBarData = useMemo(
+    () => profitBySportsbook.slice(0, 6).map(s => ({ label: s.sportsbook, value: s.profit })),
+    [profitBySportsbook]
   );
 
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
@@ -337,17 +431,51 @@ export default function DashboardScreen() {
             </View>
           </View>
 
-          <View style={styles.chartCard}>
-            <Text style={styles.chartTitle}>Profit by League</Text>
-            <View style={[styles.chartCenter, styles.barChartMargin]}>
-              <BarChart data={leagueBarData} width={CHART_W} height={160} />
-            </View>
-          </View>
+          <CarouselChartCard
+            slides={[
+              {
+                title: 'Profit by League',
+                content: (
+                  <View style={styles.barChartMargin}>
+                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={160} />
+                  </View>
+                ),
+              },
+              {
+                title: 'Profit by Sport',
+                content: (
+                  <View style={styles.barChartMargin}>
+                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={160} />
+                  </View>
+                ),
+              },
+              {
+                title: 'Profit by Sportsbook',
+                content: (
+                  <View style={styles.barChartMargin}>
+                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={160} />
+                  </View>
+                ),
+              },
+            ]}
+          />
 
-          <View style={styles.chartCard}>
-            <Text style={styles.chartTitle}>League Distribution</Text>
-            <DonutChart data={leagueDistribution} size={180} />
-          </View>
+          <CarouselChartCard
+            slides={[
+              {
+                title: 'League Distribution',
+                content: <DonutChart data={leagueDistribution} size={180} />,
+              },
+              {
+                title: 'Sport Distribution',
+                content: <DonutChart data={sportDistribution} size={180} />,
+              },
+              {
+                title: 'Sportsbook Distribution',
+                content: <DonutChart data={sportsbookDistribution} size={180} />,
+              },
+            ]}
+          />
 
           <View style={styles.bottomSpacer} />
         </ScrollView>
