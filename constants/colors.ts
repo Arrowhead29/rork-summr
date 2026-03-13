@@ -148,9 +148,9 @@ export const Shadows = {
 
 export const DarkGlow = {
   shadowColor: '#FFFFFF',
-  shadowOffset: { width: 0, height: 0 },
-  shadowOpacity: 0.28,
-  shadowRadius: 40,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.2,
+  shadowRadius: 30,
 } as const;
 
 export const DarkShadows = {
