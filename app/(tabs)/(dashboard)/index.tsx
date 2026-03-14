@@ -357,17 +357,17 @@ export default function DashboardScreen() {
   };
 
   const leagueBarData = useMemo(
-    () => profitByLeague.slice(0, 6).map(s => ({ label: s.league, value: s.profit })),
+    () => profitByLeague.slice(0, 10).map(s => ({ label: s.league, value: s.profit })),
     [profitByLeague]
   );
 
   const sportBarData = useMemo(
-    () => profitBySport.slice(0, 6).map(s => ({ label: s.sport, value: s.profit })),
+    () => profitBySport.slice(0, 10).map(s => ({ label: s.sport, value: s.profit })),
     [profitBySport]
   );
 
   const sportsbookBarData = useMemo(
-    () => profitBySportsbook.slice(0, 6).map(s => ({ label: s.sportsbook, value: s.profit })),
+    () => profitBySportsbook.slice(0, 10).map(s => ({ label: s.sportsbook, value: s.profit })),
     [profitBySportsbook]
   );
 

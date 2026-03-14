@@ -38,7 +38,7 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'flex-end',
       justifyContent: 'center',
-      gap: 8,
+      gap: 4,
       paddingBottom: X_LABEL_H,
     },
     barCol: {
@@ -50,10 +50,10 @@ function makeStyles(C: ColorScheme) {
     },
     valueLabel: {
       position: 'absolute',
-      fontSize: 9,
+      fontSize: 8,
       fontWeight: '600' as const,
       textAlign: 'center',
-      width: 48,
+      width: 44,
       height: VALUE_LABEL_H,
     },
     bar: {
@@ -63,8 +63,8 @@ function makeStyles(C: ColorScheme) {
     },
     barLabel: {
       color: C.textMuted,
-      fontSize: 10,
-      maxWidth: 48,
+      fontSize: 9,
+      maxWidth: 40,
       textAlign: 'center',
       marginTop: 4,
     },
@@ -100,8 +100,8 @@ export default React.memo(function BarChart({ data, width, height }: BarChartPro
   }
 
   const barAreaHeight = height - X_LABEL_H - VALUE_LABEL_H;
-  const barCount = Math.min(data.length, 8);
-  const barWidth = Math.min(36, (width - 32) / barCount - 8);
+  const barCount = Math.min(data.length, 10);
+  const barWidth = Math.min(36, (width - 32) / barCount - 4);
 
   const absValues = data.map(d => Math.abs(d.value));
   const maxVal = Math.max(...absValues, 1);
@@ -109,7 +109,7 @@ export default React.memo(function BarChart({ data, width, height }: BarChartPro
   return (
     <View style={{ width, height }}>
       <View style={styles.barsRow}>
-        {data.slice(0, 8).map((item, i) => {
+        {data.slice(0, 10).map((item, i) => {
           const barH = Math.max(4, (Math.abs(item.value) / maxVal) * barAreaHeight);
           const isPositive = item.value >= 0;
           const animVal = animValues[i] || new Animated.Value(1);
@@ -151,7 +151,7 @@ export default React.memo(function BarChart({ data, width, height }: BarChartPro
                 />
               </View>
               <Text style={styles.barLabel} numberOfLines={1}>
-                {item.label.length > 5 ? item.label.slice(0, 5) : item.label}
+                {item.label.length > 4 ? item.label.slice(0, 4) : item.label}
               </Text>
             </View>
           );
