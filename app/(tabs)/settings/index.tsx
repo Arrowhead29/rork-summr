@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
@@ -611,6 +611,27 @@ export default function SettingsScreen() {
                 <Text style={styles.menuSub}>
                   {enabledSportsbooksCount > 0 ? `${enabledSportsbooksCount} selected` : 'None selected'}
                 </Text>
+              </View>
+            </View>
+            <ChevronRight size={18} color={Colors.textMuted} />
+          </Pressable>
+        </View>
+
+        <Text style={styles.sectionTitle}>General</Text>
+        <View style={styles.card}>
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/onboarding' as never);
+            }}
+            testID="view-onboarding-btn"
+          >
+            <View style={styles.menuLeft}>
+              <BookOpen size={18} color={Colors.gradientTeal} />
+              <View>
+                <Text style={styles.menuText}>View Onboarding</Text>
+                <Text style={styles.menuSub}>Revisit setup & preferences</Text>
               </View>
             </View>
             <ChevronRight size={18} color={Colors.textMuted} />
