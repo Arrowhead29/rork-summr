@@ -183,10 +183,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     barChartMargin: {
       marginTop: 12,
     },
+    carouselOuterWrapper: {
+      marginBottom: 12,
+      overflow: 'visible' as const,
+    },
     carouselCard: {
       backgroundColor: C.card,
       borderRadius: 18,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
+      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : { ...Shadows.card }),
     },
     carouselSlide: {
       width: CAROUSEL_W,
@@ -198,7 +202,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center' as const,
       gap: 6,
       paddingTop: 10,
-      marginBottom: 12,
+      marginBottom: 0,
     },
     dot: {
       height: 6,
@@ -223,7 +227,7 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
 
   return (
-    <View>
+    <View style={styles.carouselOuterWrapper}>
       <View style={styles.carouselCard}>
           <ScrollView
             horizontal
