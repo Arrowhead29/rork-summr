@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect, useState } from 'react';
+import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -225,22 +225,56 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const [activeIndex, setActiveIndex] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
+  const isJumping = useRef(false);
+
+  const extendedSlides = useMemo(
+    () => [slides[slides.length - 1], ...slides, slides[0]],
+    [slides]
+  );
+
+  useEffect(() => {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ x: CAROUSEL_W, animated: false });
+    }, 0);
+  }, []);
+
+  const handleMomentumScrollEnd = useCallback(
+    (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+      if (isJumping.current) return;
+      const rawIndex = Math.round(e.nativeEvent.contentOffset.x / CAROUSEL_W);
+
+      if (rawIndex === 0) {
+        isJumping.current = true;
+        const jumpTo = slides.length;
+        setActiveIndex(slides.length - 1);
+        scrollRef.current?.scrollTo({ x: jumpTo * CAROUSEL_W, animated: false });
+        setTimeout(() => { isJumping.current = false; }, 50);
+      } else if (rawIndex === extendedSlides.length - 1) {
+        isJumping.current = true;
+        setActiveIndex(0);
+        scrollRef.current?.scrollTo({ x: CAROUSEL_W, animated: false });
+        setTimeout(() => { isJumping.current = false; }, 50);
+      } else {
+        setActiveIndex(rawIndex - 1);
+      }
+    },
+    [slides.length, extendedSlides.length]
+  );
 
   return (
     <View style={styles.carouselOuterWrapper}>
       <View style={styles.carouselCard}>
           <ScrollView
+            ref={scrollRef}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             scrollEventThrottle={16}
             decelerationRate="fast"
-            onMomentumScrollEnd={(e) => {
-              const index = Math.round(e.nativeEvent.contentOffset.x / CAROUSEL_W);
-              setActiveIndex(index);
-            }}
+            onMomentumScrollEnd={handleMomentumScrollEnd}
           >
-            {slides.map((slide, i) => (
+            {extendedSlides.map((slide, i) => (
               <View key={i} style={styles.carouselSlide}>
                 <Text style={styles.chartTitle}>{slide.title}</Text>
                 {slide.content}
