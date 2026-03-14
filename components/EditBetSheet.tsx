@@ -4,8 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, GripVertical, Gift } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
@@ -44,7 +44,7 @@ function formatDateDisplay(date: Date): string {
   return `${m} ${d}, ${y}`;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     backdrop: {
       ...StyleSheet.absoluteFillObject,
@@ -309,6 +309,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 16,
       borderRadius: 14,
       alignItems: 'center',
+      ...(isDark ? DarkShadows.button : Shadows.button),
     },
     saveBtnText: {
       color: C.white,
@@ -463,7 +464,8 @@ function makeStyles(C: ColorScheme) {
 export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const { bets, updateBet, settings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 

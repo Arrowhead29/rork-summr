@@ -4,8 +4,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
@@ -36,7 +36,7 @@ function formatDateDisplay(date: Date): string {
   return `${m} ${d}, ${y}`;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -290,6 +290,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 18,
       borderRadius: 16,
       alignItems: 'center',
+      ...(isDark ? DarkShadows.button : Shadows.button),
     },
     saveBtnText: {
       color: C.white,
@@ -454,7 +455,8 @@ export default function EditBetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, settings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
 

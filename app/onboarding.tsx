@@ -4,8 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { TrendingUp, DollarSign, Hash, Rocket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
@@ -19,7 +19,7 @@ const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -207,6 +207,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 18,
       borderRadius: 16,
       alignItems: 'center',
+      ...(isDark ? DarkShadows.button : Shadows.button),
     },
     nextBtnText: {
       color: C.white,
@@ -219,7 +220,8 @@ function makeStyles(C: ColorScheme) {
 export default function OnboardingScreen() {
   const { updateSettings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const [step, setStep] = useState(0);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');

@@ -18,8 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, ChevronDown, Check, DollarSign, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS } from '@/constants/sports';
@@ -37,7 +37,7 @@ export interface PromoSheetProps {
   onDelete?: (id: string) => void;
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     backdrop: {
       ...StyleSheet.absoluteFillObject,
@@ -183,6 +183,7 @@ function makeStyles(C: ColorScheme) {
       borderRadius: 14,
       paddingVertical: 15,
       alignItems: 'center',
+      ...(isDark ? DarkShadows.button : Shadows.button),
     },
     saveBtnText: {
       color: C.white,
@@ -260,7 +261,8 @@ function makeStyles(C: ColorScheme) {
 export default function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
   const { addPromo, updatePromo, settings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
