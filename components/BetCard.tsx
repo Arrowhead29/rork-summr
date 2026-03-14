@@ -225,7 +225,20 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const glowBg = selectMode ? selectBg : cardBg;
   const dynamicCardStyle = (() => {
     const bc = selectMode ? selectBorderColor : cardBorder;
-    return { backgroundColor: glowBg, ...(bc !== 'transparent' ? { borderColor: bc, borderWidth: 1 } : {}), transform: [{ scale: scaleAnim }] };
+    if (bc !== 'transparent') {
+      if (isDark) {
+        return {
+          backgroundColor: glowBg,
+          borderTopColor: bc,
+          borderBottomColor: bc,
+          borderLeftColor: bc,
+          borderRightColor: bc,
+          transform: [{ scale: scaleAnim }],
+        };
+      }
+      return { backgroundColor: glowBg, borderColor: bc, borderWidth: 1, transform: [{ scale: scaleAnim }] };
+    }
+    return { backgroundColor: glowBg, transform: [{ scale: scaleAnim }] };
   })();
 
   const cardInner = (
