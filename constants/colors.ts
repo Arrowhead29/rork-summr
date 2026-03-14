@@ -125,21 +125,21 @@ export const LIGHT_GRADIENT_COLORS: [string, string, string] = ['#F8F9FA', '#FFF
 export const Shadows = {
   card: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.28,
     shadowRadius: 14,
     elevation: 8,
   },
   subtle: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 7 },
     shadowOpacity: 0.18,
     shadowRadius: 7,
     elevation: 4,
   },
   button: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 9 },
     shadowOpacity: 0.22,
     shadowRadius: 9,
     elevation: 6,
@@ -148,7 +148,7 @@ export const Shadows = {
 
 export const DarkGlow = {
   shadowColor: '#FFFFFF',
-  shadowOffset: { width: 0, height: 4 },
+  shadowOffset: { width: 0, height: 30 },
   shadowOpacity: 0.2,
   shadowRadius: 30,
 } as const;
@@ -156,21 +156,21 @@ export const DarkGlow = {
 export const DarkShadows = {
   card: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 20 },
     shadowOpacity: 0.6,
     shadowRadius: 20,
     elevation: 16,
   },
   subtle: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.5,
     shadowRadius: 12,
     elevation: 10,
   },
   button: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 5 },
+    shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.55,
     shadowRadius: 14,
     elevation: 12,
