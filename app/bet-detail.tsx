@@ -359,14 +359,12 @@ export default function BetDetailScreen() {
             })}
           </View>
 
-          {bet.status !== 'pending' && (
-            <View style={styles.profitCard}>
-              <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : 'Profit / Loss'}</Text>
-              <Text style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
-                {profitDisplay}
-              </Text>
-            </View>
-          )}
+          <View style={styles.profitCard}>
+            <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : bet.status === 'push' ? 'Profit / Loss' : 'Profit'}</Text>
+            <Text style={[styles.profitValue, { color: bet.status === 'pending' ? Colors.textMuted : bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
+              {bet.status === 'pending' ? '—' : profitDisplay}
+            </Text>
+          </View>
 
           <View style={styles.legsCard}>
             <Text style={styles.legsTitle}>Selections</Text>
