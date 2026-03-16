@@ -466,7 +466,7 @@ export default function DashboardScreen() {
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>Profit Over Time</Text>
             <View style={styles.chartCenter}>
-              <LineChart data={profitOverTime} width={CHART_W} height={180} />
+              <LineChart data={profitOverTime} width={CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
             </View>
           </View>
 
@@ -476,7 +476,7 @@ export default function DashboardScreen() {
                 title: 'Profit by League',
                 content: (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={160} />
+                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
                   </View>
                 ),
               },
@@ -484,7 +484,7 @@ export default function DashboardScreen() {
                 title: 'Profit by Sport',
                 content: (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={160} />
+                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
                   </View>
                 ),
               },
@@ -492,7 +492,7 @@ export default function DashboardScreen() {
                 title: 'Profit by Sportsbook',
                 content: (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={160} />
+                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
                   </View>
                 ),
               },

@@ -12,12 +12,20 @@ interface BarChartProps {
   data: BarData[];
   width: number;
   height: number;
+  trackingMode?: 'dollars' | 'units';
+  unitSize?: number;
 }
 
-function formatBarValue(val: number): string {
-  if (Math.abs(val) >= 1000) return `$${(val / 1000).toFixed(1)}k`;
-  if (Math.abs(val) >= 100) return `$${val.toFixed(0)}`;
-  return `$${val.toFixed(1)}`;
+function formatBarValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
+  if (trackingMode === 'units') {
+    const units = unitSize && unitSize > 0 ? val / unitSize : 0;
+    if (Math.abs(units) >= 100) return `${units.toFixed(0)}u`;
+    if (Math.abs(units) >= 10) return `${units.toFixed(1)}u`;
+    return `${units.toFixed(2)}u`;
+  }
+  if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}k`;
+  if (Math.abs(val) >= 100) return `${val.toFixed(0)}`;
+  return `${val.toFixed(1)}`;
 }
 
 const VALUE_LABEL_H = 18;
@@ -71,7 +79,7 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default React.memo(function BarChart({ data, width, height }: BarChartProps) {
+export default React.memo(function BarChart({ data, width, height, trackingMode, unitSize }: BarChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const animValues = useRef(data.map(() => new Animated.Value(0))).current;
@@ -137,7 +145,7 @@ export default React.memo(function BarChart({ data, width, height }: BarChartPro
                   ]}
                   numberOfLines={1}
                 >
-                  {formatBarValue(item.value)}
+                  {formatBarValue(item.value, trackingMode, unitSize)}
                 </Animated.Text>
                 <Animated.View
                   style={[

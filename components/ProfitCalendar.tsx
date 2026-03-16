@@ -338,7 +338,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                 {isZero && (
                   <View style={styles.profitCenter}>
                     <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
-                      $0.00
+                      {formatAmount(0)}
                     </Text>
                   </View>
                 )}

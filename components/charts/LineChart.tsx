@@ -13,11 +13,18 @@ interface LineChartProps {
   data: DataPoint[];
   width: number;
   height: number;
+  trackingMode?: 'dollars' | 'units';
+  unitSize?: number;
 }
 
-function formatAxisValue(val: number): string {
-  if (Math.abs(val) >= 1000) return `$${(val / 1000).toFixed(1)}k`;
-  return `$${val.toFixed(0)}`;
+function formatAxisValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
+  if (trackingMode === 'units') {
+    const units = unitSize && unitSize > 0 ? val / unitSize : 0;
+    if (Math.abs(units) >= 100) return `${units.toFixed(0)}u`;
+    return `${units.toFixed(1)}u`;
+  }
+  if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}k`;
+  return `${val.toFixed(0)}`;
 }
 
 function formatShortDate(dateStr: string): string {
@@ -88,7 +95,7 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default React.memo(function LineChart({ data, width, height }: LineChartProps) {
+export default React.memo(function LineChart({ data, width, height, trackingMode, unitSize }: LineChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -274,7 +281,7 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
             style={[styles.yLabel, { top: y - 7, left: 0, width: Y_LABEL_W - 6 }]}
             numberOfLines={1}
           >
-            {formatAxisValue(val)}
+            {formatAxisValue(val, trackingMode, unitSize)}
           </Text>
         ))}
 
@@ -309,7 +316,7 @@ export default React.memo(function LineChart({ data, width, height }: LineChartP
                 { color: selIsPositive ? Colors.win : Colors.loss },
               ]}
             >
-              {formatAxisValue(selData.cumProfit)}
+              {formatAxisValue(selData.cumProfit, trackingMode, unitSize)}
             </Text>
           </View>
         )}
