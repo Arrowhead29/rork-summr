@@ -490,6 +490,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
   const prevDayCountRef = useRef(0);
+  const columnHeightRef = useRef<number>(252);
+  const cellHeightRef = useRef<number>(42);
   const [dragFrom, setDragFrom] = useState(-1);
   const [dragTo, setDragTo] = useState(-1);
   const dragFromRef = useRef(-1);
@@ -753,8 +755,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     const date = new Date(placedDate);
     setTempDate(date);
     setShowDatePicker(true);
-    const CELL_H = 42;
-    const CENTER = 260 / 2 - CELL_H / 2;
+    const CELL_H = cellHeightRef.current;
+    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(date.getFullYear(), date.getMonth());
     prevDayCountRef.current = count;
     setTimeout(() => {
@@ -770,16 +772,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     const maxDay = getDaysInMonth(next.getFullYear(), m);
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = 42;
-    const CENTER = 260 / 2 - CELL_H / 2;
+    const CELL_H = cellHeightRef.current;
+    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     setTimeout(() => {
       monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + m) * CELL_H - CENTER), animated: true });
     }, 10);
   }, [tempDate]);
   const setTempDay = useCallback((d: number) => {
     const next = new Date(tempDate); next.setDate(d); setTempDate(next);
-    const CELL_H = 42;
-    const CENTER = 260 / 2 - CELL_H / 2;
+    const CELL_H = cellHeightRef.current;
+    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(next.getFullYear(), next.getMonth());
     setTimeout(() => {
       dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + d - 1) * CELL_H - CENTER), animated: true });
@@ -790,8 +792,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     const maxDay = getDaysInMonth(y, next.getMonth());
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = 42;
-    const CENTER = 260 / 2 - CELL_H / 2;
+    const CELL_H = cellHeightRef.current;
+    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const yIdx = datePickerYears.indexOf(y);
     if (yIdx >= 0) {
       setTimeout(() => {
@@ -805,8 +807,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     const count = datePickerDays.length;
     if (prevDayCountRef.current !== count) {
       prevDayCountRef.current = count;
-      const CELL_H = 42;
-      const CENTER = 260 / 2 - CELL_H / 2;
+      const CELL_H = cellHeightRef.current;
+      const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
       const day = tempDate.getDate();
       setTimeout(() => {
         dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + day - 1) * CELL_H - CENTER), animated: false });
@@ -989,11 +991,11 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               <Text style={styles.datePickerTitle}>Select Date</Text>
               <Pressable onPress={confirmDate}><Text style={styles.dateConfirmText}>Done</Text></Pressable>
             </View>
-            <View style={styles.dateColumnsRow}>
+            <View style={styles.dateColumnsRow} onLayout={(e) => { columnHeightRef.current = e.nativeEvent.layout.height; }}>
               <ScrollView ref={monthScrollRef} style={styles.dateColumn} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   MONTHS.map((m, idx) => (
-                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
+                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)} onLayout={rep === 0 && idx === 0 ? (e) => { cellHeightRef.current = e.nativeEvent.layout.height; } : undefined}>
                       <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
                     </Pressable>
                   ))
