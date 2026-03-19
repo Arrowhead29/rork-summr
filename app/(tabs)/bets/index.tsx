@@ -423,6 +423,11 @@ export default function BetsScreen() {
   const cardViewRefsMap = useRef<Map<string, View | null>>(new Map());
   const containerViewRef = useRef<View | null>(null);
   const containerTopOffset = useRef(0);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollOffsetRef = useRef(0);
+  const containerHeightRef = useRef(0);
+  const autoScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const ghostCardTopRef = useRef(0);
 
   useEffect(() => {
     if (bets.length > 0) return;
@@ -614,12 +619,32 @@ export default function BetsScreen() {
   groupedBetsRef.current = groupedBets;
   reorderGroupRef.current = reorderGroupInBets;
 
+  const clearAutoScroll = useCallback(() => {
+    if (autoScrollIntervalRef.current) {
+      clearInterval(autoScrollIntervalRef.current);
+      autoScrollIntervalRef.current = null;
+    }
+  }, []);
+
+  const startAutoScroll = useCallback((direction: 'up' | 'down', speed: number) => {
+    if (autoScrollIntervalRef.current) return;
+    autoScrollIntervalRef.current = setInterval(() => {
+      const current = scrollOffsetRef.current;
+      const next = direction === 'up'
+        ? Math.max(0, current - speed)
+        : current + speed;
+      scrollViewRef.current?.scrollTo({ y: next, animated: false });
+      scrollOffsetRef.current = next;
+    }, 16);
+  }, []);
+
   useEffect(() => {
     if (!reorderMode) {
       prCacheRef.current.clear();
       cardViewRefsMap.current.clear();
+      clearAutoScroll();
     }
-  }, [reorderMode]);
+  }, [reorderMode, clearAutoScroll]);
 
   const getOrCreatePR = useCallback((betId: string, dateKey: string, fromIdx: number) => {
     if (prCacheRef.current.has(betId)) {
@@ -643,7 +668,9 @@ export default function BetsScreen() {
         const cardView = cardViewRefsMap.current.get(betId);
         if (cardView && betObj) {
           cardView.measureInWindow((_x, y) => {
-            setGhostCardTop(y - containerTopOffset.current);
+            const top = y - containerTopOffset.current;
+            ghostCardTopRef.current = top;
+            setGhostCardTop(top);
             setDraggingBetObj(betObj);
           });
         }
@@ -660,8 +687,27 @@ export default function BetsScreen() {
           setDropIndicator({ dateKey, fromIdx, toIdx: newTo });
         }
         ghostY.setValue(gs.dy);
+
+        const ghostAbsY = ghostCardTopRef.current + gs.dy;
+        const SCROLL_ZONE = 100;
+        const containerH = containerHeightRef.current;
+        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -CARD_HEIGHT) {
+          const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
+          const speed = Math.max(3, Math.ceil(proximity * 18));
+          clearAutoScroll();
+          startAutoScroll('up', speed);
+        } else if (ghostAbsY + CARD_HEIGHT > containerH - SCROLL_ZONE) {
+          const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
+          const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
+          const speed = Math.max(3, Math.ceil(proximity * 18));
+          clearAutoScroll();
+          startAutoScroll('down', speed);
+        } else {
+          clearAutoScroll();
+        }
       },
       onPanResponderRelease: () => {
+        clearAutoScroll();
         const info = dragDataRef.current;
         if (info && info.fromIdx !== info.toIdx) {
           const group = groupedBetsRef.current.find(g => g.dateKey === info.dateKey);
@@ -682,6 +728,7 @@ export default function BetsScreen() {
         setReorderMode(false);
       },
       onPanResponderTerminate: () => {
+        clearAutoScroll();
         dragDataRef.current = null;
         prCacheRef.current.clear();
         setDropIndicator(null);
@@ -693,7 +740,7 @@ export default function BetsScreen() {
     });
     prCacheRef.current.set(betId, pr);
     return pr;
-  }, [ghostY]);
+  }, [ghostY, clearAutoScroll, startAutoScroll]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -803,10 +850,14 @@ export default function BetsScreen() {
       ) : (
         <>
           <ScrollView
+            ref={scrollViewRef}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             scrollEnabled={scrollEnabled}
             keyboardShouldPersistTaps="handled"
+            onScroll={e => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            onLayout={e => { containerHeightRef.current = e.nativeEvent.layout.height; }}
           >
             {profitCard}
 
