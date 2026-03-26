@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.summr-bet-tracker",
+      "bundleIdentifier": "app.rork.summr-bet-tracker",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
