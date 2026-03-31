@@ -73,8 +73,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       marginBottom: 12,
     },
     logoImage: {
-      width: 120,
-      height: 120,
+      width: 150,
+      height: 150,
       marginBottom: 12,
     },
     heading: {

@@ -129,7 +129,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center' as const,
       paddingHorizontal: 40,
       gap: 12,
-      paddingTop: 0,
+      paddingTop: 60,
     },
     emptyIconWrapper: {
       marginBottom: 8,
