@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { DollarSign, Hash } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
@@ -223,16 +223,17 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function OnboardingScreen() {
+  const { bypass } = useLocalSearchParams<{ bypass?: string }>();
   const { updateSettings, settings, isLoading } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   useEffect(() => {
-    if (!isLoading && settings.onboardingComplete) {
+    if (!isLoading && settings.onboardingComplete && !bypass) {
       router.replace('/');
     }
-  }, [isLoading, settings.onboardingComplete]);
+  }, [isLoading, settings.onboardingComplete, bypass]);
 
   const [step, setStep] = useState(0);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');

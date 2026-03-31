@@ -759,6 +759,18 @@ export default function BetsScreen() {
   const profitCard = (
     <View style={styles.profitCardWrap}>
       <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setPrivacyMode(p => !p);
+          }}
+          style={styles.privacyBtn}
+          testID="privacy-mode-toggle"
+        >
+          {privacyMode
+            ? <EyeOff size={20} color="#888888" />
+            : <Eye size={20} color="#888888" />}
+        </Pressable>
         {privacyMode ? (
           <View style={styles.privacyModeContent}>
             <Text style={styles.privacyModeText}>Privacy Mode</Text>
@@ -795,18 +807,6 @@ export default function BetsScreen() {
           </>
         )}
       </LinearGradient>
-      <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          setPrivacyMode(p => !p);
-        }}
-        style={styles.privacyBtn}
-        testID="privacy-mode-toggle"
-      >
-        {privacyMode
-          ? <EyeOff size={20} color="#888888" />
-          : <Eye size={20} color="#888888" />}
-      </Pressable>
     </View>
   );
 

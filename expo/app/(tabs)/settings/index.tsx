@@ -623,7 +623,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/onboarding' as never);
+              router.push({ pathname: '/onboarding', params: { bypass: '1' } } as never);
             }}
             testID="view-onboarding-btn"
           >
