@@ -6,6 +6,7 @@ import {
   Pressable,
   FlatList,
   Animated,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -217,8 +218,8 @@ export default function PromosScreen() {
     <View style={styles.container}>
       <Stack.Screen
         options={{
-          title: 'Promos',
           headerShown: true,
+          headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" />,
         }}
       />
       <SafeAreaView style={styles.safeArea} edges={[]}>

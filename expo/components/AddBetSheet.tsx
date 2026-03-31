@@ -438,10 +438,30 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     dateCell: {
       paddingVertical: 10,
-      paddingHorizontal: 14,
+      paddingHorizontal: 4,
       borderRadius: 8,
       marginVertical: 1,
       marginHorizontal: 2,
+      alignItems: 'center' as const,
+      alignSelf: 'stretch' as const,
+    },
+    ghostLegCard: {
+      position: 'absolute' as const,
+      left: 20,
+      right: 20,
+      zIndex: 999,
+      elevation: 12,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.35,
+      shadowRadius: 12,
+      opacity: 0.92,
+      backgroundColor: C.card,
+      borderRadius: 10,
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
     },
     dateCellActive: {
       backgroundColor: C.gradientTeal + '20',
@@ -449,7 +469,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     dateCellText: {
       color: C.textSecondary,
       fontSize: 15,
-      textAlign: 'center',
+      textAlign: 'center' as const,
     },
     dateCellTextActive: {
       color: C.gradientTeal,
@@ -496,8 +516,44 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const [dragTo, setDragTo] = useState(-1);
   const dragFromRef = useRef(-1);
   const dragToRef = useRef(-1);
+  const [ghostLegTop, setGhostLegTop] = useState(0);
+  const [draggingLegObj, setDraggingLegObj] = useState<BetLeg | null>(null);
+  const ghostLegY = useRef(new Animated.Value(0)).current;
+  const ghostTopRef = useRef(0);
+  const legViewRefsMap = useRef<Map<string, View | null>>(new Map());
+  const sheetRef = useRef<View | null>(null);
+  const sheetTopRef = useRef(0);
+  const addBetScrollRef = useRef<ScrollView>(null);
+  const addBetScrollOffsetRef = useRef(0);
+  const addBetContainerHeightRef = useRef(0);
+  const addBetAutoScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const addBetAutoScrollDirRef = useRef<'up' | 'down' | null>(null);
+  const addBetAutoScrollSpeedRef = useRef(5);
 
-  const makeSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number) => {
+  const clearAddBetAutoScroll = useCallback(() => {
+    addBetAutoScrollDirRef.current = null;
+    if (addBetAutoScrollIntervalRef.current) {
+      clearInterval(addBetAutoScrollIntervalRef.current);
+      addBetAutoScrollIntervalRef.current = null;
+    }
+  }, []);
+
+  const startAddBetAutoScroll = useCallback((direction: 'up' | 'down', speed: number) => {
+    addBetAutoScrollDirRef.current = direction;
+    addBetAutoScrollSpeedRef.current = speed;
+    if (addBetAutoScrollIntervalRef.current) return;
+    addBetAutoScrollIntervalRef.current = setInterval(() => {
+      const dir = addBetAutoScrollDirRef.current;
+      if (!dir) return;
+      const spd = addBetAutoScrollSpeedRef.current;
+      const current = addBetScrollOffsetRef.current;
+      const next = dir === 'up' ? Math.max(0, current - spd) : current + spd;
+      addBetScrollRef.current?.scrollTo({ y: next, animated: false });
+      addBetScrollOffsetRef.current = next;
+    }, 16);
+  }, []);
+
+  const makeSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number, legId: string, legObj: BetLeg) => {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
@@ -508,9 +564,20 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         setDragFrom(savedIdx);
         setDragTo(savedIdx);
         setScrollEnabled(false);
+        ghostLegY.setValue(0);
+        const legView = legViewRefsMap.current.get(legId);
+        if (legView) {
+          legView.measureInWindow((_x, y) => {
+            const top = y - sheetTopRef.current;
+            ghostTopRef.current = top;
+            setGhostLegTop(top);
+            setDraggingLegObj(legObj);
+          });
+        }
       },
       onPanResponderMove: (_, gestureState) => {
-        const LEG_HEIGHT = 56;
+        ghostLegY.setValue(gestureState.dy);
+        const LEG_HEIGHT = 62;
         const delta = Math.round(gestureState.dy / LEG_HEIGHT);
         const newTo = Math.max(0, Math.min(totalSaved - 1, savedIdx + delta));
         if (newTo !== dragToRef.current) {
@@ -518,8 +585,22 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
           setDragTo(newTo);
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         }
+        const ghostAbsY = ghostTopRef.current + gestureState.dy;
+        const SCROLL_ZONE = 80;
+        const containerH = addBetContainerHeightRef.current;
+        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -LEG_HEIGHT) {
+          const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
+          startAddBetAutoScroll('up', Math.max(3, Math.ceil(proximity * 14)));
+        } else if (ghostAbsY + LEG_HEIGHT > containerH - SCROLL_ZONE) {
+          const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
+          const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
+          startAddBetAutoScroll('down', Math.max(3, Math.ceil(proximity * 14)));
+        } else {
+          clearAddBetAutoScroll();
+        }
       },
       onPanResponderRelease: () => {
+        clearAddBetAutoScroll();
         const from = dragFromRef.current;
         const to = dragToRef.current;
         if (from >= 0 && to >= 0 && from !== to) {
@@ -538,16 +619,19 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         setDragFrom(-1);
         setDragTo(-1);
         setScrollEnabled(true);
+        setDraggingLegObj(null);
       },
       onPanResponderTerminate: () => {
+        clearAddBetAutoScroll();
         dragFromRef.current = -1;
         dragToRef.current = -1;
         setDragFrom(-1);
         setDragTo(-1);
         setScrollEnabled(true);
+        setDraggingLegObj(null);
       },
     });
-  }, []);
+  }, [ghostLegY, clearAddBetAutoScroll, startAddBetAutoScroll]);
 
   const resetForm = useCallback(() => {
     setPlacedDate(new Date());
@@ -825,7 +909,11 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       </Animated.View>
 
       <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+        <Animated.View
+          ref={(v: View | null) => { sheetRef.current = v; }}
+          onLayout={() => { sheetRef.current?.measureInWindow((_x, y) => { sheetTopRef.current = y; }); }}
+          style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}
+        >
           <View style={styles.handleBar} />
 
           <View style={styles.sheetHeader}>
@@ -835,7 +923,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEnabled={scrollEnabled}>
+          <ScrollView
+            ref={addBetScrollRef}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            scrollEnabled={scrollEnabled}
+            onScroll={e => { addBetScrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            onLayout={e => { addBetContainerHeightRef.current = e.nativeEvent.layout.height; }}
+          >
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
               <Calendar size={18} color={Colors.textMuted} />
@@ -878,11 +975,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                     );
                   }
                   const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                  const panResponder = makeSavedLegPanResponder(savedIdx, savedLegs.length);
+                  const panResponder = makeSavedLegPanResponder(savedIdx, savedLegs.length, leg.id, leg);
                   const isDragging = dragFrom === savedIdx && dragFrom >= 0;
                   const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
                   return (
-                    <View key={leg.id} style={{ marginBottom: 10 }}>
+                    <View
+                      key={leg.id}
+                      style={{ marginBottom: 10 }}
+                      ref={(v: View | null) => { legViewRefsMap.current.set(leg.id, v); }}
+                      collapsable={false}
+                    >
                       {isDropTarget && savedIdx < dragFrom && <View style={styles.dropIndicator} />}
                       <View style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}>
                         <View {...panResponder.panHandlers} style={styles.grabHandle}>
@@ -948,6 +1050,21 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
               </Pressable>
             </View>
           </ScrollView>
+
+          {draggingLegObj && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.ghostLegCard, { top: ghostLegTop, transform: [{ translateY: ghostLegY }] }]}
+            >
+              <View style={styles.grabHandle}>
+                <GripVertical size={18} color={Colors.gradientTeal} />
+              </View>
+              <View style={styles.savedLegInfo}>
+                <Text style={styles.savedLegTeam} numberOfLines={1}>{draggingLegObj.team || 'No Team'}</Text>
+                <Text style={styles.savedLegType} numberOfLines={1}>{draggingLegObj.betType || 'No Bet Type'}</Text>
+              </View>
+            </Animated.View>
+          )}
         </Animated.View>
       </KeyboardAvoidingView>
 

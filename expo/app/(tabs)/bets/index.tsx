@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket } from 'lucide-react-native';
@@ -825,7 +825,7 @@ export default function BetsScreen() {
       }}
       style={styles.container}
     >
-      <Stack.Screen options={{ title: 'Bets', headerShown: true }} />
+      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" /> }} />
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>

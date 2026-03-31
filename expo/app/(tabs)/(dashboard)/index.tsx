@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Animated, Dimensions, Image } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, ChevronDown } from 'lucide-react-native';
@@ -416,7 +416,7 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: 'Dashboard', headerShown: true }} />
+      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" /> }} />
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
