@@ -414,7 +414,6 @@ export default function BetsScreen() {
   const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
   const [draggingBetObj, setDraggingBetObj] = useState<Bet | null>(null);
   const [ghostCardTop, setGhostCardTop] = useState(0);
-  const [scrollEnabled, setScrollEnabled] = useState(true);
   const dragDataRef = useRef<DragInfo | null>(null);
   const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   const groupedBetsRef = useRef<DateGroup[]>([]);
@@ -428,6 +427,8 @@ export default function BetsScreen() {
   const scrollOffsetRef = useRef(0);
   const containerHeightRef = useRef(0);
   const autoScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const autoScrollDirectionRef = useRef<'up' | 'down' | null>(null);
+  const autoScrollSpeedRef = useRef<number>(5);
   const ghostCardTopRef = useRef(0);
 
   useEffect(() => {
@@ -563,15 +564,6 @@ export default function BetsScreen() {
     if (selectMode) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setReorderMode(true);
-    if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
-    reorderAutoExitTimerRef.current = setTimeout(() => {
-      setReorderMode(false);
-      setDraggingBetId(null);
-      setDropIndicator(null);
-      setScrollEnabled(true);
-      dragDataRef.current = null;
-      prCacheRef.current.clear();
-    }, 5000);
   }, [selectMode]);
 
   const handleExitSelectMode = useCallback(() => {
@@ -621,6 +613,7 @@ export default function BetsScreen() {
   reorderGroupRef.current = reorderGroupInBets;
 
   const clearAutoScroll = useCallback(() => {
+    autoScrollDirectionRef.current = null;
     if (autoScrollIntervalRef.current) {
       clearInterval(autoScrollIntervalRef.current);
       autoScrollIntervalRef.current = null;
@@ -628,23 +621,40 @@ export default function BetsScreen() {
   }, []);
 
   const startAutoScroll = useCallback((direction: 'up' | 'down', speed: number) => {
+    autoScrollDirectionRef.current = direction;
+    autoScrollSpeedRef.current = speed;
     if (autoScrollIntervalRef.current) return;
     autoScrollIntervalRef.current = setInterval(() => {
+      const dir = autoScrollDirectionRef.current;
+      if (!dir) return;
+      const spd = autoScrollSpeedRef.current;
       const current = scrollOffsetRef.current;
-      const next = direction === 'up'
-        ? Math.max(0, current - speed)
-        : current + speed;
+      const next = dir === 'up'
+        ? Math.max(0, current - spd)
+        : current + spd;
       scrollViewRef.current?.scrollTo({ y: next, animated: false });
       scrollOffsetRef.current = next;
     }, 16);
   }, []);
 
   useEffect(() => {
+    if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
     if (!reorderMode) {
       prCacheRef.current.clear();
       cardViewRefsMap.current.clear();
       clearAutoScroll();
+      return;
     }
+    reorderAutoExitTimerRef.current = setTimeout(() => {
+      setReorderMode(false);
+      setDraggingBetId(null);
+      setDropIndicator(null);
+      dragDataRef.current = null;
+      prCacheRef.current.clear();
+    }, 5000);
+    return () => {
+      if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
+    };
   }, [reorderMode, clearAutoScroll]);
 
   const getOrCreatePR = useCallback((betId: string, dateKey: string, fromIdx: number) => {
@@ -662,7 +672,6 @@ export default function BetsScreen() {
         }
         dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
         setDraggingBetId(betId);
-        setScrollEnabled(false);
         ghostY.setValue(0);
         const group = groupedBetsRef.current.find(g => g.dateKey === dateKey);
         const betObj = group?.bets[fromIdx];
@@ -695,13 +704,11 @@ export default function BetsScreen() {
         if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -CARD_HEIGHT) {
           const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
           const speed = Math.max(3, Math.ceil(proximity * 18));
-          clearAutoScroll();
           startAutoScroll('up', speed);
         } else if (ghostAbsY + CARD_HEIGHT > containerH - SCROLL_ZONE) {
           const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
           const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
           const speed = Math.max(3, Math.ceil(proximity * 18));
-          clearAutoScroll();
           startAutoScroll('down', speed);
         } else {
           clearAutoScroll();
@@ -725,7 +732,6 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setDraggingBetObj(null);
-        setScrollEnabled(true);
         setReorderMode(false);
       },
       onPanResponderTerminate: () => {
@@ -735,7 +741,6 @@ export default function BetsScreen() {
         setDropIndicator(null);
         setDraggingBetId(null);
         setDraggingBetObj(null);
-        setScrollEnabled(true);
         setReorderMode(false);
       },
     });
@@ -854,7 +859,7 @@ export default function BetsScreen() {
             ref={scrollViewRef}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            scrollEnabled={scrollEnabled}
+            scrollEnabled={!reorderMode}
             keyboardShouldPersistTaps="handled"
             onScroll={e => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
             scrollEventThrottle={16}
