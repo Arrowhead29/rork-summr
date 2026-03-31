@@ -116,10 +116,17 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     emptyWrapper: {
       flex: 1,
     },
+    emptyOverlay: {
+      position: 'absolute' as const,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
     emptyMainContent: {
       flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
       paddingHorizontal: 40,
       gap: 12,
       paddingTop: 60,
@@ -131,8 +138,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       width: 80,
       height: 80,
       borderRadius: 40,
-      justifyContent: 'center',
-      alignItems: 'center',
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
     },
     emptyTitle: {
       color: C.textPrimary,
@@ -218,24 +225,25 @@ export default function PromosScreen() {
 
         {sortedPromos.length === 0 ? (
           <View style={styles.emptyWrapper}>
-            <View style={styles.emptyMainContent}>
-              <View style={styles.emptyIconWrapper}>
-                <LinearGradient
-                  colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
-                  style={styles.emptyIconBg}
-                >
-                  <Tag size={36} color={Colors.gradientTeal} />
-                </LinearGradient>
+            <View style={styles.emptyOverlay} pointerEvents="none">
+              <View style={styles.emptyMainContent}>
+                <View style={styles.emptyIconWrapper}>
+                  <LinearGradient
+                    colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+                    style={styles.emptyIconBg}
+                  >
+                    <Tag size={36} color={Colors.gradientTeal} />
+                  </LinearGradient>
+                </View>
+                <Text style={styles.emptyTitle}>No Promos Yet</Text>
+                <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
               </View>
-              <Text style={styles.emptyTitle}>No Promos Yet</Text>
-              <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
-            </View>
-
-            <View style={styles.emptyHintContainer}>
-              <Text style={styles.emptyHintText}>Tap + to add a promo</Text>
-              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
-                <ChevronDown size={20} color={Colors.gradientTeal} />
-              </Animated.View>
+              <View style={styles.emptyHintContainer}>
+                <Text style={styles.emptyHintText}>Tap + to add a promo</Text>
+                <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
+                  <ChevronDown size={20} color={Colors.gradientTeal} />
+                </Animated.View>
+              </View>
             </View>
           </View>
         ) : (

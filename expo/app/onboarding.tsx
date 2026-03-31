@@ -1,8 +1,8 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { TrendingUp, DollarSign, Hash, Rocket } from 'lucide-react-native';
+import { DollarSign, Hash } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -70,6 +70,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderRadius: 30,
       justifyContent: 'center',
       alignItems: 'center',
+      marginBottom: 12,
+    },
+    logoImage: {
+      width: 120,
+      height: 120,
       marginBottom: 12,
     },
     heading: {
@@ -218,10 +223,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function OnboardingScreen() {
-  const { updateSettings } = useApp();
+  const { updateSettings, settings, isLoading } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+
+  useEffect(() => {
+    if (!isLoading && settings.onboardingComplete) {
+      router.replace('/');
+    }
+  }, [isLoading, settings.onboardingComplete]);
 
   const [step, setStep] = useState(0);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('dollars');
@@ -301,14 +312,11 @@ export default function OnboardingScreen() {
       case 0:
         return (
           <View style={styles.stepContent}>
-            <LinearGradient
-              colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <TrendingUp size={48} color={Colors.white} />
-            </LinearGradient>
+            <Image
+              source={require('@/assets/images/logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
             <Text style={styles.heading}>Welcome to Summr</Text>
             <Text style={styles.subheading}>Track your bets. Analyze your edge. Win more.</Text>
           </View>
@@ -411,14 +419,11 @@ export default function OnboardingScreen() {
       case 5:
         return (
           <View style={styles.stepContent}>
-            <LinearGradient
-              colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <Rocket size={48} color={Colors.white} />
-            </LinearGradient>
+            <Image
+              source={require('@/assets/images/logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
             <Text style={styles.heading}>You&apos;re Ready</Text>
             <Text style={styles.subheading}>Start tracking your bets and discover your edge</Text>
           </View>
