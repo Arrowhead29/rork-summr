@@ -521,6 +521,23 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const ghostLegY = useRef(new Animated.Value(0)).current;
   const ghostTopRef = useRef(0);
   const legViewRefsMap = useRef<Map<string, View | null>>(new Map());
+  const legEnterAnimsMap = useRef<Map<string, Animated.Value>>(new Map());
+
+  const getLegEnterAnim = useCallback((id: string, isNew: boolean): Animated.Value => {
+    if (!legEnterAnimsMap.current.has(id)) {
+      const anim = new Animated.Value(isNew ? 0 : 1);
+      legEnterAnimsMap.current.set(id, anim);
+      if (isNew) {
+        Animated.spring(anim, {
+          toValue: 1,
+          useNativeDriver: true,
+          tension: 70,
+          friction: 10,
+        }).start();
+      }
+    }
+    return legEnterAnimsMap.current.get(id)!;
+  }, []);
   const sheetRef = useRef<View | null>(null);
   const sheetTopRef = useRef(0);
   const addBetScrollRef = useRef<ScrollView>(null);
@@ -639,6 +656,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setSports([]);
     setLeagues([]);
     setIsFreeBet(false);
+    legEnterAnimsMap.current.clear();
     setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
@@ -714,8 +732,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const newId = generateId();
+    const enterAnim = new Animated.Value(0);
+    legEnterAnimsMap.current.set(newId, enterAnim);
     setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(newId);
+    Animated.spring(enterAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      tension: 70,
+      friction: 10,
+    }).start();
   }, []);
 
   const saveLeg = useCallback((id: string) => {
@@ -956,9 +982,14 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                 const savedLegs = legs.filter(l => l.saved);
                 return legs.map((leg, i) => {
                   const isEditing = !leg.saved || editingLegId === leg.id;
+                  const enterAnim = getLegEnterAnim(leg.id, false);
+                  const enterStyle = {
+                    opacity: enterAnim,
+                    transform: [{ translateY: enterAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+                  };
                   if (isEditing) {
                     return (
-                      <View key={leg.id} style={{ gap: 10 }}>
+                      <Animated.View key={leg.id} style={[{ gap: 10 }, enterStyle]}>
                         <TextInput style={styles.input} value={leg.team} onChangeText={v => updateLeg(leg.id, 'team', v)} placeholder="Player(s) / Team(s)" placeholderTextColor={Colors.placeholder} testID={`leg-team-${i}`} />
                         <TextInput style={styles.input} value={leg.betType} onChangeText={v => updateLeg(leg.id, 'betType', v)} placeholder="Line" placeholderTextColor={Colors.placeholder} testID={`leg-bettype-${i}`} />
                         <View style={styles.legEditActions}>
@@ -971,7 +1002,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                             </Pressable>
                           )}
                         </View>
-                      </View>
+                      </Animated.View>
                     );
                   }
                   const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
@@ -979,9 +1010,9 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                   const isDragging = dragFrom === savedIdx && dragFrom >= 0;
                   const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
                   return (
-                    <View
+                    <Animated.View
                       key={leg.id}
-                      style={{ marginBottom: 10 }}
+                      style={[{ marginBottom: 10 }, enterStyle]}
                       ref={(v: View | null) => { legViewRefsMap.current.set(leg.id, v); }}
                       collapsable={false}
                     >
@@ -1004,7 +1035,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                         </View>
                       </View>
                       {isDropTarget && savedIdx > dragFrom && <View style={styles.dropIndicator} />}
-                    </View>
+                    </Animated.View>
                   );
                 });
               })()}
