@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import type { ListRenderItemInfo } from 'react-native';
 import {
   View,
   Text,
@@ -27,13 +28,41 @@ function formatCurrency(value: number): string {
 interface PromoCardProps {
   promo: Promo;
   onPress: (promo: Promo) => void;
+  isNew?: boolean;
+  staggerDelay?: number;
 }
 
-function PromoCard({ promo, onPress }: PromoCardProps) {
+function PromoCard({ promo, onPress, isNew = false, staggerDelay = 0 }: PromoCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const entranceOpacity = useRef(new Animated.Value(0)).current;
+  const entranceTranslateY = useRef(new Animated.Value(isNew ? 30 : 14)).current;
+  const entranceScale = useRef(new Animated.Value(isNew ? 0.9 : 1)).current;
+
+  useEffect(() => {
+    if (isNew) {
+      Animated.sequence([
+        Animated.delay(staggerDelay),
+        Animated.parallel([
+          Animated.timing(entranceOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+          Animated.spring(entranceTranslateY, { toValue: 0, tension: 65, friction: 10, useNativeDriver: true }),
+          Animated.spring(entranceScale, { toValue: 1, tension: 65, friction: 10, useNativeDriver: true }),
+        ]),
+      ]).start();
+    } else {
+      Animated.sequence([
+        Animated.delay(staggerDelay),
+        Animated.parallel([
+          Animated.timing(entranceOpacity, { toValue: 1, duration: 280, useNativeDriver: true }),
+          Animated.timing(entranceTranslateY, { toValue: 0, duration: 280, useNativeDriver: true }),
+        ]),
+      ]).start();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handlePressIn = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 20 }).start();
@@ -49,7 +78,13 @@ function PromoCard({ promo, onPress }: PromoCardProps) {
   if (promo.details) metaParts.push(promo.details);
 
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+    <Animated.View style={{
+      opacity: entranceOpacity,
+      transform: [
+        { translateY: entranceTranslateY },
+        { scale: isNew ? entranceScale : scaleAnim },
+      ],
+    }}>
       <Pressable
         style={styles.promoCard}
         onPressIn={handlePressIn}
@@ -177,6 +212,9 @@ export default function PromosScreen() {
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const [showSheet, setShowSheet] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
+  const [newPromoId, setNewPromoId] = useState<string | null>(null);
+  const prevPromoIdsRef = useRef<Set<string>>(new Set());
+  const isFirstPromoRenderRef = useRef(true);
 
   const bounceAnim = useRef(new Animated.Value(0)).current;
 
@@ -210,6 +248,29 @@ export default function PromosScreen() {
     setEditingPromo(null);
   }, []);
 
+  useEffect(() => {
+    if (isFirstPromoRenderRef.current) {
+      isFirstPromoRenderRef.current = false;
+      prevPromoIdsRef.current = new Set(promos.map(p => p.id));
+      return;
+    }
+    const prevIds = prevPromoIdsRef.current;
+    let foundNew: string | null = null;
+    for (const promo of promos) {
+      if (!prevIds.has(promo.id)) {
+        foundNew = promo.id;
+        break;
+      }
+    }
+    if (foundNew) {
+      setNewPromoId(foundNew);
+      const timer = setTimeout(() => setNewPromoId(null), 2000);
+      prevPromoIdsRef.current = new Set(promos.map(p => p.id));
+      return () => clearTimeout(timer);
+    }
+    prevPromoIdsRef.current = new Set(promos.map(p => p.id));
+  }, [promos]);
+
   const sortedPromos = useMemo(() => {
     return [...promos].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [promos]);
@@ -219,7 +280,7 @@ export default function PromosScreen() {
       <Stack.Screen
         options={{
           headerShown: true,
-          headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" />,
+          headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left',
         }}
       />
       <SafeAreaView style={styles.safeArea} edges={[]}>
@@ -251,10 +312,12 @@ export default function PromosScreen() {
           <FlatList
             data={sortedPromos}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }: ListRenderItemInfo<Promo>) => (
               <PromoCard
                 promo={item}
                 onPress={handleEditPromo}
+                isNew={newPromoId === item.id}
+                staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
               />
             )}
             contentContainerStyle={styles.listContent}

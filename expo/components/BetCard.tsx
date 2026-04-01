@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
@@ -16,6 +16,8 @@ interface BetCardProps {
   reorderMode?: boolean;
   selectMode?: boolean;
   isSelected?: boolean;
+  isNew?: boolean;
+  staggerDelay?: number;
 }
 
 function getCardTint(status: BetResult, C: ColorScheme): string {
@@ -168,11 +170,37 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0 }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const entranceOpacity = useRef(new Animated.Value(0)).current;
+  const entranceTranslateY = useRef(new Animated.Value(isNew ? 32 : 16)).current;
+  const entranceScale = useRef(new Animated.Value(isNew ? 0.9 : 1)).current;
+
+  useEffect(() => {
+    if (isNew) {
+      Animated.sequence([
+        Animated.delay(staggerDelay),
+        Animated.parallel([
+          Animated.timing(entranceOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+          Animated.spring(entranceTranslateY, { toValue: 0, tension: 65, friction: 10, useNativeDriver: true }),
+          Animated.spring(entranceScale, { toValue: 1, tension: 65, friction: 10, useNativeDriver: true }),
+        ]),
+      ]).start();
+    } else {
+      Animated.sequence([
+        Animated.delay(staggerDelay),
+        Animated.parallel([
+          Animated.timing(entranceOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entranceTranslateY, { toValue: 0, duration: 260, useNativeDriver: true }),
+        ]),
+      ]).start();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 100, friction: 10 }).start();
@@ -301,15 +329,25 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   );
 
   return (
-    <Pressable
-      onPress={reorderMode ? undefined : handlePress}
-      onLongPress={reorderMode ? undefined : handleLongPress}
-      onPressIn={reorderMode ? undefined : handlePressIn}
-      onPressOut={reorderMode ? undefined : handlePressOut}
-      delayLongPress={500}
-      testID={`bet-card-${bet.id}`}
+    <Animated.View
+      style={{
+        opacity: entranceOpacity,
+        transform: [
+          { translateY: entranceTranslateY },
+          { scale: isNew ? entranceScale : 1 },
+        ],
+      }}
     >
-      {cardInner}
-    </Pressable>
+      <Pressable
+        onPress={reorderMode ? undefined : handlePress}
+        onLongPress={reorderMode ? undefined : handleLongPress}
+        onPressIn={reorderMode ? undefined : handlePressIn}
+        onPressOut={reorderMode ? undefined : handlePressOut}
+        delayLongPress={500}
+        testID={`bet-card-${bet.id}`}
+      >
+        {cardInner}
+      </Pressable>
+    </Animated.View>
   );
 });

@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput, Image } from 'react-native';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Share, Platform, Modal, ActivityIndicator, TextInput, Image, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -298,6 +298,32 @@ export default function SettingsScreen() {
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
+  const section0Opacity = useRef(new Animated.Value(0)).current;
+  const section0TranslateY = useRef(new Animated.Value(16)).current;
+  const section1Opacity = useRef(new Animated.Value(0)).current;
+  const section1TranslateY = useRef(new Animated.Value(16)).current;
+  const section2Opacity = useRef(new Animated.Value(0)).current;
+  const section2TranslateY = useRef(new Animated.Value(16)).current;
+  const section3Opacity = useRef(new Animated.Value(0)).current;
+  const section3TranslateY = useRef(new Animated.Value(16)).current;
+
+  useEffect(() => {
+    const animate = (opacity: Animated.Value, translateY: Animated.Value, delay: number) => {
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.parallel([
+          Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(translateY, { toValue: 0, duration: 300, useNativeDriver: true }),
+        ]),
+      ]).start();
+    };
+    animate(section0Opacity, section0TranslateY, 60);
+    animate(section1Opacity, section1TranslateY, 160);
+    animate(section2Opacity, section2TranslateY, 240);
+    animate(section3Opacity, section3TranslateY, 320);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
@@ -410,10 +436,11 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" /> }} />
+      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         {!isPro && (
+          <Animated.View style={{ opacity: section0Opacity, transform: [{ translateY: section0TranslateY }] }}>
           <Pressable style={styles.proCard} onPress={() => setShowPremium(true)}>
             <View style={styles.proLeft}>
               <Crown size={20} color={Colors.gradientOrange} />
@@ -424,8 +451,10 @@ export default function SettingsScreen() {
             </View>
             <ChevronRight size={18} color={Colors.textMuted} />
           </Pressable>
+          </Animated.View>
         )}
 
+        <Animated.View style={{ opacity: section1Opacity, transform: [{ translateY: section1TranslateY }] }}>
         <Text style={styles.sectionTitle}>Preferences</Text>
         <View style={styles.card}>
           <View style={styles.menuRow}>
@@ -616,7 +645,9 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={Colors.textMuted} />
           </Pressable>
         </View>
+        </Animated.View>
 
+        <Animated.View style={{ opacity: section2Opacity, transform: [{ translateY: section2TranslateY }] }}>
         <Text style={styles.sectionTitle}>General</Text>
         <View style={styles.card}>
           <Pressable
@@ -637,7 +668,9 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={Colors.textMuted} />
           </Pressable>
         </View>
+        </Animated.View>
 
+        <Animated.View style={{ opacity: section3Opacity, transform: [{ translateY: section3TranslateY }] }}>
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
@@ -659,6 +692,9 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
+        </Animated.View>
+
+        <Animated.View style={{ opacity: section3Opacity, transform: [{ translateY: section3TranslateY }] }}>
         <Text style={styles.sectionTitle}>Danger Zone</Text>
         <View style={styles.card}>
           <Pressable
@@ -689,6 +725,8 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
         </View>
+
+        </Animated.View>
 
         {isPro && (
           <View style={styles.proBadge}>

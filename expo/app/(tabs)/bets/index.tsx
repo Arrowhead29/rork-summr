@@ -410,6 +410,9 @@ export default function BetsScreen() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
   const [shareSheetVisible, setShareSheetVisible] = useState(false);
+  const [newBetId, setNewBetId] = useState<string | null>(null);
+  const prevBetIdsRef = useRef<Set<string>>(new Set());
+  const isFirstBetRenderRef = useRef(true);
   const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
   const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
   const [draggingBetObj, setDraggingBetObj] = useState<Bet | null>(null);
@@ -430,6 +433,29 @@ export default function BetsScreen() {
   const autoScrollDirectionRef = useRef<'up' | 'down' | null>(null);
   const autoScrollSpeedRef = useRef<number>(5);
   const ghostCardTopRef = useRef(0);
+
+  useEffect(() => {
+    if (isFirstBetRenderRef.current) {
+      isFirstBetRenderRef.current = false;
+      prevBetIdsRef.current = new Set(bets.map(b => b.id));
+      return;
+    }
+    const prevIds = prevBetIdsRef.current;
+    let foundNew: string | null = null;
+    for (const bet of bets) {
+      if (!prevIds.has(bet.id)) {
+        foundNew = bet.id;
+        break;
+      }
+    }
+    if (foundNew) {
+      setNewBetId(foundNew);
+      const timer = setTimeout(() => setNewBetId(null), 2000);
+      prevBetIdsRef.current = new Set(bets.map(b => b.id));
+      return () => clearTimeout(timer);
+    }
+    prevBetIdsRef.current = new Set(bets.map(b => b.id));
+  }, [bets]);
 
   useEffect(() => {
     if (bets.length > 0) return;
@@ -825,7 +851,7 @@ export default function BetsScreen() {
       }}
       style={styles.container}
     >
-      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" /> }} />
+      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
@@ -1026,6 +1052,8 @@ export default function BetsScreen() {
                               reorderMode={reorderMode}
                               selectMode={selectMode}
                               isSelected={selectedBetIds.has(bet.id)}
+                              isNew={newBetId === bet.id}
+                              staggerDelay={newBetId === bet.id ? 0 : Math.min(betIdx * 40, 300)}
                             />
                           </View>
                         </Animated.View>
