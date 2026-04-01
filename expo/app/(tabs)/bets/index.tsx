@@ -851,7 +851,7 @@ export default function BetsScreen() {
       }}
       style={styles.container}
     >
-      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 30, width: 160 }} resizeMode="contain" /> }} />
+      <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
