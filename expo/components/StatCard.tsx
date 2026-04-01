@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useMemo, useRef, useEffect } from 'react';
+import { Text, StyleSheet, Animated } from 'react-native';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 
@@ -7,6 +7,7 @@ interface StatCardProps {
   label: string;
   value: string;
   color?: string;
+  staggerDelay?: number;
 }
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
@@ -34,14 +35,31 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default React.memo(function StatCard({ label, value, color }: StatCardProps) {
+export default React.memo(function StatCard({ label, value, color, staggerDelay = 0 }: StatCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(14)).current;
+  const scale = useRef(new Animated.Value(0.94)).current;
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.delay(staggerDelay),
+      Animated.parallel([
+        Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.spring(translateY, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+        Animated.spring(scale, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+      ]),
+    ]).start();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <View style={styles.card}>
+    <Animated.View style={[styles.card, { opacity, transform: [{ translateY }, { scale }] }]}>
       <Text style={[styles.value, color ? { color } : undefined]}>{value}</Text>
       <Text style={styles.label}>{label}</Text>
-    </View>
+    </Animated.View>
   );
 });

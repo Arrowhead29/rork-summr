@@ -311,6 +311,10 @@ export default function DashboardScreen() {
   }, [isLoading, settings.onboardingComplete]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const bounceAnim = useRef(new Animated.Value(0)).current;
+  const chartsOpacity = useRef(new Animated.Value(0)).current;
+  const chartsTranslateY = useRef(new Animated.Value(18)).current;
+  const calendarOpacity = useRef(new Animated.Value(0)).current;
+  const calendarTranslateY = useRef(new Animated.Value(18)).current;
 
   useEffect(() => {
     if (bets.length > 0) return;
@@ -343,6 +347,20 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+    Animated.sequence([
+      Animated.delay(200),
+      Animated.parallel([
+        Animated.timing(calendarOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
+        Animated.timing(calendarTranslateY, { toValue: 0, duration: 350, useNativeDriver: true }),
+      ]),
+    ]).start();
+    Animated.sequence([
+      Animated.delay(360),
+      Animated.parallel([
+        Animated.timing(chartsOpacity, { toValue: 1, duration: 400, useNativeDriver: true }),
+        Animated.timing(chartsTranslateY, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ]),
+    ]).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -451,18 +469,21 @@ export default function DashboardScreen() {
         >
           {heroCard}
 
-          <Animated.View style={[styles.statsRow, { opacity: fadeAnim }]}>
-            <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} />
-            <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} />
-            <StatCard label="Bets" value={totalCount.toLocaleString()} />
+          <View style={styles.statsRow}>
+            <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
+            <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
+            <StatCard label="Bets" value={totalCount.toLocaleString()} staggerDelay={260} />
+          </View>
+
+          <Animated.View style={{ opacity: calendarOpacity, transform: [{ translateY: calendarTranslateY }] }}>
+            <ProfitCalendar
+              bets={bets}
+              trackingMode={settings.trackingMode}
+              unitSize={settings.unitSize}
+            />
           </Animated.View>
 
-          <ProfitCalendar
-            bets={bets}
-            trackingMode={settings.trackingMode}
-            unitSize={settings.unitSize}
-          />
-
+          <Animated.View style={{ opacity: chartsOpacity, transform: [{ translateY: chartsTranslateY }] }}>
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>Profit Over Time</Text>
             <View style={styles.chartCenter}>
@@ -515,6 +536,7 @@ export default function DashboardScreen() {
               },
             ]}
           />
+          </Animated.View>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>
