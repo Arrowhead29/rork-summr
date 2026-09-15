@@ -197,24 +197,15 @@ struct BetsView: View {
                 onEnd: endDrag
             ))
         } else {
-            Button {
-                handleTap(bet)
-            } label: {
-                BetCard(
-                    bet: bet,
-                    privacyMode: privacyMode,
-                    selectMode: selectMode,
-                    isSelected: selectedIDs.contains(bet.id),
-                    isNew: store.newBetID == bet.id,
-                    delay: delay
-                )
-            }
-            .buttonStyle(BetCardButtonStyle())
-            // simultaneousGesture is required here: a plain .onLongPressGesture
-            // loses the race with the Button's internal tap recognizer.
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45, maximumDistance: 25)
-                    .onEnded { _ in enterReorderMode() }
+            PressableBetCard(
+                bet: bet,
+                privacyMode: privacyMode,
+                selectMode: selectMode,
+                isSelected: selectedIDs.contains(bet.id),
+                isNew: store.newBetID == bet.id,
+                delay: delay,
+                onTap: { handleTap(bet) },
+                onLongPress: { enterReorderMode() }
             )
         }
     }
@@ -288,17 +279,33 @@ struct BetsView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Button {
-                    Haptics.light()
-                    selectMode = true
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 44, height: 38)
-                        .contentShape(.rect)
+                HStack(spacing: 2) {
+                    Button {
+                        Haptics.light()
+                        selectMode = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 44, height: 38)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+
+                    // Explicit reorder entry — the long-press gesture stays, but
+                    // this button always works regardless of gesture races.
+                    Button {
+                        Haptics.light()
+                        withAnimation(.snappy(duration: 0.25)) { reorderMode = true }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 44, height: 38)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.bottom, 4)
@@ -628,5 +635,44 @@ struct BetCardButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// Bet card with a direct tap + long-press gesture pair. A `Button`'s internal
+/// gesture recognizer was swallowing the long-press on device, so the card is
+/// not wrapped in one — gestures are attached to the card itself instead.
+private struct PressableBetCard: View {
+    let bet: Bet
+    var privacyMode: Bool
+    var selectMode: Bool
+    var isSelected: Bool
+    var isNew: Bool
+    var delay: Double
+    let onTap: () -> Void
+    let onLongPress: () -> Void
+
+    @State private var pressed = false
+
+    var body: some View {
+        BetCard(
+            bet: bet,
+            privacyMode: privacyMode,
+            selectMode: selectMode,
+            isSelected: isSelected,
+            isNew: isNew,
+            delay: delay
+        )
+        .scaleEffect(pressed ? 0.97 : 1)
+        .contentShape(.rect)
+        // Tap fires on quick release; after a successful long-press the tap is
+        // swallowed because reorder mode is already active (guarded in onTap).
+        .onTapGesture(perform: onTap)
+        .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 30) {
+            onLongPress()
+        } onPressingChanged: { pressing in
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                pressed = pressing
+            }
+        }
     }
 }
