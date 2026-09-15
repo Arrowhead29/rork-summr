@@ -418,7 +418,18 @@ struct SettingsView: View {
         case let .success(urls):
             guard let url = urls.first else { return }
             do {
-                let text = try String(contentsOf: url, encoding: .utf8)
+                // Files picked from the Files app / iCloud are security-scoped.
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                var data = try Data(contentsOf: url)
+                // Strip a UTF-8 BOM, which breaks JSON decoding.
+                if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+                    data.removeFirst(3)
+                }
+                guard let text = String(data: data, encoding: .utf8) else {
+                    importAlert = ImportAlert(title: "Import Failed", message: "Could not read that file.")
+                    return
+                }
                 let outcome = store.importJSON(text)
                 if outcome.imported > 0 {
                     Haptics.success()

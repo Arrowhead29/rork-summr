@@ -16,11 +16,62 @@ nonisolated struct PersistenceService: Sendable {
         return encoder
     }()
 
-    private static let decoder: JSONDecoder = {
+    private static let decoder: JSONDecoder = makeDecoder()
+
+    /// Tolerant date decoding: accepts ISO-8601 with or without fractional
+    /// seconds, a handful of common formats, and epoch seconds/millis.
+    /// Expo exports use `new Date().toISOString()` which includes milliseconds.
+    private static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            if let seconds = try? container.decode(Double.self) {
+                return seconds > 100_000_000_000
+                    ? Date(timeIntervalSince1970: seconds / 1000)
+                    : Date(timeIntervalSince1970: seconds)
+            }
+            let string = try container.decode(String.self).trimmingCharacters(in: .whitespaces)
+            if let date = Self.parseDate(string) {
+                return date
+            }
+            return Date()
+        }
         return decoder
+    }
+
+    private static let isoFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
     }()
+
+    private static let isoPlain = ISO8601DateFormatter()
+
+    private static let fallbackDateFormatters: [DateFormatter] = {
+        let styles = [
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ",
+            "yyyy-MM-dd'T'HH:mm:ssZZZZZ",
+            "yyyy-MM-dd",
+            "MM/dd/yyyy",
+        ]
+        return styles.map { style in
+            let formatter = DateFormatter()
+            formatter.dateFormat = style
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            return formatter
+        }
+    }()
+
+    private static func parseDate(_ string: String) -> Date? {
+        if let date = isoFractional.date(from: string) { return date }
+        if let date = isoPlain.date(from: string) { return date }
+        for formatter in fallbackDateFormatters {
+            if let date = formatter.date(from: string) { return date }
+        }
+        return nil
+    }
 
     init() {
         let base = FileManager.default

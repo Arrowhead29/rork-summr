@@ -182,6 +182,24 @@ nonisolated struct ExportPayload: Codable, Sendable {
     var bets: [Bet]
     var settings: AppSettings
     var exportedAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case bets, settings, exportedAt
+    }
+
+    /// Tolerates payloads that are missing settings or the export timestamp.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bets = try c.decodeIfPresent([Bet].self, forKey: .bets) ?? []
+        settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? .default
+        exportedAt = try c.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
+    }
+
+    init(bets: [Bet], settings: AppSettings, exportedAt: Date) {
+        self.bets = bets
+        self.settings = settings
+        self.exportedAt = exportedAt
+    }
 }
 
 nonisolated struct ImportResult: Sendable {
