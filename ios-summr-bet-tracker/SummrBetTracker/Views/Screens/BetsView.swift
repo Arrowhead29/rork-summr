@@ -5,6 +5,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 nonisolated enum DateRangeFilter: String, CaseIterable, Identifiable, Sendable {
     case all, today, yesterday, week, month, year
@@ -82,6 +83,12 @@ struct BetsView: View {
     @State private var reorderMode = false
     @State private var draggingBetID: String?
     @State private var autoExitTask: Task<Void, Never>?
+    @State private var scrollPosition = ScrollPosition()
+    @State private var scrollOffsetY: CGFloat = 0
+    @State private var viewportSize: CGSize = .zero
+    @State private var cardFrames: [String: CGRect] = [:]
+    @State private var autoScrollVelocity: CGFloat = 0
+    @State private var autoScrollTask: Task<Void, Never>?
 
     private var bets: [Bet] { store.bets }
     private var mode: TrackingMode { store.trackingMode }
@@ -139,7 +146,6 @@ struct BetsView: View {
                 heroCard.padding(.bottom, 12)
                 toolbar
                 if filtersExpanded { filters }
-                if reorderMode { reorderHint }
 
                 if groupedBets.isEmpty {
                     filteredEmptyState
@@ -167,6 +173,26 @@ struct BetsView: View {
             .padding(.bottom, selectMode && !selectedIDs.isEmpty ? 90 : 24)
         }
         .scrollIndicators(.hidden)
+        .coordinateSpace(name: "betsViewport")
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, new in
+            scrollOffsetY = new
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { viewportSize = geo.size }
+                    .onChange(of: geo.size) { _, newSize in viewportSize = newSize }
+            }
+        )
+        // Viewport-level drop tracker: feeds edge auto-scrolling whenever the
+        // drag passes over a gap between cards. Cards sit on top and handle
+        // their own drops, forwarding their hover position too.
+        .onDrop(of: [.plainText], delegate: ViewportTrackingDropDelegate(
+            isDragging: { draggingBetID != nil },
+            onHover: { dragMoved(viewportY: $0) },
+            onSessionEnd: { endDrag() }
+        ))
         .animation(.snappy(duration: 0.25), value: filtersExpanded)
         .animation(.snappy(duration: 0.25), value: reorderMode)
     }
@@ -182,9 +208,23 @@ struct BetsView: View {
                 selectMode: false,
                 isSelected: false,
                 isNew: false,
-                delay: delay
+                delay: 0,
+                animatesEntrance: false
+            )
+            .jiggle(
+                active: draggingBetID != bet.id,
+                phase: Double(bet.id.hashValue.magnitude % 8) * 0.022
             )
             .opacity(draggingBetID == bet.id ? 0.3 : 1)
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { cardFrames[bet.id] = geo.frame(in: .named("betsViewport")) }
+                        .onChange(of: geo.frame(in: .named("betsViewport"))) { _, frame in
+                            cardFrames[bet.id] = frame
+                        }
+                }
+            )
             .contentShape(.rect)
             .onDrag {
                 startDrag(bet)
@@ -193,7 +233,9 @@ struct BetsView: View {
             .onDrop(of: [.plainText], delegate: ReorderDropDelegate(
                 itemID: bet.id,
                 draggingID: { draggingBetID },
+                cardFrame: { cardFrames[bet.id] },
                 onMove: { dragging, target in moveInGroup(draggingID: dragging, targetID: target) },
+                onHover: { dragMoved(viewportY: $0) },
                 onEnd: endDrag
             ))
         } else {
@@ -375,22 +417,6 @@ struct BetsView: View {
         .scrollIndicators(.hidden)
     }
 
-    /// Teaches the two-step native drag: hold to lift, then move.
-    private var reorderHint: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "hand.draw")
-                .font(.system(size: 13, weight: .semibold))
-            Text("Press and hold a card, then drag it to reorder")
-                .font(.system(size: 13, weight: .medium))
-        }
-        .foregroundStyle(palette.textSecondary)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(palette.cardLight, in: .rect(cornerRadius: 10))
-        .padding(.bottom, 10)
-        .transition(.move(edge: .top).combined(with: .opacity))
-    }
-
     private var filteredEmptyState: some View {
         VStack(spacing: 6) {
             Image(systemName: "list.clipboard")
@@ -465,6 +491,7 @@ struct BetsView: View {
         selectMode = false
         selectedIDs.removeAll()
         draggingBetID = nil
+        stopAutoScroll()
     }
 
     /// Reorder mode self-exits after 5 idle seconds, like the Expo app.
@@ -475,20 +502,73 @@ struct BetsView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.snappy(duration: 0.25)) { reorderMode = false }
             draggingBetID = nil
+            stopAutoScroll()
         }
     }
 
     private func startDrag(_ bet: Bet) {
         autoExitTask?.cancel()
+        stopAutoScroll()
         guard draggingBetID != bet.id else { return }
         Haptics.medium()
         draggingBetID = bet.id
     }
 
     private func endDrag() {
+        stopAutoScroll()
         guard draggingBetID != nil else { return }
         draggingBetID = nil
         Haptics.light()
+    }
+
+    // MARK: - Drag auto-scroll
+
+    /// Keeps the list scrolling while a drag hovers near the viewport's top or
+    /// bottom edge, so long-distance moves don't need drop-and-scroll cycles.
+    private func dragMoved(viewportY y: CGFloat) {
+        guard draggingBetID != nil, viewportSize.height > 100 else { return }
+        let zone: CGFloat = 110
+        let maxSpeed: CGFloat = 900
+        var velocity: CGFloat = 0
+        if y < zone {
+            let closeness = max(0, 1 - y / zone)
+            velocity = -maxSpeed * closeness * closeness
+        } else if y > viewportSize.height - zone {
+            let distance = max(0, viewportSize.height - y)
+            let closeness = max(0, 1 - distance / zone)
+            velocity = maxSpeed * closeness * closeness
+        }
+        autoScrollVelocity = velocity
+        if velocity != 0 { startAutoScrollLoop() }
+    }
+
+    private func startAutoScrollLoop() {
+        guard autoScrollTask == nil else { return }
+        autoScrollTask = Task { @MainActor in
+            var lastTick = Date()
+            while !Task.isCancelled {
+                let velocity = autoScrollVelocity
+                guard velocity != 0 else { break }
+                let now = Date()
+                let delta = velocity * CGFloat(now.timeIntervalSince(lastTick))
+                lastTick = now
+                // iOS 18 has no scrollBy; track the live content offset via
+                // onScrollGeometryChange and scroll to the absolute value.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scrollPosition.scrollTo(x: 0, y: scrollOffsetY + delta)
+                }
+                try? await Task.sleep(for: .nanoseconds(16_000_000))
+            }
+            autoScrollTask = nil
+        }
+    }
+
+    private func stopAutoScroll() {
+        autoScrollVelocity = 0
+        autoScrollTask?.cancel()
+        autoScrollTask = nil
     }
 
     /// Shuffles the dragged bet within its day group, live, as the drag passes
@@ -603,11 +683,14 @@ struct BetsView: View {
 }
 
 /// Drop target for a bet card while reordering. `dropEntered` shuffles the
-/// dragged card live as the drag passes over its neighbours.
+/// dragged card live as the drag passes over its neighbours; `dropUpdated`
+/// forwards the hover position (converted to viewport space) for auto-scroll.
 private struct ReorderDropDelegate: DropDelegate {
     let itemID: String
     let draggingID: () -> String?
+    let cardFrame: () -> CGRect?
     let onMove: (String, String) -> Void
+    let onHover: (CGFloat) -> Void
     let onEnd: () -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
@@ -620,12 +703,47 @@ private struct ReorderDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
+        if let frame = cardFrame() {
+            onHover(frame.minY + info.location.y)
+        }
+        return DropProposal(operation: .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         onEnd()
         return true
+    }
+
+    /// Cleans up if the drag is cancelled without a formal drop (e.g. system
+    /// gesture), so the card doesn't stay dimmed in reorder mode.
+    func dropSessionDidEnd(_ session: UIDropSession) {
+        onEnd()
+    }
+}
+
+/// Full-viewport drop tracker behind the card targets. Only receives drag
+/// positions over gaps, but that keeps auto-scroll velocity fresh when the
+/// finger is between cards.
+private struct ViewportTrackingDropDelegate: DropDelegate {
+    let isDragging: () -> Bool
+    let onHover: (CGFloat) -> Void
+    let onSessionEnd: () -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        isDragging()
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        onHover(info.location.y)
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        false
+    }
+
+    func dropSessionDidEnd(_ session: UIDropSession) {
+        onSessionEnd()
     }
 }
 

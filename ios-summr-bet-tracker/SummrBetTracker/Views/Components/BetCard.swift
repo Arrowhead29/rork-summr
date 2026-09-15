@@ -13,6 +13,9 @@ struct BetCard: View {
     var isSelected: Bool = false
     var isNew: Bool = false
     var delay: Double = 0
+    /// Reorder mode swaps rows for fresh views; skipping the entrance there
+    /// keeps the transition straight into the jiggle animation.
+    var animatesEntrance: Bool = true
 
     @Environment(\.palette) private var palette
     @Environment(\.isDarkTheme) private var isDark
@@ -41,6 +44,15 @@ struct BetCard: View {
     }
 
     var body: some View {
+        if animatesEntrance {
+            content
+                .entrance(delay: delay, offset: isNew ? 32 : 16, scale: isNew ? 0.9 : 1)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             details
@@ -48,7 +60,6 @@ struct BetCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardChrome(palette, isDark: isDark, fill: fill, stroke: stroke)
-        .entrance(delay: delay, offset: isNew ? 32 : 16, scale: isNew ? 0.9 : 1)
     }
 
     private var header: some View {

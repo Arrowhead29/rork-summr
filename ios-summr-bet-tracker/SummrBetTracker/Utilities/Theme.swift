@@ -252,3 +252,50 @@ extension View {
         modifier(EntranceTransition(delay: delay, offset: offset, scale: scale))
     }
 }
+
+/// iOS home-screen style wiggle signalling that reorder mode is active.
+private struct JiggleModifier: ViewModifier {
+    let active: Bool
+    var phase: Double = 0
+
+    @State private var isJiggling = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(isJiggling ? -1.3 : 1.3))
+            .onAppear { if active { scheduleStart() } }
+            .onChange(of: active) { _, nowActive in
+                if nowActive { scheduleStart() } else { stop() }
+            }
+    }
+
+    /// Staggers the start so cards don't all sway in perfect sync.
+    private func scheduleStart() {
+        guard !isJiggling else { return }
+        if phase > 0 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(phase))
+                start()
+            }
+        } else {
+            start()
+        }
+    }
+
+    private func start() {
+        withAnimation(.easeInOut(duration: 0.16).repeatForever(autoreverses: true)) {
+            isJiggling = true
+        }
+    }
+
+    private func stop() {
+        withAnimation(.snappy(duration: 0.2)) { isJiggling = false }
+    }
+}
+
+extension View {
+    /// Applies a repeating side-to-side wiggle while `active`.
+    func jiggle(active: Bool, phase: Double = 0) -> some View {
+        modifier(JiggleModifier(active: active, phase: phase))
+    }
+}
