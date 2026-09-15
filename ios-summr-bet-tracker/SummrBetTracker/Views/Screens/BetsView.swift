@@ -1,0 +1,472 @@
+//
+//  BetsView.swift
+//  SummrBetTracker
+//
+
+import SwiftUI
+
+nonisolated enum DateRangeFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, today, yesterday, week, month, year
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: "All"
+        case .today: "Today"
+        case .yesterday: "Yesterday"
+        case .week: "Prev Week"
+        case .month: "Prev Month"
+        case .year: "Prev Year"
+        }
+    }
+
+    /// Label for the hero card's period metric.
+    var netLabel: String {
+        switch self {
+        case .all, .today: "Today's Net"
+        case .yesterday: "Yesterday's Net"
+        case .week: "Week's Net"
+        case .month: "Month's Net"
+        case .year: "Year's Net"
+        }
+    }
+
+    func contains(_ date: Date) -> Bool {
+        let calendar = Calendar.current
+        let now = Date()
+        switch self {
+        case .all:
+            return true
+        case .today:
+            return calendar.isDateInToday(date)
+        case .yesterday:
+            return calendar.isDateInYesterday(date)
+        case .week:
+            guard let cutoff = calendar.date(byAdding: .day, value: -7, to: now) else { return true }
+            return date >= cutoff
+        case .month:
+            guard let cutoff = calendar.date(byAdding: .day, value: -30, to: now) else { return true }
+            return date >= cutoff
+        case .year:
+            guard let cutoff = calendar.date(byAdding: .year, value: -1, to: now) else { return true }
+            return date >= cutoff
+        }
+    }
+}
+
+/// Grouping of bets that share a placement day.
+private struct DayGroup: Identifiable {
+    let id: Date
+    let label: String
+    var bets: [Bet]
+}
+
+/// Bets list with filters, privacy mode, multi-select sharing and drag reorder.
+struct BetsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.palette) private var palette
+    @Environment(\.isDarkTheme) private var isDark
+
+    @State private var statusFilter: BetResult?
+    @State private var dateFilter: DateRangeFilter = .today
+    @State private var leagueFilter: String?
+    @State private var sportsbookFilter: String?
+    @State private var filtersExpanded = false
+    @State private var privacyMode = false
+    @State private var selectMode = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var detailBet: Bet?
+    @State private var shareSheetPresented = false
+
+    private var bets: [Bet] { store.bets }
+    private var mode: TrackingMode { store.trackingMode }
+    private var unitSize: Double { store.unitSize }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            palette.background.ignoresSafeArea()
+
+            if bets.isEmpty {
+                emptyState
+            } else {
+                list
+                if selectMode && !selectedIDs.isEmpty { shareBar }
+            }
+        }
+        .wordmarkNavigationTitle()
+        .sheet(item: $detailBet) { bet in
+            BetDetailSheet(betID: bet.id)
+        }
+        .sheet(isPresented: $shareSheetPresented) {
+            ShareBetsSheet(
+                bets: filteredBets.filter { selectedIDs.contains($0.id) },
+                privacyMode: privacyMode
+            )
+        }
+    }
+
+    // MARK: - Empty
+
+    private var emptyState: some View {
+        VStack(spacing: 0) {
+            heroCard.padding(16)
+            Spacer(minLength: 0)
+        }
+        .overlay {
+            EmptyStateView(
+                systemImage: "ticket",
+                title: "No Bets Yet",
+                subtitle: "Start tracking your bets\nto see your performance",
+                hint: "Tap + to add a bet"
+            )
+        }
+    }
+
+    // MARK: - List
+
+    private var list: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                heroCard.padding(.bottom, 12)
+                toolbar
+                if filtersExpanded { filters }
+
+                if groupedBets.isEmpty {
+                    filteredEmptyState
+                } else {
+                    ForEach(groupedBets) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(group.label.uppercased())
+                                .font(.system(size: 11, weight: .bold))
+                                .kerning(0.8)
+                                .foregroundStyle(palette.textMuted)
+                                .padding(.leading, 2)
+
+                            ForEach(Array(group.bets.enumerated()), id: \.element.id) { index, bet in
+                                Button {
+                                    handleTap(bet)
+                                } label: {
+                                    BetCard(
+                                        bet: bet,
+                                        privacyMode: privacyMode,
+                                        selectMode: selectMode,
+                                        isSelected: selectedIDs.contains(bet.id),
+                                        isNew: store.newBetID == bet.id,
+                                        delay: store.newBetID == bet.id ? 0 : min(Double(index) * 0.04, 0.3)
+                                    )
+                                }
+                                .buttonStyle(BetCardButtonStyle())
+                            }
+                        }
+                        .padding(.bottom, 8)
+                    }
+                }
+            }
+            .padding(16)
+            .padding(.bottom, selectMode && !selectedIDs.isEmpty ? 90 : 24)
+        }
+        .scrollIndicators(.hidden)
+        .animation(.snappy(duration: 0.25), value: filtersExpanded)
+    }
+
+    private var heroCard: some View {
+        HeroNetCard(
+            title: "All-Time Net",
+            amount: Calculations.format(stats.allTime, mode: mode, unitSize: unitSize),
+            amountColor: palette.profitColor(stats.allTime),
+            metrics: [
+                HeroMetric(
+                    label: dateFilter.netLabel,
+                    value: Calculations.format(displayedPeriodProfit, mode: mode, unitSize: unitSize),
+                    color: palette.profitColor(displayedPeriodProfit)
+                ),
+                HeroMetric(
+                    label: "Open Wagers",
+                    value: Calculations.formatAbs(stats.openWagers, mode: mode, unitSize: unitSize)
+                ),
+                HeroMetric(
+                    label: "Potential",
+                    value: Calculations.formatAbs(stats.potential, mode: mode, unitSize: unitSize)
+                ),
+            ],
+            privacyMode: privacyMode,
+            onTogglePrivacy: {
+                Haptics.light()
+                withAnimation(.snappy(duration: 0.25)) { privacyMode.toggle() }
+            }
+        )
+        .entrance(delay: 0.05, offset: 12)
+    }
+
+    private var toolbar: some View {
+        HStack {
+            Button {
+                Haptics.light()
+                filtersExpanded.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(activeFilterCount > 0 ? "Filters (\(activeFilterCount))" : "Filters")
+                        .font(.system(size: 13, weight: .semibold))
+                    Image(systemName: filtersExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(activeFilterCount > 0 ? palette.teal : palette.textSecondary)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            if selectMode {
+                Button {
+                    Haptics.light()
+                    selectMode = false
+                    selectedIDs.removeAll()
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.teal)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(palette.cardLight, in: .rect(cornerRadius: 8))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(palette.teal, lineWidth: 1.5)
+                        }
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    Haptics.light()
+                    selectMode = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 44, height: 38)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private var filters: some View {
+        VStack(spacing: 2) {
+            chipRow(DateRangeFilter.allCases.map { ($0.label, $0 == dateFilter) }) { index in
+                Haptics.light()
+                dateFilter = DateRangeFilter.allCases[index]
+            }
+
+            chipRow(statusOptions.map { ($0.label, $0.value == statusFilter) }) { index in
+                Haptics.light()
+                statusFilter = statusOptions[index].value
+            }
+
+            if !availableLeagues.isEmpty {
+                let options = ["All"] + availableLeagues
+                chipRow(options.enumerated().map { index, label in
+                    (label, index == 0 ? leagueFilter == nil : leagueFilter == label)
+                }) { index in
+                    Haptics.light()
+                    leagueFilter = index == 0 ? nil : options[index]
+                }
+            }
+
+            if !availableSportsbooks.isEmpty {
+                let options = ["All"] + availableSportsbooks
+                chipRow(options.enumerated().map { index, label in
+                    (label, index == 0 ? sportsbookFilter == nil : sportsbookFilter == label)
+                }) { index in
+                    Haptics.light()
+                    sportsbookFilter = index == 0 ? nil : options[index]
+                }
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func chipRow(
+        _ items: [(String, Bool)],
+        onSelect: @escaping (Int) -> Void
+    ) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    Button {
+                        onSelect(index)
+                    } label: {
+                        Text(item.0)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(item.1 ? palette.textPrimary : palette.textSecondary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 6)
+                            .background(item.1 ? palette.chipActiveBg : palette.card, in: .rect(cornerRadius: 10))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(item.1 ? palette.teal : .clear, lineWidth: 1.5)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var filteredEmptyState: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "list.clipboard")
+                .font(.system(size: 34))
+                .foregroundStyle(palette.textMuted)
+                .padding(.bottom, 6)
+            Text("No bets found")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(palette.textPrimary)
+            Text("Try adjusting your filters")
+                .font(.system(size: 14))
+                .foregroundStyle(palette.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 60)
+    }
+
+    private var shareBar: some View {
+        Button {
+            Haptics.medium()
+            shareSheetPresented = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("Share \(selectedIDs.count) Bet\(selectedIDs.count == 1 ? "" : "s")")
+                    .font(.system(size: 15, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(palette.teal, in: .rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(palette.background)
+        .overlay(alignment: .top) {
+            Rectangle().fill(palette.border).frame(height: 1)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    // MARK: - Actions
+
+    private func handleTap(_ bet: Bet) {
+        Haptics.light()
+        if selectMode {
+            if selectedIDs.contains(bet.id) {
+                selectedIDs.remove(bet.id)
+            } else {
+                selectedIDs.insert(bet.id)
+            }
+            return
+        }
+        detailBet = bet
+    }
+
+    // MARK: - Derived data
+
+    private var statusOptions: [(label: String, value: BetResult?)] {
+        [("All", nil)] + BetResult.allCases.map { ($0.filterLabel, $0) }
+    }
+
+    private var activeFilterCount: Int {
+        var count = 0
+        if statusFilter != nil { count += 1 }
+        if dateFilter != .all { count += 1 }
+        if leagueFilter != nil { count += 1 }
+        if sportsbookFilter != nil { count += 1 }
+        return count
+    }
+
+    private var availableLeagues: [String] {
+        Set(bets.compactMap { bet -> String? in
+            let value = bet.league ?? bet.sport
+            return value.isEmpty ? nil : value
+        })
+        .sorted { $0.lowercased() < $1.lowercased() }
+    }
+
+    private var availableSportsbooks: [String] {
+        Set(bets.compactMap { $0.sportsbook }.filter { !$0.isEmpty })
+            .sorted { $0.lowercased() < $1.lowercased() }
+    }
+
+    private var filteredBets: [Bet] {
+        bets
+            .filter { bet in
+                if let statusFilter, bet.status != statusFilter { return false }
+                if !dateFilter.contains(bet.date) { return false }
+                if let leagueFilter, (bet.league ?? bet.sport) != leagueFilter { return false }
+                if let sportsbookFilter, bet.sportsbook != sportsbookFilter { return false }
+                return true
+            }
+            .sorted { lhs, rhs in
+                let calendar = Calendar.current
+                return calendar.startOfDay(for: lhs.date) > calendar.startOfDay(for: rhs.date)
+            }
+    }
+
+    private var groupedBets: [DayGroup] {
+        let calendar = Calendar.current
+        var groups: [DayGroup] = []
+        var index: [Date: Int] = [:]
+
+        for bet in filteredBets {
+            let day = calendar.startOfDay(for: bet.date)
+            if let position = index[day] {
+                groups[position].bets.append(bet)
+            } else {
+                index[day] = groups.count
+                groups.append(DayGroup(id: day, label: Self.groupLabel(for: day), bets: [bet]))
+            }
+        }
+        return groups
+    }
+
+    private static func groupLabel(for date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+    }
+
+    private var stats: (allTime: Double, today: Double, period: Double, openWagers: Double, potential: Double) {
+        let settled = bets.filter { $0.status != .pending }
+        let allTime = settled.reduce(0) { $0 + $1.profit }
+        let today = Calculations.todayProfit(bets)
+        let period = filteredBets.filter { $0.status != .pending }.reduce(0) { $0 + $1.profit }
+        let pending = bets.filter { $0.status == .pending && dateFilter.contains($0.date) }
+        let open = pending.filter { !$0.isFreeBet }.reduce(0) { $0 + $1.amount }
+        let potential = pending.reduce(0) { $0 + $1.toWin }
+        return (allTime, today, period, open, potential)
+    }
+
+    private var displayedPeriodProfit: Double {
+        dateFilter == .all ? stats.today : stats.period
+    }
+}
+
+/// Press-in scale feedback matching the shared card interaction.
+struct BetCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
