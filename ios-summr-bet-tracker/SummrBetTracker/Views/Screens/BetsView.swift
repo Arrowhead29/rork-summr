@@ -134,10 +134,12 @@ struct BetsView: View {
 
     private var list: some View {
         ScrollView {
-            VStack(spacing: 0) {
+            // Lazy so a 2,000+ bet list stays responsive during drag reorder.
+            LazyVStack(spacing: 0) {
                 heroCard.padding(.bottom, 12)
                 toolbar
                 if filtersExpanded { filters }
+                if reorderMode { reorderHint }
 
                 if groupedBets.isEmpty {
                     filteredEmptyState
@@ -166,6 +168,7 @@ struct BetsView: View {
         }
         .scrollIndicators(.hidden)
         .animation(.snappy(duration: 0.25), value: filtersExpanded)
+        .animation(.snappy(duration: 0.25), value: reorderMode)
     }
 
     /// In reorder mode cards become native drag sources/targets; otherwise a
@@ -182,6 +185,7 @@ struct BetsView: View {
                 delay: delay
             )
             .opacity(draggingBetID == bet.id ? 0.3 : 1)
+            .contentShape(.rect)
             .onDrag {
                 startDrag(bet)
                 return NSItemProvider(object: bet.id as NSString)
@@ -206,9 +210,12 @@ struct BetsView: View {
                 )
             }
             .buttonStyle(BetCardButtonStyle())
-            .onLongPressGesture(minimumDuration: 0.45) {
-                enterReorderMode()
-            }
+            // simultaneousGesture is required here: a plain .onLongPressGesture
+            // loses the race with the Button's internal tap recognizer.
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45, maximumDistance: 25)
+                    .onEnded { _ in enterReorderMode() }
+            )
         }
     }
 
@@ -359,6 +366,22 @@ struct BetsView: View {
             .padding(.vertical, 3)
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// Teaches the two-step native drag: hold to lift, then move.
+    private var reorderHint: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.draw")
+                .font(.system(size: 13, weight: .semibold))
+            Text("Press and hold a card, then drag it to reorder")
+                .font(.system(size: 13, weight: .medium))
+        }
+        .foregroundStyle(palette.textSecondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(palette.cardLight, in: .rect(cornerRadius: 10))
+        .padding(.bottom, 10)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private var filteredEmptyState: some View {
