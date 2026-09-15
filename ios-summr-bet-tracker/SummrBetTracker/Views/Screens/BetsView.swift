@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 nonisolated enum DateRangeFilter: String, CaseIterable, Identifiable, Sendable {
     case all, today, yesterday, week, month, year
@@ -78,6 +79,9 @@ struct BetsView: View {
     @State private var selectedIDs: Set<String> = []
     @State private var detailBet: Bet?
     @State private var shareSheetPresented = false
+    @State private var reorderMode = false
+    @State private var draggingBetID: String?
+    @State private var autoExitTask: Task<Void, Never>?
 
     private var bets: [Bet] { store.bets }
     private var mode: TrackingMode { store.trackingMode }
@@ -95,6 +99,9 @@ struct BetsView: View {
             }
         }
         .wordmarkNavigationTitle()
+        .onChange(of: reorderMode) { _, active in
+            active ? scheduleAutoExit() : autoExitTask?.cancel()
+        }
         .sheet(item: $detailBet) { bet in
             BetDetailSheet(betID: bet.id)
         }
@@ -144,19 +151,10 @@ struct BetsView: View {
                                 .padding(.leading, 2)
 
                             ForEach(Array(group.bets.enumerated()), id: \.element.id) { index, bet in
-                                Button {
-                                    handleTap(bet)
-                                } label: {
-                                    BetCard(
-                                        bet: bet,
-                                        privacyMode: privacyMode,
-                                        selectMode: selectMode,
-                                        isSelected: selectedIDs.contains(bet.id),
-                                        isNew: store.newBetID == bet.id,
-                                        delay: store.newBetID == bet.id ? 0 : min(Double(index) * 0.04, 0.3)
-                                    )
-                                }
-                                .buttonStyle(BetCardButtonStyle())
+                                betRow(
+                                    bet,
+                                    delay: store.newBetID == bet.id ? 0 : min(Double(index) * 0.04, 0.3)
+                                )
                             }
                         }
                         .padding(.bottom, 8)
@@ -168,6 +166,50 @@ struct BetsView: View {
         }
         .scrollIndicators(.hidden)
         .animation(.snappy(duration: 0.25), value: filtersExpanded)
+    }
+
+    /// In reorder mode cards become native drag sources/targets; otherwise a
+    /// tappable button with a long-press that enters reorder mode.
+    @ViewBuilder
+    private func betRow(_ bet: Bet, delay: Double) -> some View {
+        if reorderMode {
+            BetCard(
+                bet: bet,
+                privacyMode: privacyMode,
+                selectMode: false,
+                isSelected: false,
+                isNew: false,
+                delay: delay
+            )
+            .opacity(draggingBetID == bet.id ? 0.3 : 1)
+            .onDrag {
+                startDrag(bet)
+                return NSItemProvider(object: bet.id as NSString)
+            }
+            .onDrop(of: [.plainText], delegate: ReorderDropDelegate(
+                itemID: bet.id,
+                draggingID: { draggingBetID },
+                onMove: { dragging, target in moveInGroup(draggingID: dragging, targetID: target) },
+                onEnd: endDrag
+            ))
+        } else {
+            Button {
+                handleTap(bet)
+            } label: {
+                BetCard(
+                    bet: bet,
+                    privacyMode: privacyMode,
+                    selectMode: selectMode,
+                    isSelected: selectedIDs.contains(bet.id),
+                    isNew: store.newBetID == bet.id,
+                    delay: delay
+                )
+            }
+            .buttonStyle(BetCardButtonStyle())
+            .onLongPressGesture(minimumDuration: 0.45) {
+                enterReorderMode()
+            }
+        }
     }
 
     private var heroCard: some View {
@@ -221,11 +263,10 @@ struct BetsView: View {
 
             Spacer()
 
-            if selectMode {
+            if selectMode || reorderMode {
                 Button {
                     Haptics.light()
-                    selectMode = false
-                    selectedIDs.removeAll()
+                    exitReorderMode()
                 } label: {
                     Text("Cancel")
                         .font(.system(size: 12, weight: .bold))
@@ -367,6 +408,7 @@ struct BetsView: View {
     // MARK: - Actions
 
     private func handleTap(_ bet: Bet) {
+        if reorderMode { return }
         Haptics.light()
         if selectMode {
             if selectedIDs.contains(bet.id) {
@@ -377,6 +419,65 @@ struct BetsView: View {
             return
         }
         detailBet = bet
+    }
+
+    // MARK: - Reorder
+
+    /// Long-press a bet card to enter reorder mode (mirrors the Expo app).
+    private func enterReorderMode() {
+        guard !selectMode, !reorderMode else { return }
+        Haptics.medium()
+        withAnimation(.snappy(duration: 0.25)) { reorderMode = true }
+    }
+
+    private func exitReorderMode() {
+        withAnimation(.snappy(duration: 0.25)) { reorderMode = false }
+        selectMode = false
+        selectedIDs.removeAll()
+        draggingBetID = nil
+    }
+
+    /// Reorder mode self-exits after 5 idle seconds, like the Expo app.
+    private func scheduleAutoExit() {
+        autoExitTask?.cancel()
+        autoExitTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy(duration: 0.25)) { reorderMode = false }
+            draggingBetID = nil
+        }
+    }
+
+    private func startDrag(_ bet: Bet) {
+        autoExitTask?.cancel()
+        guard draggingBetID != bet.id else { return }
+        Haptics.medium()
+        draggingBetID = bet.id
+    }
+
+    private func endDrag() {
+        guard draggingBetID != nil else { return }
+        draggingBetID = nil
+        Haptics.light()
+    }
+
+    /// Shuffles the dragged bet within its day group, live, as the drag passes
+    /// over neighbouring cards. Commits straight to the store so the order
+    /// survives even if the session ends without a formal drop.
+    private func moveInGroup(draggingID: String, targetID: String) {
+        guard let group = groupedBets.first(where: { group in
+            group.bets.contains { $0.id == draggingID }
+        }),
+        let from = group.bets.firstIndex(where: { $0.id == draggingID }),
+        let to = group.bets.firstIndex(where: { $0.id == targetID }),
+        from != to else { return }
+
+        var reordered = group.bets
+        reordered.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        withAnimation(.snappy(duration: 0.25)) {
+            store.reorderGroup(reordered)
+        }
+        Haptics.light()
     }
 
     // MARK: - Derived data
@@ -408,7 +509,11 @@ struct BetsView: View {
     }
 
     private var filteredBets: [Bet] {
-        bets
+        let position = Dictionary(
+            bets.enumerated().map { ($1.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return bets
             .filter { bet in
                 if let statusFilter, bet.status != statusFilter { return false }
                 if !dateFilter.contains(bet.date) { return false }
@@ -418,7 +523,12 @@ struct BetsView: View {
             }
             .sorted { lhs, rhs in
                 let calendar = Calendar.current
-                return calendar.startOfDay(for: lhs.date) > calendar.startOfDay(for: rhs.date)
+                let lhsDay = calendar.startOfDay(for: lhs.date)
+                let rhsDay = calendar.startOfDay(for: rhs.date)
+                if lhsDay != rhsDay { return lhsDay > rhsDay }
+                // Master-list position breaks same-day ties so drag-reorder
+                // order inside a day group survives re-sorting (Expo parity).
+                return (position[lhs.id] ?? 0) < (position[rhs.id] ?? 0)
             }
     }
 
@@ -459,6 +569,33 @@ struct BetsView: View {
 
     private var displayedPeriodProfit: Double {
         dateFilter == .all ? stats.today : stats.period
+    }
+}
+
+/// Drop target for a bet card while reordering. `dropEntered` shuffles the
+/// dragged card live as the drag passes over its neighbours.
+private struct ReorderDropDelegate: DropDelegate {
+    let itemID: String
+    let draggingID: () -> String?
+    let onMove: (String, String) -> Void
+    let onEnd: () -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        draggingID() != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging = draggingID(), dragging != itemID else { return }
+        onMove(dragging, itemID)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        onEnd()
+        return true
     }
 }
 
