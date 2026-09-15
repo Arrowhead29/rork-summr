@@ -421,13 +421,26 @@ struct SettingsView: View {
                 // Files picked from the Files app / iCloud are security-scoped.
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                var data = try Data(contentsOf: url)
-                // Strip a UTF-8 BOM, which breaks JSON decoding.
-                if data.starts(with: [0xEF, 0xBB, 0xBF]) {
-                    data.removeFirst(3)
+                // Try a direct read first, then fall back to copying the file
+                // into a temp location — the most reliable way to read a
+                // security-scoped URL, and it triggers an iCloud download.
+                let data: Data
+                if let direct = try? Data(contentsOf: url) {
+                    data = direct
+                } else {
+                    let temp = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("summr-import-\(UUID().uuidString).json")
+                    try FileManager.default.copyItem(at: url, to: temp)
+                    data = try Data(contentsOf: temp)
+                    try? FileManager.default.removeItem(at: temp)
                 }
-                guard let text = String(data: data, encoding: .utf8) else {
-                    importAlert = ImportAlert(title: "Import Failed", message: "Could not read that file.")
+                // Strip a UTF-8 BOM, which breaks JSON decoding.
+                var bytes = data
+                if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+                    bytes.removeFirst(3)
+                }
+                guard let text = String(data: bytes, encoding: .utf8) else {
+                    importAlert = ImportAlert(title: "Import Failed", message: "That file isn't readable text.")
                     return
                 }
                 let outcome = store.importJSON(text)
@@ -446,9 +459,10 @@ struct SettingsView: View {
                     )
                 }
             } catch {
+                print("[Import] Failed to open picked file: \(error.localizedDescription)")
                 importAlert = ImportAlert(
                     title: "Import Failed",
-                    message: "Could not read that file."
+                    message: "Couldn't open that file. Make sure it's downloaded to this device, then try again."
                 )
             }
 

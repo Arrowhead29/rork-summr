@@ -152,7 +152,47 @@ final class AppStore {
         if let list = PersistenceService.decodeJSON([Bet].self, from: text) {
             return merge(list)
         }
-        return ImportResult(imported: 0, errors: ["Could not read that file — expected exported Summr JSON."])
+        return importRowByRow(text)
+    }
+
+    /// Fallback for payloads that fail a whole-file decode: parses with
+    /// JSONSerialization and decodes each bet individually, mirroring the Expo
+    /// app so one malformed row can never reject the entire file.
+    private func importRowByRow(_ text: String) -> ImportResult {
+        guard let any = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
+            return ImportResult(imported: 0, errors: ["That file isn't valid JSON."])
+        }
+        let rows: [[String: Any]]
+        if let dict = any as? [String: Any] {
+            rows = (dict["bets"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        } else if let array = any as? [Any] {
+            rows = array.compactMap { $0 as? [String: Any] }
+        } else {
+            rows = []
+        }
+        guard !rows.isEmpty else {
+            return ImportResult(imported: 0, errors: ["No bets were found in that file."])
+        }
+        var parsed: [Bet] = []
+        var unparsable = 0
+        for row in rows {
+            guard let data = try? JSONSerialization.data(withJSONObject: row),
+                  let json = String(data: data, encoding: .utf8),
+                  let bet = PersistenceService.decodeJSON(Bet.self, from: json) else {
+                unparsable += 1
+                continue
+            }
+            parsed.append(bet)
+        }
+        guard !parsed.isEmpty else {
+            return ImportResult(imported: 0, errors: ["Found \(rows.count) row(s) but none could be parsed as bets."])
+        }
+        let result = merge(parsed)
+        var errors = result.errors
+        if unparsable > 0 {
+            errors.append("\(unparsable) row(s) skipped — could not be parsed.")
+        }
+        return ImportResult(imported: result.imported, errors: errors)
     }
 
     private func merge(_ incoming: [Bet]) -> ImportResult {

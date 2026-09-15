@@ -91,6 +91,38 @@ struct ExpoImportTests {
         #expect(bets[0].id == "x")
         #expect(bets[0].betType == "Spread")
     }
+
+    /// The user's real export mixes both date shapes across 2,853 bets.
+    @Test func decodesMixedDateShapes() throws {
+        let payload = try #require(PersistenceService.decodeJSON(ExportPayload.self, from: """
+        {
+          "bets": [
+            { "id": "a", "sport": "Baseball", "betType": "Total", "odds": "-110", "amount": 10, "status": "win", "date": "2026-09-15T20:02:02Z", "createdAt": "2026-09-15T20:02:02Z", "updatedAt": "2026-09-15T20:02:02Z" },
+            { "id": "b", "sport": "Football", "betType": "Spread", "odds": "-105", "amount": 10, "status": "loss", "date": "2026-09-14T01:02:03.456Z", "createdAt": "2026-09-14T01:02:03.456Z", "updatedAt": "2026-09-14T01:02:03.456Z" }
+          ],
+          "exportedAt": "2026-09-15T20:02:02.691Z"
+        }
+        """))
+        #expect(payload.bets.count == 2)
+        #expect(payload.bets[0].status == .win)
+        #expect(payload.bets[1].status == .loss)
+    }
+
+    /// A junk row inside `bets` must never reject the whole file.
+    @Test func rowByRowFallbackSkipsJunkRows() {
+        let store = AppStore()
+        let before = store.bets.count
+        let good = ""
+            + "{ \"id\": \"good-1\", \"sport\": \"Baseball\", \"league\": \"MLB\", \"team\": \"Hunter Brown\", \"player\": null, "
+            + "\"betType\": \"O6.5 Ks\", \"odds\": \"+156\", \"amount\": 20, \"toWin\": 31.2, \"status\": \"pending\", "
+            + "\"sportsbook\": \"bet365\", \"isFreeBet\": false, \"isParlay\": true, "
+            + "\"parlayLegs\": [ { \"id\": \"leg-1\", \"team\": \"Hunter Brown\", \"betType\": \"O6.5 Ks\", \"status\": \"pending\" } ], "
+            + "\"date\": \"2026-09-15T20:02:02.691Z\" }"
+        let json = "{ \"bets\": [\(good), \"junk\"] }"
+        let result = store.importJSON(json)
+        #expect(result.imported == 1)
+        #expect(store.bets.count == before + 1)
+    }
 }
 
 private extension Date {
