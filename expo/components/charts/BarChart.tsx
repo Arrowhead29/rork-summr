@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 
@@ -91,7 +91,8 @@ export default React.memo(function BarChart({ data, width, height, trackingMode,
       animValues.slice(0, data.length).map(v =>
         Animated.timing(v, {
           toValue: 1,
-          duration: 400,
+          duration: 550,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: false,
         })
       )
@@ -141,6 +142,7 @@ export default React.memo(function BarChart({ data, width, height, trackingMode,
                     {
                       color: isPositive ? Colors.win : Colors.loss,
                       bottom: animLabelBottom,
+                      opacity: animVal,
                     },
                   ]}
                   numberOfLines={1}

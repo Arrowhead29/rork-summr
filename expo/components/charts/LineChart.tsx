@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, Animated, PanResponder, Easing } from 'react-native';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle } from 'react-native-svg';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -39,6 +39,9 @@ function formatTooltipDate(dateStr: string): string {
 
 const TOOLTIP_W = 106;
 const TOOLTIP_H = 44;
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -99,6 +102,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const drawAnim = useRef(new Animated.Value(0)).current;
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const findClosestRef = useRef<(x: number) => void>(() => {});
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,6 +134,13 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
       toValue: 1,
       duration: 600,
       useNativeDriver: true,
+    }).start();
+    drawAnim.setValue(0);
+    Animated.timing(drawAnim, {
+      toValue: 1,
+      duration: 700,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
     }).start();
     setSelectedIdx(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,6 +177,12 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   const toY = (v: number) => padding.top + chartH - ((v - minVal) / range) * chartH;
 
   const points = data.map((d, i) => ({ x: toX(i), y: toY(d.cumProfit) }));
+
+  let pathLen = 0;
+  for (let i = 1; i < points.length; i++) {
+    pathLen += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  }
+  const dashLen = pathLen + 2;
 
   findClosestRef.current = (touchX: number) => {
     if (!points.length) return;
@@ -212,8 +229,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     : 0;
 
   return (
-    <Animated.View style={{ opacity: fadeAnim }}>
-      <View style={{ width, height: height + X_LABEL_H }}>
+    <View style={{ width, height: height + X_LABEL_H }}>
         <Svg width={width} height={height + X_LABEL_H}>
           <Defs>
             <LinearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
@@ -226,14 +242,19 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
               <Stop offset="1" stopColor={Colors.gradientTeal} stopOpacity="0" />
             </LinearGradient>
           </Defs>
-          <Path d={areaPath} fill="url(#areaGrad)" />
-          <Path
+          <AnimatedPath d={areaPath} fill="url(#areaGrad)" opacity={drawAnim} />
+          <AnimatedPath
             d={linePath}
             stroke="url(#lineGrad)"
             strokeWidth={2.5}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
+            strokeDasharray={`${dashLen} ${dashLen}`}
+            strokeDashoffset={drawAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [dashLen, 0],
+            })}
           />
           {selPoint ? (
             <>
@@ -253,18 +274,22 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             </>
           ) : (
             <>
-              <Circle
+              <AnimatedCircle
                 cx={lastPoint.x}
                 cy={lastPoint.y}
                 r={4}
                 fill={isPositive ? Colors.win : Colors.loss}
+                opacity={drawAnim}
               />
-              <Circle
+              <AnimatedCircle
                 cx={lastPoint.x}
                 cy={lastPoint.y}
                 r={7}
                 fill={isPositive ? Colors.win : Colors.loss}
-                opacity={0.3}
+                opacity={drawAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 0.3],
+                })}
               />
             </>
           )}
@@ -321,6 +346,5 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
           </View>
         )}
       </View>
-    </Animated.View>
   );
 });

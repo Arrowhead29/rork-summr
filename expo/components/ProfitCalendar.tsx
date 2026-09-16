@@ -1,9 +1,10 @@
-import React, { useMemo, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, Easing } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet } from '@/types/bet';
+import AnimatedNumber from '@/components/AnimatedNumber';
 
 interface Props {
   bets: Bet[];
@@ -198,6 +199,9 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
+  const [slideDir, setSlideDir] = useState(0);
+  const gridAnim = useRef(new Animated.Value(1)).current;
+  const mountedRef = useRef(false);
 
   const dailyMap = useMemo(() => getDailyProfitMap(bets), [bets]);
   const betDays = useMemo(() => getDailyBetDays(bets), [bets]);
@@ -226,14 +230,32 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   }, [dailyMap, year, month]);
 
   const prevMonth = useCallback(() => {
+    setSlideDir(-1);
     if (month === 0) { setMonth(11); setYear(y => y - 1); }
     else setMonth(m => m - 1);
   }, [month]);
 
   const nextMonth = useCallback(() => {
+    setSlideDir(1);
     if (month === 11) { setMonth(0); setYear(y => y + 1); }
     else setMonth(m => m + 1);
   }, [month]);
+
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    gridAnim.setValue(0);
+    Animated.timing(gridAnim, {
+      toValue: 1,
+      duration: 250,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [year, month, gridAnim]);
+
+  const gridTranslateX = gridAnim.interpolate({ inputRange: [0, 1], outputRange: [24 * slideDir, 0] });
 
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
 
@@ -282,15 +304,18 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
-          <Text style={[styles.monthTotal, { color: isMonthZero ? Colors.textMuted : isMonthPositive ? Colors.win : Colors.loss }]}>
-            {formatMonthTotal(monthTotal)}
-          </Text>
+          <AnimatedNumber
+            style={[styles.monthTotal, { color: isMonthZero ? Colors.textMuted : isMonthPositive ? Colors.win : Colors.loss }]}
+            value={monthTotal}
+            format={formatMonthTotal}
+          />
         </View>
         <TouchableOpacity onPress={nextMonth} style={styles.navBtn} testID="cal-next">
           <ChevronRight size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
+      <Animated.View style={{ opacity: gridAnim, transform: [{ translateX: gridTranslateX }] }}>
       <View style={styles.dayHeaderRow}>
         {DAYS.map(d => (
           <View key={d} style={styles.dayHeaderCell}>
@@ -358,6 +383,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           })}
         </View>
       ))}
+      </Animated.View>
     </View>
   );
 }

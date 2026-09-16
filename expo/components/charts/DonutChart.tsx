@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import Svg, { Circle as SvgCircle } from 'react-native-svg';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -14,6 +14,8 @@ const CHART_COLORS = [
   '#FB923C',
   '#A78BFA',
 ];
+
+const AnimatedSvgCircle = Animated.createAnimatedComponent(SvgCircle);
 
 interface DonutChartProps {
   data: { label: string; count: number }[];
@@ -84,6 +86,7 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     fadeAnim.setValue(0);
@@ -91,6 +94,13 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
       toValue: 1,
       duration: 500,
       useNativeDriver: true,
+    }).start();
+    progress.setValue(0);
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 600,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
     }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -132,8 +142,13 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
             const offset = -cumulativeOffset + circumference * 0.25;
             cumulativeOffset += dashLength;
 
+            const segDash = progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [`0 ${circumference}`, `${dashLength} ${dashGap}`],
+            });
+
             return (
-              <SvgCircle
+              <AnimatedSvgCircle
                 key={item.label}
                 cx={cx}
                 cy={cy}
@@ -141,7 +156,7 @@ export default React.memo(function DonutChart({ data, size }: DonutChartProps) {
                 fill="none"
                 stroke={CHART_COLORS[i % CHART_COLORS.length]}
                 strokeWidth={strokeWidth}
-                strokeDasharray={`${dashLength} ${dashGap}`}
+                strokeDasharray={segDash}
                 strokeDashoffset={offset}
                 strokeLinecap="round"
               />

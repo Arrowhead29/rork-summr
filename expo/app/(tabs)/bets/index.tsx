@@ -270,6 +270,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     heroMetricValue: {
       fontSize: 15,
       fontWeight: '700' as const,
+      color: C.textPrimary,
     },
     listContent: {
       padding: 16,

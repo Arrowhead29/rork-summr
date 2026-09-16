@@ -330,6 +330,7 @@ export default function DashboardScreen() {
   }, [bounceAnim, bets.length]);
 
   const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
+  const heroTranslateY = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
 
   const totalProfit = useMemo(() => calculateTotalProfit(bets), [bets]);
   const todayProfit = useMemo(() => getTodayProfit(bets), [bets]);
@@ -393,7 +394,7 @@ export default function DashboardScreen() {
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
   const heroCard = (
-    <Animated.View style={{ opacity: fadeAnim }}>
+    <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: heroTranslateY }] }}>
       <View style={styles.heroCard}>
       <LinearGradient
         colors={[Colors.cardLight, Colors.card]}
