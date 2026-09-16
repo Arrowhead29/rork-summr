@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Trash2 } from 'lucide-react-native';
@@ -28,7 +28,10 @@ export default React.memo(function SwipeableRow({
 }: SwipeableRowProps) {
   const Colors = useColors();
   const translateX = useRef(new Animated.Value(0)).current;
+  const bgOpacity = useRef(new Animated.Value(0)).current;
   const restingOffsetRef = useRef(0);
+  const isRevealingRef = useRef(false);
+  const [bgActive, setBgActive] = useState(false);
 
   const clamp = useCallback((x: number) => {
     // Allow a damped overshoot past the delete button, never right.
@@ -45,19 +48,44 @@ export default React.memo(function SwipeableRow({
         .failOffsetY([-12, 12])
         .onUpdate((e) => {
           translateX.setValue(clamp(restingOffsetRef.current + e.translationX));
+          // Keep the delete layer fully hidden until an actual leftward swipe
+          // starts — translucent card backgrounds would otherwise bleed it through.
+          if (!isRevealingRef.current && e.translationX < -4) {
+            isRevealingRef.current = true;
+            setBgActive(true);
+            Animated.timing(bgOpacity, {
+              toValue: 1,
+              duration: 90,
+              useNativeDriver: true,
+            }).start();
+          }
         })
         .onEnd((e) => {
           const projected = restingOffsetRef.current + e.translationX;
           const shouldOpen = projected < -DELETE_WIDTH / 2 || e.velocityX < -600;
           restingOffsetRef.current = shouldOpen ? -DELETE_WIDTH : 0;
-          Animated.spring(translateX, {
+          isRevealingRef.current = false;
+          const settle = Animated.spring(translateX, {
             toValue: restingOffsetRef.current,
             tension: 320,
             friction: 26,
             useNativeDriver: true,
-          }).start();
+          });
+          if (shouldOpen) {
+            settle.start();
+          } else {
+            setBgActive(false);
+            Animated.parallel([
+              settle,
+              Animated.timing(bgOpacity, {
+                toValue: 0,
+                duration: 150,
+                useNativeDriver: true,
+              }),
+            ]).start();
+          }
         }),
-    [clamp, translateX]
+    [clamp, translateX, bgOpacity]
   );
 
   const handleDelete = useCallback(() => {
@@ -76,7 +104,14 @@ export default React.memo(function SwipeableRow({
 
   return (
     <View style={styles.rowWrap}>
-      <View style={[styles.deleteBg, insetBottom > 0 && { bottom: insetBottom }]}>
+      <View
+        style={[
+          styles.deleteBg,
+          insetBottom > 0 && { bottom: insetBottom },
+          { opacity: bgOpacity },
+        ]}
+        pointerEvents={bgActive ? 'auto' : 'none'}
+      >
         <Pressable style={styles.deleteBtn} onPress={handleDelete} hitSlop={4}>
           <Trash2 size={20} color={Colors.white} />
           <Text style={styles.deleteText}>{deleteLabel}</Text>
