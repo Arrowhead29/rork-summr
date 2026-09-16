@@ -102,12 +102,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       padding: 24,
       alignItems: 'center',
       gap: 12,
-      borderWidth: 2,
-      borderColor: 'transparent',
     },
     optionCardActive: {
-      borderColor: C.gradientTeal,
-      backgroundColor: C.cardLight,
+      backgroundColor: C.chipActiveBg,
     },
     optionLabel: {
       color: C.textMuted,
@@ -115,7 +112,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '600' as const,
     },
     optionLabelActive: {
-      color: C.textPrimary,
+      color: C.gradientTeal,
     },
     inputRow: {
       flexDirection: 'row',
@@ -185,7 +182,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     leagueChipActive: {
-      backgroundColor: C.cardLight,
+      backgroundColor: C.chipActiveBg,
     },
     leagueChipText: {
       color: C.textMuted,
@@ -193,7 +190,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '600' as const,
     },
     leagueChipTextActive: {
-      color: C.textPrimary,
+      color: C.gradientTeal,
     },
     bottomSection: {
       paddingTop: 20,

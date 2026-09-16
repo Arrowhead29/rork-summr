@@ -1,14 +1,14 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2, X, Pencil } from 'lucide-react-native';
+import { Trash2, X, Pencil, Copy } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds, generateId } from '@/utils/calculations';
 import EditBetSheet from '@/components/EditBetSheet';
 import AnimatedNumber from '@/components/AnimatedNumber';
 
@@ -84,6 +84,9 @@ function makeStyles(C: ColorScheme) {
       padding: 4,
     },
     editIconBtn: {
+      padding: 4,
+    },
+    copyIconBtn: {
       padding: 4,
     },
     closeBtn: {
@@ -237,7 +240,7 @@ function DetailRow({ label, value, valueColor }: { label: string; value: string;
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { bets, updateBet, deleteBet, settings } = useApp();
+  const { bets, updateBet, deleteBet, addBet, canAddBet, settings } = useApp();
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
 
@@ -297,6 +300,23 @@ export default function BetDetailScreen() {
     ]);
   };
 
+  const handleDuplicate = () => {
+    if (!canAddBet) {
+      Alert.alert('Bet Limit Reached', 'You have hit the free bet limit. Upgrade to Pro or delete a bet to add more.', [
+        { text: 'OK' },
+      ]);
+      return;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    addBet({
+      ...bet,
+      date: new Date().toISOString(),
+      status: 'pending',
+      parlayLegs: bet.parlayLegs?.map(l => ({ ...l, id: generateId(), status: 'pending' as BetResult })) ?? null,
+    });
+    router.back();
+  };
+
   const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
@@ -323,6 +343,9 @@ export default function BetDetailScreen() {
               testID="edit-bet-icon"
             >
               <Pencil size={20} color="#F47B20" />
+            </Pressable>
+            <Pressable onPress={handleDuplicate} style={styles.copyIconBtn} testID="duplicate-bet" hitSlop={4}>
+              <Copy size={20} color={Colors.gradientTeal} />
             </Pressable>
           </View>
           <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
