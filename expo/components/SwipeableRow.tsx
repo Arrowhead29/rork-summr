@@ -99,11 +99,12 @@ function makeStyles(C: ReturnType<typeof useColors>) {
       top: 0,
       right: 0,
       left: 0,
+      flexDirection: 'row' as const,
       justifyContent: 'flex-end' as const,
     },
     deleteBtn: {
       width: DELETE_WIDTH + 8,
-      height: '100%' as const,
+      alignSelf: 'stretch' as const,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
       gap: 4,

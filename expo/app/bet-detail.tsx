@@ -10,6 +10,7 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds } from '@/utils/calculations';
 import EditBetSheet from '@/components/EditBetSheet';
+import AnimatedNumber from '@/components/AnimatedNumber';
 
 function makeDetailStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -296,10 +297,6 @@ export default function BetDetailScreen() {
     ]);
   };
 
-  const profitDisplay = settings.trackingMode === 'dollars'
-    ? formatCurrency(bet.profit)
-    : formatUnits(bet.profit, settings.unitSize);
-
   const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
 
@@ -361,9 +358,19 @@ export default function BetDetailScreen() {
 
           <View style={styles.profitCard}>
             <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : bet.status === 'push' ? 'Profit / Loss' : 'Profit'}</Text>
-            <Text style={[styles.profitValue, { color: bet.status === 'pending' ? Colors.textMuted : bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}>
-              {bet.status === 'pending' ? '—' : profitDisplay}
-            </Text>
+            {bet.status === 'pending' ? (
+              <Text style={[styles.profitValue, { color: Colors.textMuted }]}>
+                —
+              </Text>
+            ) : (
+              <AnimatedNumber
+                style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}
+                value={bet.profit}
+                format={settings.trackingMode === 'dollars'
+                  ? (v: number) => formatCurrency(v)
+                  : (v: number) => formatUnits(v, settings.unitSize)}
+              />
+            )}
           </View>
 
           <View style={styles.legsCard}>
