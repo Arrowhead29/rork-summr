@@ -17,6 +17,14 @@ struct PromosView: View {
         store.promos.sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// Deletes the promos swiped away from the list.
+    private func deletePromos(at offsets: IndexSet) {
+        for index in offsets where promos.indices.contains(index) {
+            store.deletePromo(id: promos[index].id)
+        }
+        Haptics.medium()
+    }
+
     var body: some View {
         ZStack {
             palette.background.ignoresSafeArea()
@@ -29,25 +37,32 @@ struct PromosView: View {
                     hint: "Tap + to add a promo"
                 )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(Array(promos.enumerated()), id: \.element.id) { index, promo in
-                            Button {
-                                Haptics.light()
-                                editingPromo = promo
-                            } label: {
-                                PromoCard(
-                                    promo: promo,
-                                    isNew: store.newPromoID == promo.id,
-                                    delay: store.newPromoID == promo.id ? 0 : min(Double(index) * 0.05, 0.35)
-                                )
-                            }
-                            .buttonStyle(BetCardButtonStyle())
+                List {
+                    ForEach(Array(promos.enumerated()), id: \.element.id) { index, promo in
+                        Button {
+                            Haptics.light()
+                            editingPromo = promo
+                        } label: {
+                            PromoCard(
+                                promo: promo,
+                                isNew: store.newPromoID == promo.id,
+                                delay: store.newPromoID == promo.id ? 0 : min(Double(index) * 0.05, 0.35)
+                            )
                         }
+                        .buttonStyle(BetCardButtonStyle())
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
-                    .padding(16)
-                    .padding(.bottom, 24)
+                    .onDelete { offsets in
+                        deletePromos(at: offsets)
+                    }
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .listRowSpacing(12)
+                .contentMargins(.top, 16, for: .scrollContent)
+                .contentMargins(.bottom, 24, for: .scrollContent)
                 .scrollIndicators(.hidden)
             }
         }

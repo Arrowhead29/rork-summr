@@ -133,44 +133,63 @@ struct BetsView: View {
     // MARK: - List
 
     private var list: some View {
-        ScrollView {
-            // Lazy so a 2,000+ bet list stays responsive during drag reorder.
-            LazyVStack(spacing: 0) {
-                heroCard.padding(.bottom, 12)
+        List {
+            Section {
+                heroCard
+                    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 12, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+
                 toolbar
-                if filtersExpanded { filters }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
 
-                if groupedBets.isEmpty {
-                    filteredEmptyState
-                } else {
-                    ForEach(groupedBets) { group in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(group.label.uppercased())
-                                .font(.system(size: 11, weight: .bold))
-                                .kerning(0.8)
-                                .foregroundStyle(palette.textMuted)
-                                .padding(.leading, 2)
+                if filtersExpanded {
+                    filters
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
 
-                            ForEach(Array(group.bets.enumerated()), id: \.element.id) { index, bet in
-                                PressableBetCard(
-                                    bet: bet,
-                                    privacyMode: privacyMode,
-                                    selectMode: selectMode,
-                                    isSelected: selectedIDs.contains(bet.id),
-                                    isNew: store.newBetID == bet.id,
-                                    delay: store.newBetID == bet.id ? 0 : min(Double(index) * 0.04, 0.3),
-                                    onTap: { handleTap(bet) },
-                                    onLongPress: { enterReorderMode() }
-                                )
-                            }
+            if groupedBets.isEmpty {
+                filteredEmptyState
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(groupedBets) { group in
+                    Section {
+                        ForEach(Array(group.bets.enumerated()), id: \.element.id) { index, bet in
+                            PressableBetCard(
+                                bet: bet,
+                                privacyMode: privacyMode,
+                                selectMode: selectMode,
+                                isSelected: selectedIDs.contains(bet.id),
+                                isNew: store.newBetID == bet.id,
+                                delay: store.newBetID == bet.id ? 0 : min(Double(index) * 0.04, 0.3),
+                                onTap: { handleTap(bet) },
+                                onLongPress: { enterReorderMode() }
+                            )
                         }
-                        .padding(.bottom, 8)
+                        .onDelete { offsets in
+                            deleteBets(in: group, at: offsets)
+                        }
+                    } header: {
+                        Text(group.label.uppercased())
+                            .font(.system(size: 11, weight: .bold))
+                            .kerning(0.8)
+                            .foregroundStyle(palette.textMuted)
+                            .textCase(nil)
                     }
                 }
             }
-            .padding(16)
-            .padding(.bottom, selectMode && !selectedIDs.isEmpty ? 90 : 24)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .listRowSpacing(6)
+        .listSectionSpacing(10)
+        .contentMargins(.bottom, selectMode && !selectedIDs.isEmpty ? 90 : 24, for: .scrollContent)
         .scrollIndicators(.hidden)
         .animation(.snappy(duration: 0.25), value: filtersExpanded)
     }
@@ -467,6 +486,14 @@ struct BetsView: View {
     }
 
     // MARK: - Actions
+
+    /// Deletes the bets swiped away inside a day group.
+    private func deleteBets(in group: DayGroup, at offsets: IndexSet) {
+        for index in offsets where group.bets.indices.contains(index) {
+            store.deleteBet(id: group.bets[index].id)
+        }
+        Haptics.medium()
+    }
 
     private func handleTap(_ bet: Bet) {
         if reorderMode { return }
