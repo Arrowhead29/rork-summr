@@ -139,8 +139,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       justifyContent: 'center',
     },
     todayCell: {
-      borderWidth: 1.5,
-      borderColor: C.gradientOrange,
       backgroundColor: 'rgba(244,123,32,0.08)',
     },
     winCell: {

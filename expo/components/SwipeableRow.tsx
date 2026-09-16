@@ -60,7 +60,9 @@ export default React.memo(function SwipeableRow({
             }).start();
           }
         })
-        .onEnd((e) => {
+        .onFinalize((e) => {
+          // onFinalize runs even when the gesture is cancelled/fails (e.g. a
+          // press steals the touch), so the card can never stay stuck offset.
           const projected = restingOffsetRef.current + e.translationX;
           const shouldOpen = projected < -DELETE_WIDTH / 2 || e.velocityX < -600;
           restingOffsetRef.current = shouldOpen ? -DELETE_WIDTH : 0;
@@ -118,7 +120,17 @@ export default React.memo(function SwipeableRow({
         </Pressable>
       </View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={{ transform: [{ translateX }] }}>{children}</Animated.View>
+        <Animated.View
+          style={{
+            transform: [{ translateX }],
+            // Opaque underlay matching the screen background so the hidden
+            // delete button can never bleed through translucent card tints.
+            backgroundColor: Colors.background,
+            borderRadius: 16,
+          }}
+        >
+          {children}
+        </Animated.View>
       </GestureDetector>
     </View>
   );

@@ -1,5 +1,6 @@
 import React, { useRef, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
+import { Pressable } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -26,15 +27,6 @@ function getCardTint(status: BetResult, C: ColorScheme): string {
     case 'loss': return C.lossBg;
     case 'push': return C.pushBg;
     default: return C.card;
-  }
-}
-
-function getCardBorderColor(status: BetResult): string {
-  switch (status) {
-    case 'win': return 'rgba(0, 178, 169, 0.30)';
-    case 'loss': return 'rgba(223, 28, 121, 0.30)';
-    case 'push': return 'rgba(244, 123, 32, 0.30)';
-    default: return 'transparent';
   }
 }
 
@@ -240,34 +232,16 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   };
 
   const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors) : Colors.card;
-  const cardBorder = bet.status !== 'pending' ? getCardBorderColor(bet.status) : 'transparent';
 
   const statusColor = bet.status === 'win' ? Colors.win
     : bet.status === 'loss' ? Colors.loss
     : bet.status === 'push' ? Colors.push
     : Colors.textMuted;
 
-  const selectBorderColor = isSelected ? Colors.gradientTeal : 'transparent';
   const selectBg = isSelected ? 'rgba(0,178,169,0.10)' : cardBg;
 
   const glowBg = selectMode ? selectBg : cardBg;
-  const dynamicCardStyle = (() => {
-    const bc = selectMode ? selectBorderColor : cardBorder;
-    if (bc !== 'transparent') {
-      if (isDark) {
-        return {
-          backgroundColor: glowBg,
-          borderTopColor: bc,
-          borderBottomColor: bc,
-          borderLeftColor: bc,
-          borderRightColor: bc,
-          transform: [{ scale: scaleAnim }],
-        };
-      }
-      return { backgroundColor: glowBg, borderColor: bc, borderWidth: 1, transform: [{ scale: scaleAnim }] };
-    }
-    return { backgroundColor: glowBg, transform: [{ scale: scaleAnim }] };
-  })();
+  const dynamicCardStyle = { backgroundColor: glowBg, transform: [{ scale: scaleAnim }] };
 
   const cardInner = (
     <Animated.View style={[styles.card, dynamicCardStyle]}>

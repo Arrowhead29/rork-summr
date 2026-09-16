@@ -4,11 +4,11 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   FlatList,
   Animated,
   Image,
 } from 'react-native';
+import { Pressable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';

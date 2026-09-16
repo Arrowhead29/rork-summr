@@ -152,7 +152,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     filterChipActive: {
-      borderColor: C.gradientTeal,
       backgroundColor: C.chipActiveBg,
     },
     filterText: {

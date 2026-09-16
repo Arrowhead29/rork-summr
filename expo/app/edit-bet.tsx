@@ -162,7 +162,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     freeBetToggleActive: {
-      borderColor: C.gradientOrange,
       backgroundColor: 'rgba(255, 217, 61, 0.1)',
     },
     freeBetText: {

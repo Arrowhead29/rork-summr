@@ -185,7 +185,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     leagueChipActive: {
-      borderColor: C.gradientTeal,
       backgroundColor: C.cardLight,
     },
     leagueChipText: {

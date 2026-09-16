@@ -246,7 +246,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     segmentBtnActive: {
-      borderColor: C.gradientTeal,
       backgroundColor: C.background,
     },
     segmentText: {
@@ -277,7 +276,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderColor: 'transparent',
     },
     themeBtnActive: {
-      borderColor: C.gradientTeal,
       backgroundColor: C.background,
     },
     themeBtnText: {

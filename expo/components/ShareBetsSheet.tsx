@@ -128,7 +128,6 @@ function makeShareCardStyles(C: ColorScheme) {
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 7,
-      borderWidth: 1,
     },
     statusText: {
       fontSize: 10,
@@ -224,7 +223,7 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
             <><View style={shareCardStyles.dot} /><Text style={shareCardStyles.leagueText}>{bet.league}</Text></>
           ) : null}
         </View>
-        <View style={[shareCardStyles.statusChip, { borderColor: statusColor + '55', backgroundColor: statusColor + '1A' }]}>
+        <View style={[shareCardStyles.statusChip, { backgroundColor: statusColor + '1A' }]}>
           <Text style={[shareCardStyles.statusText, { color: statusColor }]}>{statusLabel}</Text>
         </View>
       </View>
