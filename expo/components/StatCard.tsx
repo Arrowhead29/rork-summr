@@ -2,10 +2,14 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { Text, StyleSheet, Animated } from 'react-native';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
+import AnimatedNumber from '@/components/AnimatedNumber';
 
 interface StatCardProps {
   label: string;
-  value: string;
+  /** Numeric value; counts up/down whenever it changes. */
+  value: number;
+  /** Formats the value for display (e.g. percent or currency). */
+  format?: (value: number) => string;
   color?: string;
   staggerDelay?: number;
 }
@@ -35,7 +39,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default React.memo(function StatCard({ label, value, color, staggerDelay = 0 }: StatCardProps) {
+export default React.memo(function StatCard({ label, value, format, color, staggerDelay = 0 }: StatCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -58,7 +62,11 @@ export default React.memo(function StatCard({ label, value, color, staggerDelay 
 
   return (
     <Animated.View style={[styles.card, { opacity, transform: [{ translateY }, { scale }] }]}>
-      <Text style={[styles.value, color ? { color } : undefined]}>{value}</Text>
+      <AnimatedNumber
+        style={[styles.value, color ? { color } : undefined]}
+        value={value}
+        format={format ?? ((v: number) => String(v))}
+      />
       <Text style={styles.label}>{label}</Text>
     </Animated.View>
   );

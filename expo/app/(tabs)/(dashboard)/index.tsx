@@ -26,6 +26,7 @@ import {
   formatUnits,
 } from '@/utils/calculations';
 import StatCard from '@/components/StatCard';
+import AnimatedNumber from '@/components/AnimatedNumber';
 import LineChart from '@/components/charts/LineChart';
 import BarChart from '@/components/charts/BarChart';
 import DonutChart from '@/components/charts/DonutChart';
@@ -399,32 +400,40 @@ export default function DashboardScreen() {
         style={styles.heroGradient}
       >
         <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-        <Text style={[styles.profitValue, { color: profitColor }]}>
-          {fmt(totalProfit)}
-        </Text>
+        <AnimatedNumber
+          style={[styles.profitValue, { color: profitColor }]}
+          value={totalProfit}
+          format={(v) => fmt(v)}
+        />
 
         <View style={styles.divider} />
 
         <View style={styles.metricsRow}>
           <View style={styles.metricItem}>
             <Text style={styles.metricLabel}>Today's Net</Text>
-            <Text style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}>
-              {fmt(todayProfit)}
-            </Text>
+            <AnimatedNumber
+              style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}
+              value={todayProfit}
+              format={(v) => fmt(v)}
+            />
           </View>
           <View style={styles.metricDivider} />
           <View style={styles.metricItem}>
             <Text style={styles.metricLabel}>Open Wagers</Text>
-            <Text style={styles.metricValueNeutral}>
-              {fmt(openWagers, false)}
-            </Text>
+            <AnimatedNumber
+              style={styles.metricValueNeutral}
+              value={openWagers}
+              format={(v) => fmt(v, false)}
+            />
           </View>
           <View style={styles.metricDivider} />
           <View style={styles.metricItem}>
             <Text style={styles.metricLabel}>Potential</Text>
-            <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-              {fmt(potentialPayout, false)}
-            </Text>
+            <AnimatedNumber
+              style={[styles.metricValue, { color: Colors.textPrimary }]}
+              value={potentialPayout}
+              format={(v) => fmt(v, false)}
+            />
           </View>
         </View>
       </LinearGradient>
@@ -470,9 +479,9 @@ export default function DashboardScreen() {
           {heroCard}
 
           <View style={styles.statsRow}>
-            <StatCard label="Win %" value={`${winRate.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
-            <StatCard label="ROI" value={`${roi.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
-            <StatCard label="Bets" value={totalCount.toLocaleString()} staggerDelay={260} />
+            <StatCard label="Win %" value={winRate} format={(v) => `${v.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
+            <StatCard label="ROI" value={roi} format={(v) => `${v.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
+            <StatCard label="Bets" value={totalCount} format={(v) => v.toLocaleString()} staggerDelay={260} />
           </View>
 
           <Animated.View style={{ opacity: calendarOpacity, transform: [{ translateY: calendarTranslateY }] }}>

@@ -19,6 +19,7 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import PromoSheet from '@/components/PromoSheet';
+import SwipeableRow from '@/components/SwipeableRow';
 
 function formatCurrency(value: number): string {
   if (!value) return '$0';
@@ -243,6 +244,10 @@ export default function PromosScreen() {
     setEditingPromo(null);
   }, [deletePromo]);
 
+  const handleSwipeDeletePromo = useCallback((id: string) => {
+    deletePromo(id);
+  }, [deletePromo]);
+
   const handleCloseSheet = useCallback(() => {
     setShowSheet(false);
     setEditingPromo(null);
@@ -313,12 +318,14 @@ export default function PromosScreen() {
             data={sortedPromos}
             keyExtractor={item => item.id}
             renderItem={({ item, index }: ListRenderItemInfo<Promo>) => (
-              <PromoCard
-                promo={item}
-                onPress={handleEditPromo}
-                isNew={newPromoId === item.id}
-                staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
-              />
+              <SwipeableRow onDelete={() => handleSwipeDeletePromo(item.id)}>
+                <PromoCard
+                  promo={item}
+                  onPress={handleEditPromo}
+                  isNew={newPromoId === item.id}
+                  staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
+                />
+              </SwipeableRow>
             )}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
