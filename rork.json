@@ -4,11 +4,6 @@
       "name": "Expo",
       "path": "expo",
       "framework": "react-native"
-    },
-    {
-      "name": "Summr Bet Tracker",
-      "path": "ios-summr-bet-tracker",
-      "framework": "swift"
     }
   ],
   "$schema": "https://rork.com/schema/rork.json"
