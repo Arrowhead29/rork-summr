@@ -339,6 +339,10 @@ export const [AppProvider, useApp] = createContextHook(() => {
     betCount: bets.length,
     freeBetLimit: FREE_BET_LIMIT,
     isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading,
+    // Exposed separately so screens that render persisted settings (e.g. privacy
+    // mode) can hold off until the stored value is in, instead of briefly
+    // rendering the DEFAULT_SETTINGS fallback.
+    settingsLoading: settingsQuery.isLoading,
     exportData,
     importCSV,
     importJSON,

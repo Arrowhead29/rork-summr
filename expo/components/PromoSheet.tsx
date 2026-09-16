@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, ChevronDown, Check, DollarSign, Trash2 } from 'lucide-react-native';
+import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -83,13 +83,18 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       top: 12,
       padding: 4,
     },
-    deleteBtn: {
+    headerLeft: {
       position: 'absolute',
       left: 20,
       top: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+    },
+    headerIconBtn: {
       padding: 4,
     },
-    deleteBtnPlaceholder: {
+    headerLeftPlaceholder: {
       position: 'absolute',
       left: 20,
       top: 12,
@@ -323,11 +328,19 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     ]).start(() => onClose());
   }, [slideAnim, backdropAnim, screenHeight, onClose]);
 
+  const buildPromoData = useCallback(() => ({
+    sportsbook,
+    leagues: selectedLeagues,
+    percentage: percentage ? parseFloat(percentage) : 0,
+    maxBet: maxBetRaw ? parseFloat(maxBetRaw) : 0,
+    details: details.trim(),
+  }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details]);
+
   const handleSave = useCallback(() => {
     if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const promoData = { sportsbook, leagues: selectedLeagues, percentage: percentage ? parseFloat(percentage) : 0, maxBet: maxBetRaw ? parseFloat(maxBetRaw) : 0, details: details.trim() };
+    const promoData = buildPromoData();
 
     if (editingPromo) {
       updatePromo(editingPromo.id, promoData);
@@ -335,7 +348,17 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       addPromo(promoData);
     }
     handleClose();
-  }, [sportsbook, selectedLeagues, percentage, maxBetRaw, details, editingPromo, addPromo, updatePromo, handleClose]);
+  }, [sportsbook, buildPromoData, editingPromo, addPromo, updatePromo, handleClose]);
+
+  // Saves a second copy of whatever is currently in the form and leaves the
+  // promo being edited untouched, so "same offer, different book" is two taps.
+  const handleDuplicate = useCallback(() => {
+    if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
+
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    addPromo(buildPromoData());
+    handleClose();
+  }, [sportsbook, buildPromoData, addPromo, handleClose]);
 
   const handleLeagueSelect = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -356,18 +379,32 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
           <View style={styles.handleBar} />
 
           <View style={styles.sheetHeader}>
-            {editingPromo && onDelete ? (
-              <Pressable
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  handleClose();
-                  setTimeout(() => onDelete(editingPromo.id), 300);
-                }}
-                style={styles.deleteBtn}
-              >
-                <Trash2 size={20} color={Colors.loss} />
-              </Pressable>
-            ) : <View style={styles.deleteBtnPlaceholder} />}
+            {editingPromo ? (
+              <View style={styles.headerLeft}>
+                {onDelete && (
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      handleClose();
+                      setTimeout(() => onDelete(editingPromo.id), 300);
+                    }}
+                    style={styles.headerIconBtn}
+                    hitSlop={4}
+                    testID="delete-promo"
+                  >
+                    <Trash2 size={20} color={Colors.loss} />
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={handleDuplicate}
+                  style={styles.headerIconBtn}
+                  hitSlop={4}
+                  testID="duplicate-promo"
+                >
+                  <Copy size={20} color={Colors.gradientTeal} />
+                </Pressable>
+              </View>
+            ) : <View style={styles.headerLeftPlaceholder} />}
             <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
             <Pressable onPress={handleClose} style={styles.closeBtn}>
               <X size={20} color={Colors.textMuted} />

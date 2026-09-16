@@ -146,6 +146,11 @@ function makeStyles(C: ReturnType<typeof useColors>) {
       top: 0,
       right: 0,
       left: 0,
+      // Without an explicit bottom the reveal layer has no height of its own and
+      // collapses to the delete button's content, leaving it visibly shorter
+      // than the row. Callers whose child carries a bottom margin override this
+      // via insetBottom so the layer still matches the card's painted height.
+      bottom: 0,
       flexDirection: 'row' as const,
       justifyContent: 'flex-end' as const,
     },

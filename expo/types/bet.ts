@@ -45,6 +45,7 @@ export interface AppSettings {
   enabledLeagues: string[];
   enabledSportsbooks: string[];
   defaultTab: DefaultTab;
+  privacyMode: boolean;
 }
 
 export interface Promo {
@@ -68,4 +69,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enabledLeagues: ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'WBC', 'NHL'],
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
+  privacyMode: false,
 };

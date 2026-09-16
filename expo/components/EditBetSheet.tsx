@@ -16,6 +16,11 @@ interface EditBetSheetProps {
   onClose: () => void;
 }
 
+// Vertical gap between saved leg rows, and the row height to assume until a row
+// has actually reported its own via onLayout.
+const LEG_GAP = 10;
+const LEG_HEIGHT_FALLBACK = 62;
+
 interface BetLeg {
   id: string;
   team: string;
@@ -492,6 +497,11 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const [dragTo, setDragTo] = useState(-1);
   const dragFromRef = useRef(-1);
   const dragToRef = useRef(-1);
+  // Pan responders have to outlive the re-renders a drag causes — see
+  // getSavedLegPanResponder below.
+  const legPRCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
+  // Measured from a rendered row so the drop index stays right at any font size.
+  const legRowHeightRef = useRef(0);
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
@@ -589,8 +599,28 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     handleClose();
   }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, updateBet, handleClose]);
 
-  const makeSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number) => {
-    return PanResponder.create({
+  // Dragging updates state on every step, which re-renders the list. If a fresh
+  // PanResponder were built on each of those renders, the row would be handed a
+  // responder that was never granted the gesture, so gestureState.dy would reset
+  // to zero and the drag would stop tracking the finger — which is why the grab
+  // handles looked draggable but did nothing. Cache the responder per leg and
+  // position (the same approach the bets list uses) and drop the cache when the
+  // gesture ends, so the next drag picks up fresh indices.
+  const getSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number, legId: string) => {
+    const key = `${legId}:${savedIdx}:${totalSaved}`;
+    const cached = legPRCacheRef.current.get(key);
+    if (cached) return cached;
+
+    const endDrag = () => {
+      dragFromRef.current = -1;
+      dragToRef.current = -1;
+      legPRCacheRef.current.clear();
+      setDragFrom(-1);
+      setDragTo(-1);
+      setScrollEnabled(true);
+    };
+
+    const pr = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
@@ -599,8 +629,8 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
         setDragFrom(savedIdx); setDragTo(savedIdx); setScrollEnabled(false);
       },
       onPanResponderMove: (_, gs) => {
-        const LEG_HEIGHT = 56;
-        const delta = Math.round(gs.dy / LEG_HEIGHT);
+        const legHeight = (legRowHeightRef.current || LEG_HEIGHT_FALLBACK) + LEG_GAP;
+        const delta = Math.round(gs.dy / legHeight);
         const newTo = Math.max(0, Math.min(totalSaved - 1, savedIdx + delta));
         if (newTo !== dragToRef.current) { dragToRef.current = newTo; setDragTo(newTo); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }
       },
@@ -614,12 +644,13 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
           });
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         }
-        dragFromRef.current = -1; dragToRef.current = -1; setDragFrom(-1); setDragTo(-1); setScrollEnabled(true);
+        endDrag();
       },
-      onPanResponderTerminate: () => {
-        dragFromRef.current = -1; dragToRef.current = -1; setDragFrom(-1); setDragTo(-1); setScrollEnabled(true);
-      },
+      onPanResponderTerminate: endDrag,
     });
+
+    legPRCacheRef.current.set(key, pr);
+    return pr;
   }, []);
 
   const addLeg = useCallback(() => {
@@ -862,13 +893,16 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                     );
                   }
                   const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                  const panResponder = makeSavedLegPanResponder(savedIdx, savedLegs.length);
+                  const panResponder = getSavedLegPanResponder(savedIdx, savedLegs.length, leg.id);
                   const isDragging = dragFrom === savedIdx && dragFrom >= 0;
                   const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
                   return (
                     <View key={leg.id} style={{ marginBottom: 10 }}>
                       {isDropTarget && savedIdx < dragFrom && <View style={styles.dropIndicator} />}
-                      <View style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}>
+                      <View
+                        style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}
+                        onLayout={e => { if (dragFromRef.current < 0) legRowHeightRef.current = e.nativeEvent.layout.height; }}
+                      >
                         <View {...panResponder.panHandlers} style={styles.grabHandle}>
                           <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
                         </View>

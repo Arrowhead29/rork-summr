@@ -46,22 +46,24 @@ function isInDateRange(bet: Bet, range: DateRange): boolean {
     yesterday.setDate(now.getDate() - 1);
     return betDate.toDateString() === yesterday.toDateString();
   }
-  if (range === 'week') {
-    const cutoff = new Date(now);
-    cutoff.setDate(now.getDate() - 7);
-    return betDate >= cutoff;
-  }
-  if (range === 'month') {
-    const cutoff = new Date(now);
-    cutoff.setDate(now.getDate() - 30);
-    return betDate >= cutoff;
-  }
-  if (range === 'year') {
-    const cutoff = new Date(now);
-    cutoff.setFullYear(now.getFullYear() - 1);
-    return betDate >= cutoff;
-  }
-  return true;
+  // The remaining ranges are rolling windows measured in whole calendar days:
+  // from midnight on the cutoff day through the end of today. The upper bound
+  // keeps future-dated bets (a wager on next week's game) from falling into
+  // every range; anchoring the cutoff to midnight rather than to this instant
+  // keeps the oldest day in the window whole, instead of clipping it at
+  // whatever time of day it happens to be now.
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  if (betDate > endOfToday) return false;
+
+  // Offsets are one short of the window size because today counts as day one:
+  // -6 spans 7 calendar days, -29 spans 30, -365 spans 366.
+  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (range === 'week') cutoff.setDate(cutoff.getDate() - 6);
+  else if (range === 'month') cutoff.setDate(cutoff.getDate() - 29);
+  else if (range === 'year') cutoff.setDate(cutoff.getDate() - 365);
+  else return true;
+
+  return betDate >= cutoff;
 }
 
 function formatGroupLabel(d: Date): string {
@@ -168,18 +170,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       position: 'relative' as const,
       ...(isDark ? DarkShadows.card : Shadows.card),
     },
-    privacyModeContent: {
-      paddingVertical: 8,
-      alignItems: 'center' as const,
-      justifyContent: 'center' as const,
-      marginTop: 4,
-    },
-    privacyModeText: {
-      color: C.textMuted,
-      fontSize: 14,
-      fontWeight: '600' as const,
-      letterSpacing: 1.5,
-      textTransform: 'uppercase' as const,
+    privacyToggleRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end' as const,
+      paddingBottom: 4,
     },
     selectModeBtn: {
       padding: 8,
@@ -228,6 +222,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       marginBottom: 6,
     },
     privacyBtn: {
+      padding: 8,
+    },
+    privacyBtnCard: {
       position: 'absolute' as const,
       top: 16,
       right: 16,
@@ -396,7 +393,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function BetsScreen() {
-  const { bets, settings, reorderBets, deleteBet } = useApp();
+  const { bets, settings, settingsLoading, updateSettings, reorderBets, deleteBet } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -408,7 +405,10 @@ export default function BetsScreen() {
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const reorderAutoExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [privacyMode, setPrivacyMode] = useState(false);
+  // Persisted in settings so the choice survives leaving the tab or the app.
+  // While the stored value is still loading we mask rather than reveal, so a
+  // user who left privacy mode on never sees their totals flash on launch.
+  const privacyMode = settingsLoading || settings.privacyMode;
   const [selectMode, setSelectMode] = useState(false);
   const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
   const [shareSheetVisible, setShareSheetVisible] = useState(false);
@@ -818,65 +818,83 @@ export default function BetsScreen() {
   const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
   const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
 
-  const profitCard = (
+  const handleTogglePrivacy = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    updateSettings({ privacyMode: !settings.privacyMode });
+  };
+
+  // Privacy off: the toggle rides on the card, where it has always been.
+  // Privacy on: the card is gone, so it falls back to the toolbar row, sized and
+  // coloured like the other toolbar icons so it reads as ordinary chrome.
+  // Only one of the two is ever mounted, so each renders a fixed icon.
+  const cardPrivacyToggle = (
+    <Pressable
+      onPress={handleTogglePrivacy}
+      style={styles.privacyBtnCard}
+      testID="privacy-mode-toggle"
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Hide amounts"
+    >
+      <Eye size={20} color="#888888" />
+    </Pressable>
+  );
+
+  const toolbarPrivacyToggle = (
+    <Pressable
+      onPress={handleTogglePrivacy}
+      style={styles.privacyBtn}
+      testID="privacy-mode-toggle"
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Show amounts"
+    >
+      <EyeOff size={16} color={Colors.textSecondary} />
+    </Pressable>
+  );
+
+  // Privacy mode removes the card outright rather than blanking it, so nothing
+  // on screen advertises that totals are being withheld.
+  const profitCard = privacyMode ? null : (
     <View style={styles.profitCardWrap}>
       <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-        {privacyMode ? (
-          <View style={styles.privacyModeContent}>
-            <Text style={styles.privacyModeText}>Privacy Mode</Text>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.heroLabel}>All-Time Net</Text>
+        <Text style={styles.heroLabel}>All-Time Net</Text>
+        <AnimatedNumber
+          style={[styles.heroValue, { color: allTimeProfitColor }]}
+          value={cardStats.allTimeProfit}
+          format={formatAmount}
+        />
+        <View style={styles.heroDivider} />
+        <View style={styles.heroMetricsRow}>
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
             <AnimatedNumber
-              style={[styles.heroValue, { color: allTimeProfitColor }]}
-              value={cardStats.allTimeProfit}
+              style={[styles.heroMetricValue, { color: periodProfitColor }]}
+              value={displayedPeriodProfit}
               format={formatAmount}
             />
-            <View style={styles.heroDivider} />
-            <View style={styles.heroMetricsRow}>
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
-                <AnimatedNumber
-                  style={[styles.heroMetricValue, { color: periodProfitColor }]}
-                  value={displayedPeriodProfit}
-                  format={formatAmount}
-                />
-              </View>
-              <View style={styles.heroMetricDivider} />
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>Open Wagers</Text>
-                <AnimatedNumber
-                  style={styles.heroMetricValue}
-                  value={cardStats.openWagers}
-                  format={formatAmountAbs}
-                />
-              </View>
-              <View style={styles.heroMetricDivider} />
-              <View style={styles.heroMetricItem}>
-                <Text style={styles.heroMetricLabel}>Potential</Text>
-                <AnimatedNumber
-                  style={styles.heroMetricValue}
-                  value={cardStats.potentialPayout}
-                  format={formatAmountAbs}
-                />
-              </View>
-            </View>
-          </>
-        )}
+          </View>
+          <View style={styles.heroMetricDivider} />
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricLabel}>Open Wagers</Text>
+            <AnimatedNumber
+              style={styles.heroMetricValue}
+              value={cardStats.openWagers}
+              format={formatAmountAbs}
+            />
+          </View>
+          <View style={styles.heroMetricDivider} />
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricLabel}>Potential</Text>
+            <AnimatedNumber
+              style={styles.heroMetricValue}
+              value={cardStats.potentialPayout}
+              format={formatAmountAbs}
+            />
+          </View>
+        </View>
       </LinearGradient>
-      <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          setPrivacyMode(p => !p);
-        }}
-        style={styles.privacyBtn}
-        testID="privacy-mode-toggle"
-      >
-        {privacyMode
-          ? <EyeOff size={20} color="#888888" />
-          : <Eye size={20} color="#888888" />}
-      </Pressable>
+      {cardPrivacyToggle}
     </View>
   );
 
@@ -895,6 +913,7 @@ export default function BetsScreen() {
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
           <View style={styles.noDataTopSection}>
+            {privacyMode && <View style={styles.privacyToggleRow}>{toolbarPrivacyToggle}</View>}
             {profitCard}
           </View>
           <View style={styles.emptyOverlay} pointerEvents="none">
@@ -951,6 +970,8 @@ export default function BetsScreen() {
                   : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
                 }
               </Pressable>
+
+              {privacyMode && !reorderMode && toolbarPrivacyToggle}
 
               {!reorderMode && !selectMode && (
                 <Pressable

@@ -12,6 +12,11 @@ import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
 
+// Vertical gap between saved leg rows, and the row height to assume until a row
+// has actually reported its own via onLayout.
+const LEG_GAP = 10;
+const LEG_HEIGHT_FALLBACK = 62;
+
 interface AddBetSheetProps {
   visible: boolean;
   onClose: () => void;
@@ -521,6 +526,12 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   const ghostTopRef = useRef(0);
   const legViewRefsMap = useRef<Map<string, View | null>>(new Map());
   const legEnterAnimsMap = useRef<Map<string, Animated.Value>>(new Map());
+  // Pan responders have to outlive the re-renders a drag causes — see
+  // getSavedLegPanResponder below.
+  const legPRCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
+  // Measured from a rendered row so the drop index stays right at any font size.
+  const legRowHeightRef = useRef(0);
+  const dragStartScrollRef = useRef(0);
 
   const getLegEnterAnim = useCallback((id: string, isNew: boolean): Animated.Value => {
     if (!legEnterAnimsMap.current.has(id)) {
@@ -569,14 +580,37 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     }, 16);
   }, []);
 
-  const makeSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number, legId: string, legObj: BetLeg) => {
-    return PanResponder.create({
+  // Dragging updates state on every step, which re-renders the list. If a fresh
+  // PanResponder were built on each of those renders, the row would be handed a
+  // responder that was never granted the gesture, so gestureState.dy would reset
+  // to zero and the drag would stop tracking the finger — which is why the grab
+  // handles looked draggable but did nothing. Cache the responder per leg and
+  // position (the same approach the bets list uses) and drop the cache when the
+  // gesture ends, so the next drag picks up fresh indices.
+  const getSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number, legId: string, legObj: BetLeg) => {
+    const key = `${legId}:${savedIdx}:${totalSaved}`;
+    const cached = legPRCacheRef.current.get(key);
+    if (cached) return cached;
+
+    const endDrag = () => {
+      clearAddBetAutoScroll();
+      dragFromRef.current = -1;
+      dragToRef.current = -1;
+      legPRCacheRef.current.clear();
+      setDragFrom(-1);
+      setDragTo(-1);
+      setScrollEnabled(true);
+      setDraggingLegObj(null);
+    };
+
+    const pr = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         dragFromRef.current = savedIdx;
         dragToRef.current = savedIdx;
+        dragStartScrollRef.current = addBetScrollOffsetRef.current;
         setDragFrom(savedIdx);
         setDragTo(savedIdx);
         setScrollEnabled(false);
@@ -593,8 +627,11 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
       },
       onPanResponderMove: (_, gestureState) => {
         ghostLegY.setValue(gestureState.dy);
-        const LEG_HEIGHT = 62;
-        const delta = Math.round(gestureState.dy / LEG_HEIGHT);
+        const legHeight = (legRowHeightRef.current || LEG_HEIGHT_FALLBACK) + LEG_GAP;
+        // Auto-scrolling moves the rows under a finger that hasn't moved, so the
+        // distance travelled is the gesture plus however far the list scrolled.
+        const scrolled = addBetScrollOffsetRef.current - dragStartScrollRef.current;
+        const delta = Math.round((gestureState.dy + scrolled) / legHeight);
         const newTo = Math.max(0, Math.min(totalSaved - 1, savedIdx + delta));
         if (newTo !== dragToRef.current) {
           dragToRef.current = newTo;
@@ -604,10 +641,10 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         const ghostAbsY = ghostTopRef.current + gestureState.dy;
         const SCROLL_ZONE = 80;
         const containerH = addBetContainerHeightRef.current;
-        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -LEG_HEIGHT) {
+        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -legHeight) {
           const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
           startAddBetAutoScroll('up', Math.max(3, Math.ceil(proximity * 14)));
-        } else if (ghostAbsY + LEG_HEIGHT > containerH - SCROLL_ZONE) {
+        } else if (containerH > 0 && ghostAbsY + legHeight > containerH - SCROLL_ZONE) {
           const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
           const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
           startAddBetAutoScroll('down', Math.max(3, Math.ceil(proximity * 14)));
@@ -616,7 +653,6 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         }
       },
       onPanResponderRelease: () => {
-        clearAddBetAutoScroll();
         const from = dragFromRef.current;
         const to = dragToRef.current;
         if (from >= 0 && to >= 0 && from !== to) {
@@ -630,24 +666,16 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
           });
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         }
-        dragFromRef.current = -1;
-        dragToRef.current = -1;
-        setDragFrom(-1);
-        setDragTo(-1);
-        setScrollEnabled(true);
-        setDraggingLegObj(null);
+        endDrag();
       },
-      onPanResponderTerminate: () => {
-        clearAddBetAutoScroll();
-        dragFromRef.current = -1;
-        dragToRef.current = -1;
-        setDragFrom(-1);
-        setDragTo(-1);
-        setScrollEnabled(true);
-        setDraggingLegObj(null);
-      },
+      onPanResponderTerminate: endDrag,
     });
+
+    legPRCacheRef.current.set(key, pr);
+    return pr;
   }, [ghostLegY, clearAddBetAutoScroll, startAddBetAutoScroll]);
+
+  useEffect(() => () => { clearAddBetAutoScroll(); }, [clearAddBetAutoScroll]);
 
   const resetForm = useCallback(() => {
     setPlacedDate(new Date());
@@ -656,6 +684,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setLeagues([]);
     setIsFreeBet(false);
     legEnterAnimsMap.current.clear();
+    legPRCacheRef.current.clear();
     setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
@@ -1005,7 +1034,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                     );
                   }
                   const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                  const panResponder = makeSavedLegPanResponder(savedIdx, savedLegs.length, leg.id, leg);
+                  const panResponder = getSavedLegPanResponder(savedIdx, savedLegs.length, leg.id, leg);
                   const isDragging = dragFrom === savedIdx && dragFrom >= 0;
                   const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
                   return (
@@ -1016,7 +1045,10 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
                       collapsable={false}
                     >
                       {isDropTarget && savedIdx < dragFrom && <View style={styles.dropIndicator} />}
-                      <View style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}>
+                      <View
+                        style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}
+                        onLayout={e => { if (dragFromRef.current < 0) legRowHeightRef.current = e.nativeEvent.layout.height; }}
+                      >
                         <View {...panResponder.panHandlers} style={styles.grabHandle}>
                           <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
                         </View>
