@@ -8,7 +8,7 @@ import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
-import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
+import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 
 interface EditBetSheetProps {
@@ -35,8 +35,6 @@ interface BetLeg {
 type PickerMode = 'sportsbook' | 'league' | null;
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
-const LEAGUE_SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA', 'Softball'];
-type ModalItem = { kind: 'header'; label: string } | { kind: 'item'; value: string };
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
@@ -357,17 +355,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '700' as const,
       textAlign: 'center',
     },
-    modalSectionHeader: {
-      paddingHorizontal: 20,
-      paddingTop: 14,
-      paddingBottom: 6,
-      color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '700' as const,
-      textTransform: 'uppercase' as const,
-      letterSpacing: 0.8,
-      backgroundColor: C.background,
-    },
     modalDoneBtn: {
       position: 'absolute',
       right: 20,
@@ -517,7 +504,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     const initialLeagues = bet.league ? bet.league.split(', ').filter(Boolean) : [];
     setLeagues(initialLeagues);
     const initialSports = initialLeagues.length > 0
-      ? Array.from(new Set(initialLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean)))
+      ? Array.from(new Set(initialLeagues.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean)))
       : bet.sport ? [bet.sport] : [];
     setSports(initialSports);
     setIsFreeBet(bet.isFreeBet ?? false);
@@ -701,26 +688,15 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     setActiveModal(type);
   }, []);
 
-  const enabledSportsbooksList = useMemo((): string[] => {
-    const enabled = settings.enabledSportsbooks ?? [];
-    const filtered = (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
-    if (!filtered.includes('Other')) filtered.push('Other');
-    return filtered;
-  }, [settings.enabledSportsbooks]);
+  const enabledSportsbooksList = useMemo(
+    (): string[] => buildSportsbookOptions(settings.enabledSportsbooks ?? [], settings.customSportsbooks ?? []),
+    [settings.enabledSportsbooks, settings.customSportsbooks]
+  );
 
-  const enabledLeaguesFlat = useMemo((): ModalItem[] => {
-    const enabled = settings.enabledLeagues ?? [];
-    const items: ModalItem[] = [];
-    LEAGUE_SPORT_ORDER.forEach(sport => {
-      const sportLeagues = LEAGUES.filter(l => l !== 'Other' && enabled.includes(l) && LEAGUE_TO_SPORT[l] === sport);
-      if (sportLeagues.length > 0) {
-        items.push({ kind: 'header', label: sport });
-        sportLeagues.forEach(l => items.push({ kind: 'item', value: l }));
-      }
-    });
-    items.push({ kind: 'item', value: 'Other' });
-    return items;
-  }, [settings.enabledLeagues]);
+  const enabledLeaguesList = useMemo(
+    (): string[] => buildLeagueOptions(settings.enabledLeagues ?? [], settings.customLeagues ?? []),
+    [settings.enabledLeagues, settings.customLeagues]
+  );
 
   const getModalTitle = (): string => {
     switch (activeModal) {
@@ -738,11 +714,11 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
         if (alreadySelected) {
           const updated = leagues.filter(l => l !== value);
           setLeagues(updated);
-          setSports(Array.from(new Set(updated.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean))));
+          setSports(Array.from(new Set(updated.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean))));
         } else {
           const updated = [...leagues, value];
           setLeagues(updated);
-          setSports(Array.from(new Set(updated.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean))));
+          setSports(Array.from(new Set(updated.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean))));
         }
         return;
       }
@@ -992,13 +968,12 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
               />
             )}
             {activeModal === 'league' && (
-              <FlatList data={enabledLeaguesFlat} keyExtractor={(item, index) => `${item.kind}-${index}`}
+              <FlatList data={enabledLeaguesList} keyExtractor={item => item}
                 renderItem={({ item }) => {
-                  if (item.kind === 'header') return <Text style={styles.modalSectionHeader}>{item.label}</Text>;
-                  const selected = leagues.includes(item.value);
+                  const selected = leagues.includes(item);
                   return (
-                    <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item.value)}>
-                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item.value}</Text>
+                    <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item)}>
+                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item}</Text>
                       {selected && <Check size={18} color={Colors.gradientTeal} />}
                     </Pressable>
                   );

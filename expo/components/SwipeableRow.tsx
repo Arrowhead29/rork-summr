@@ -19,6 +19,11 @@ interface SwipeableRowProps {
 /**
  * Swipe-left-to-reveal delete row. Uses gesture-handler's Pan (no Reanimated
  * dependency) so it runs reliably in Expo Go, with a red delete button behind.
+ *
+ * The gesture is pinned to the JS thread with runOnJS — see the note on the
+ * Pan chain below. Everything this component touches during a swipe (a classic
+ * Animated.Value, plain refs, setState) only exists on the JS thread, so the
+ * callbacks must not be workletized onto the UI thread.
  */
 export default React.memo(function SwipeableRow({
   children,
@@ -44,6 +49,15 @@ export default React.memo(function SwipeableRow({
   const pan = useMemo(
     () =>
       Gesture.Pan()
+        // Gesture Handler workletizes callbacks and runs them on the UI thread
+        // whenever a worklets runtime is present — react-native-worklets is a
+        // dependency here, so that is the default on device. These callbacks are
+        // not worklets: they call clamp(), mutate refs, drive a classic
+        // Animated.Value and call setState, none of which exist on the UI
+        // thread, so on a real build the swipe did nothing at all. The web
+        // preview has no worklets runtime, everything ran on one thread, and it
+        // worked — which is why this only showed up on the device.
+        .runOnJS(true)
         .activeOffsetX([-12, 12])
         .failOffsetY([-12, 12])
         .onUpdate((e) => {

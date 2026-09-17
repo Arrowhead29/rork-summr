@@ -120,6 +120,30 @@ export function getLeagueDistribution(bets: Bet[]): { label: string; count: numb
     .sort((a, b) => b.count - a.count);
 }
 
+/**
+ * The app's canonical "which calendar day is this bet on" key, in the user's own
+ * timezone. Bets are stored as ISO strings, so slicing the string instead would
+ * give the UTC day — west of Greenwich an evening bet would file under tomorrow.
+ */
+export function toLocalDayKey(dateStr: string): string {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) {
+    const part = dateStr.split('T')[0];
+    return part.includes(' ') ? part.split(' ')[0] : part;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Inverse of toLocalDayKey. Built from the parts rather than `new Date(key)`,
+ * because that parses a bare YYYY-MM-DD as UTC midnight and renders as the
+ * previous day anywhere with a negative offset.
+ */
+export function parseLocalDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+}
+
 export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: number }[] {
   const sorted = bets
     .filter(b => b.status !== 'pending')
@@ -131,11 +155,75 @@ export function getProfitOverTime(bets: Bet[]): { date: string; cumProfit: numbe
   let cumProfit = 0;
   sorted.forEach(b => {
     cumProfit += b.profit;
-    const dateKey = b.date.split('T')[0];
-    dayMap.set(dateKey, cumProfit);
+    dayMap.set(toLocalDayKey(b.date), cumProfit);
   });
 
   return Array.from(dayMap.entries()).map(([date, profit]) => ({ date, cumProfit: profit }));
+}
+
+export interface DistributionSlice {
+  label: string;
+  count: number;
+  staked: number;
+  profit: number;
+}
+
+/**
+ * Per-category activity for the distribution donuts. Unlike getBreakdown this
+ * counts pending bets too — the question is where the action goes, not how it
+ * settled — so `staked` is money currently at risk and `profit` only reflects
+ * the bets that have actually resolved.
+ */
+export function getDistribution(bets: Bet[], pick: (b: Bet) => string): DistributionSlice[] {
+  const map = new Map<string, DistributionSlice>();
+  bets.forEach(b => {
+    const label = pick(b) || 'Other';
+    let slice = map.get(label);
+    if (!slice) {
+      slice = { label, count: 0, staked: 0, profit: 0 };
+      map.set(label, slice);
+    }
+    slice.count += 1;
+    if (!b.isFreeBet) slice.staked += b.amount;
+    if (b.status !== 'pending') slice.profit += b.profit;
+  });
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+export interface BreakdownStat {
+  key: string;
+  profit: number;
+  wins: number;
+  losses: number;
+  pushes: number;
+  settled: number;
+  staked: number;
+}
+
+/**
+ * Per-category totals for the breakdown charts: profit plus the record, count
+ * and stake behind it, so a bar can explain itself when tapped. Staked excludes
+ * free bets, matching how the rest of the app reports risk.
+ */
+export function getBreakdown(bets: Bet[], pick: (b: Bet) => string): BreakdownStat[] {
+  const map = new Map<string, BreakdownStat>();
+  bets
+    .filter(b => b.status !== 'pending')
+    .forEach(b => {
+      const key = pick(b) || 'Other';
+      let stat = map.get(key);
+      if (!stat) {
+        stat = { key, profit: 0, wins: 0, losses: 0, pushes: 0, settled: 0, staked: 0 };
+        map.set(key, stat);
+      }
+      stat.profit += b.profit;
+      stat.settled += 1;
+      if (!b.isFreeBet) stat.staked += b.amount;
+      if (b.status === 'win') stat.wins += 1;
+      else if (b.status === 'loss') stat.losses += 1;
+      else stat.pushes += 1;
+    });
+  return Array.from(map.values()).sort((a, b) => b.profit - a.profit);
 }
 
 export function getProfitByLeague(bets: Bet[]): { league: string; profit: number }[] {

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { View, Text, StyleSheet, Animated, PanResponder, Easing } from 'react-native';
-import Svg, { Path, Defs, LinearGradient, Stop, Circle } from 'react-native-svg';
+import { View, Text, StyleSheet, Animated, PanResponder, Easing, Pressable } from 'react-native';
+import Svg, { Path, Defs, LinearGradient, Stop, Circle, Line, ClipPath, Rect } from 'react-native-svg';
+import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
+import { formatCurrency, formatUnits, parseLocalDayKey } from '@/utils/calculations';
 
 interface DataPoint {
   date: string;
@@ -17,6 +19,28 @@ interface LineChartProps {
   unitSize?: number;
 }
 
+type RangeKey = '1M' | '3M' | '6M' | 'YTD' | 'ALL';
+
+const RANGES: { key: RangeKey; label: string }[] = [
+  { key: '1M', label: '1M' },
+  { key: '3M', label: '3M' },
+  { key: '6M', label: '6M' },
+  { key: 'YTD', label: 'YTD' },
+  { key: 'ALL', label: 'All' },
+];
+
+/** Start of the window, or null for all time. Calendar months, not 30-day blocks. */
+function rangeCutoff(key: RangeKey): Date | null {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (key === 'YTD') return new Date(now.getFullYear(), 0, 1);
+  if (key === 'ALL') return null;
+  const months = key === '1M' ? 1 : key === '3M' ? 3 : 6;
+  const cutoff = new Date(startOfToday);
+  cutoff.setMonth(cutoff.getMonth() - months);
+  return cutoff;
+}
+
 function formatAxisValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
   if (trackingMode === 'units') {
     const units = unitSize && unitSize > 0 ? val / unitSize : 0;
@@ -27,18 +51,34 @@ function formatAxisValue(val: number, trackingMode?: 'dollars' | 'units', unitSi
   return `${val.toFixed(0)}`;
 }
 
+/**
+ * Axis labels are abbreviated to fit the gutter, so they drop the currency
+ * symbol and the cents. The tooltip has room for the real figure, so it uses the
+ * app's own money/unit formatters and matches every other total in the app.
+ */
+function formatTooltipValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
+  if (trackingMode === 'units') {
+    return formatUnits(val, unitSize && unitSize > 0 ? unitSize : 25);
+  }
+  return formatCurrency(val);
+}
+
+// Point dates are YYYY-MM-DD day keys. They must be rebuilt from their parts —
+// `new Date('2026-09-16')` parses as UTC midnight and prints as the 15th here.
 function formatShortDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = parseLocalDayKey(dateStr);
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 function formatTooltipDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = parseLocalDayKey(dateStr);
   return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
 }
 
-const TOOLTIP_W = 106;
-const TOOLTIP_H = 44;
+// Wide enough for a full "+$12,345.67" now that the tooltip shows exact figures.
+const TOOLTIP_W = 132;
+const TOOLTIP_H = 58;
+const RANGE_ROW_H = 30;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -52,6 +92,30 @@ function makeStyles(C: ColorScheme) {
     emptyText: {
       color: C.textMuted,
       fontSize: 13,
+    },
+    rangeRow: {
+      flexDirection: 'row' as const,
+      justifyContent: 'center' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+      height: RANGE_ROW_H,
+    },
+    rangeChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 8,
+      backgroundColor: C.card,
+    },
+    rangeChipActive: {
+      backgroundColor: C.chipActiveBg,
+    },
+    rangeText: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '600' as const,
+    },
+    rangeTextActive: {
+      color: C.textPrimary,
     },
     touchOverlay: {
       backgroundColor: 'transparent',
@@ -79,7 +143,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 6,
       justifyContent: 'center',
       alignItems: 'center',
-      gap: 2,
+      gap: 1,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.25,
@@ -95,6 +159,10 @@ function makeStyles(C: ColorScheme) {
       fontSize: 14,
       fontWeight: '700' as const,
     },
+    tooltipDelta: {
+      fontSize: 10,
+      fontWeight: '600' as const,
+    },
   });
 }
 
@@ -104,6 +172,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const drawAnim = useRef(new Animated.Value(0)).current;
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [rangeKey, setRangeKey] = useState<RangeKey>('ALL');
   const findClosestRef = useRef<(x: number) => void>(() => {});
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -128,6 +197,23 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     })
   ).current;
 
+  // Day-over-day change is derived from the full series before any windowing,
+  // so the first point of a narrowed range still reports a real delta rather
+  // than its whole running total.
+  const enriched = useMemo(
+    () => data.map((d, i) => ({
+      ...d,
+      delta: i === 0 ? d.cumProfit : d.cumProfit - data[i - 1].cumProfit,
+    })),
+    [data]
+  );
+
+  const visible = useMemo(() => {
+    const cutoff = rangeCutoff(rangeKey);
+    if (!cutoff) return enriched;
+    return enriched.filter(p => parseLocalDayKey(p.date) >= cutoff);
+  }, [enriched, rangeKey]);
+
   useEffect(() => {
     fadeAnim.setValue(0);
     Animated.timing(fadeAnim, {
@@ -144,7 +230,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     }).start();
     setSelectedIdx(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }, [data, rangeKey]);
 
   useEffect(() => {
     return () => {
@@ -152,6 +238,25 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     };
   }, []);
 
+  const rangeSelector = (
+    <View style={styles.rangeRow}>
+      {RANGES.map(r => (
+        <Pressable
+          key={r.key}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setRangeKey(r.key);
+          }}
+          style={[styles.rangeChip, rangeKey === r.key && styles.rangeChipActive]}
+          testID={`chart-range-${r.key}`}
+        >
+          <Text style={[styles.rangeText, rangeKey === r.key && styles.rangeTextActive]}>{r.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  // Nothing logged yet at all — no point offering ranges to slice.
   if (data.length < 2) {
     return (
       <View style={[styles.empty, { width, height }]}>
@@ -164,19 +269,41 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
 
   const Y_LABEL_W = 44;
   const X_LABEL_H = 20;
+  const svgH = height + X_LABEL_H;
+
+  if (visible.length < 2) {
+    return (
+      <View style={{ width }}>
+        {rangeSelector}
+        <View style={[styles.empty, { width, height: svgH }]}>
+          <Text style={styles.emptyText}>No bets in this range</Text>
+        </View>
+      </View>
+    );
+  }
+
   const padding = { top: 16, right: 12, bottom: X_LABEL_H, left: Y_LABEL_W };
   const chartW = width - padding.left - padding.right;
   const chartH = height - padding.top - padding.bottom;
 
-  const values = data.map(d => d.cumProfit);
-  const minVal = Math.min(...values, 0);
-  const maxVal = Math.max(...values, 0);
-  const range = maxVal - minVal || 1;
+  const values = visible.map(d => d.cumProfit);
+  // All-time keeps zero pinned in view for context. A narrowed window fits the
+  // data instead, otherwise a +$5,000 bankroll squashes a month of movement
+  // into a flat line at the top of the frame.
+  const includeZero = rangeKey === 'ALL';
+  let minVal = Math.min(...values, ...(includeZero ? [0] : []));
+  let maxVal = Math.max(...values, ...(includeZero ? [0] : []));
+  if (minVal === maxVal) { minVal -= 1; maxVal += 1; }
+  const span = maxVal - minVal || 1;
 
-  const toX = (i: number) => padding.left + (i / (data.length - 1)) * chartW;
-  const toY = (v: number) => padding.top + chartH - ((v - minVal) / range) * chartH;
+  const toX = (i: number) => padding.left + (i / (visible.length - 1)) * chartW;
+  const toY = (v: number) => padding.top + chartH - ((v - minVal) / span) * chartH;
 
-  const points = data.map((d, i) => ({ x: toX(i), y: toY(d.cumProfit) }));
+  const points = visible.map((d, i) => ({ x: toX(i), y: toY(d.cumProfit) }));
+
+  const zeroY = toY(0);
+  const showZeroLine = 0 >= minVal && 0 <= maxVal;
+  const zeroBase = Math.max(padding.top, Math.min(padding.top + chartH, zeroY));
 
   let pathLen = 0;
   for (let i = 1; i < points.length; i++) {
@@ -199,27 +326,31 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   };
 
   const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-  const areaPath = `${linePath} L ${points[points.length - 1].x} ${padding.top + chartH} L ${points[0].x} ${padding.top + chartH} Z`;
+  // The fill closes on the zero line rather than the bottom of the frame, so the
+  // shaded band always means "distance from break-even" on whichever side.
+  const areaPath = `${linePath} L ${points[points.length - 1].x} ${zeroBase} L ${points[0].x} ${zeroBase} Z`;
 
   const lastPoint = points[points.length - 1];
-  const isPositive = data[data.length - 1].cumProfit >= 0;
+  const isPositive = visible[visible.length - 1].cumProfit >= 0;
 
   const ySteps = 3;
   const yLabels: { val: number; y: number }[] = [];
   for (let i = 0; i <= ySteps; i++) {
-    const val = minVal + (range / ySteps) * i;
+    const val = minVal + (span / ySteps) * i;
     yLabels.push({ val, y: toY(val) });
   }
 
   const xLabelIndices: number[] = [];
-  const maxXLabels = Math.min(4, data.length);
+  const maxXLabels = Math.min(4, visible.length);
   for (let i = 0; i < maxXLabels; i++) {
-    xLabelIndices.push(Math.round((i / (maxXLabels - 1)) * (data.length - 1)));
+    xLabelIndices.push(Math.round((i / Math.max(1, maxXLabels - 1)) * (visible.length - 1)));
   }
 
   const selPoint = selectedIdx !== null ? points[selectedIdx] : null;
-  const selData = selectedIdx !== null ? data[selectedIdx] : null;
+  const selData = selectedIdx !== null ? visible[selectedIdx] : null;
   const selIsPositive = selData ? selData.cumProfit >= 0 : true;
+  const selDelta = selData ? selData.delta : 0;
+  const deltaColor = selDelta > 0 ? Colors.win : selDelta < 0 ? Colors.loss : Colors.textMuted;
 
   const tooltipLeft = selPoint
     ? Math.max(0, Math.min(width - TOOLTIP_W, selPoint.x - TOOLTIP_W / 2))
@@ -229,20 +360,50 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     : 0;
 
   return (
-    <View style={{ width, height: height + X_LABEL_H }}>
-        <Svg width={width} height={height + X_LABEL_H}>
+    <View style={{ width }}>
+      {rangeSelector}
+
+      <View style={{ width, height: svgH }}>
+        <Svg width={width} height={svgH}>
           <Defs>
             <LinearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor={Colors.gradientTeal} />
               <Stop offset="0.5" stopColor={Colors.gradientTeal} />
               <Stop offset="1" stopColor={Colors.gradientOrange} />
             </LinearGradient>
-            <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={Colors.gradientTeal} stopOpacity="0.3" />
-              <Stop offset="1" stopColor={Colors.gradientTeal} stopOpacity="0" />
+            <LinearGradient id="areaGradPos" x1="0" y1={padding.top} x2="0" y2={zeroBase} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={Colors.win} stopOpacity="0.30" />
+              <Stop offset="1" stopColor={Colors.win} stopOpacity="0.02" />
             </LinearGradient>
+            <LinearGradient id="areaGradNeg" x1="0" y1={zeroBase} x2="0" y2={padding.top + chartH} gradientUnits="userSpaceOnUse">
+              <Stop offset="0" stopColor={Colors.loss} stopOpacity="0.02" />
+              <Stop offset="1" stopColor={Colors.loss} stopOpacity="0.30" />
+            </LinearGradient>
+            {/* One area path, drawn twice and clipped either side of break-even. */}
+            <ClipPath id="clipAboveZero">
+              <Rect x={0} y={0} width={width} height={Math.max(0, zeroBase)} />
+            </ClipPath>
+            <ClipPath id="clipBelowZero">
+              <Rect x={0} y={zeroBase} width={width} height={Math.max(0, svgH - zeroBase)} />
+            </ClipPath>
           </Defs>
-          <AnimatedPath d={areaPath} fill="url(#areaGrad)" opacity={drawAnim} />
+
+          <AnimatedPath d={areaPath} fill="url(#areaGradPos)" clipPath="url(#clipAboveZero)" opacity={drawAnim} />
+          <AnimatedPath d={areaPath} fill="url(#areaGradNeg)" clipPath="url(#clipBelowZero)" opacity={drawAnim} />
+
+          {showZeroLine && (
+            <Line
+              x1={padding.left}
+              y1={zeroBase}
+              x2={padding.left + chartW}
+              y2={zeroBase}
+              stroke={Colors.textMuted}
+              strokeWidth={1}
+              strokeDasharray="3 4"
+              opacity={0.6}
+            />
+          )}
+
           <AnimatedPath
             d={linePath}
             stroke="url(#lineGrad)"
@@ -318,7 +479,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
               style={[styles.xLabel, { left: x - 18, top: height - 2, width: 36 }]}
               numberOfLines={1}
             >
-              {formatShortDate(data[idx].date)}
+              {formatShortDate(visible[idx].date)}
             </Text>
           );
         })}
@@ -340,11 +501,17 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
                 styles.tooltipValue,
                 { color: selIsPositive ? Colors.win : Colors.loss },
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
-              {formatAxisValue(selData.cumProfit, trackingMode, unitSize)}
+              {formatTooltipValue(selData.cumProfit, trackingMode, unitSize)}
+            </Text>
+            <Text style={[styles.tooltipDelta, { color: deltaColor }]} numberOfLines={1} adjustsFontSizeToFit>
+              Day {formatTooltipValue(selDelta, trackingMode, unitSize)}
             </Text>
           </View>
         )}
       </View>
+    </View>
   );
 });

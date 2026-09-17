@@ -22,7 +22,7 @@ import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
-import { LEAGUES, SPORTSBOOKS } from '@/constants/sports';
+import { buildLeagueOptions, buildSportsbookOptions } from '@/constants/sports';
 
 type PickerMode = 'sportsbook' | 'leagues' | null;
 
@@ -280,15 +280,15 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
   const [details, setDetails] = useState('');
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
-  const enabledSportsbooksList = useMemo(() => {
-    const enabled = settings.enabledSportsbooks ?? [];
-    return (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
-  }, [settings.enabledSportsbooks]);
+  const enabledSportsbooksList = useMemo(
+    () => buildSportsbookOptions(settings.enabledSportsbooks ?? [], settings.customSportsbooks ?? []),
+    [settings.enabledSportsbooks, settings.customSportsbooks]
+  );
 
-  const enabledLeaguesList = useMemo(() => {
-    const enabled = settings.enabledLeagues ?? [];
-    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
-  }, [settings.enabledLeagues]);
+  const enabledLeaguesList = useMemo(
+    () => buildLeagueOptions(settings.enabledLeagues ?? [], settings.customLeagues ?? []) as readonly string[],
+    [settings.enabledLeagues, settings.customLeagues]
+  );
 
   const resetForm = useCallback(() => {
     if (editingPromo) {

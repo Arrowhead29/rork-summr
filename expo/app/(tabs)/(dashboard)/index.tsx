@@ -12,12 +12,8 @@ import {
   calculateROI,
   calculateWinRate,
   getProfitOverTime,
-  getProfitByLeague,
-  getProfitBySport,
-  getProfitBySportsbook,
-  getLeagueDistribution,
-  getSportDistribution,
-  getSportsbookDistribution,
+  getBreakdown,
+  getDistribution,
   getTodayProfit,
   getOpenWagers,
   getPotentialPayout,
@@ -36,6 +32,9 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
 const CAROUSEL_W = SCREEN_W - 32;
 const CAROUSEL_CHART_W = CAROUSEL_W - 36;
+// Taller than it used to be to make room for the rotated category labels and
+// the metric/sort controls above the bars.
+const BAR_CHART_H = 230;
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -218,7 +217,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 interface CarouselSlide {
   title: string;
-  content: React.ReactNode;
+  /**
+   * A function form receives whether this slide is the one on screen, letting a
+   * chart replay its entry animation when the user swipes to it.
+   */
+  content: React.ReactNode | ((active: boolean) => React.ReactNode);
 }
 
 function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
@@ -275,12 +278,19 @@ function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
             decelerationRate="fast"
             onMomentumScrollEnd={handleMomentumScrollEnd}
           >
-            {extendedSlides.map((slide, i) => (
-              <View key={i} style={styles.carouselSlide}>
-                <Text style={styles.chartTitle}>{slide.title}</Text>
-                {slide.content}
-              </View>
-            ))}
+            {extendedSlides.map((slide, i) => {
+              // extendedSlides is [last, ...slides, first] for the wrap-around,
+              // so shift by one to get the real slide this copy stands for.
+              const realIndex = (i - 1 + slides.length) % slides.length;
+              return (
+                <View key={i} style={styles.carouselSlide}>
+                  <Text style={styles.chartTitle}>{slide.title}</Text>
+                  {typeof slide.content === 'function'
+                    ? slide.content(realIndex === activeIndex)
+                    : slide.content}
+                </View>
+              );
+            })}
           </ScrollView>
       </View>
       <View style={styles.carouselDotsRow}>
@@ -340,12 +350,9 @@ export default function DashboardScreen() {
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
   const totalCount = useMemo(() => bets.length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
-  const profitByLeague = useMemo(() => getProfitByLeague(bets), [bets]);
-  const profitBySport = useMemo(() => getProfitBySport(bets), [bets]);
-  const profitBySportsbook = useMemo(() => getProfitBySportsbook(bets), [bets]);
-  const leagueDistribution = useMemo(() => getLeagueDistribution(bets), [bets]);
-  const sportDistribution = useMemo(() => getSportDistribution(bets), [bets]);
-  const sportsbookDistribution = useMemo(() => getSportsbookDistribution(bets), [bets]);
+  const leagueDistribution = useMemo(() => getDistribution(bets, b => b.league || b.sport || 'Other'), [bets]);
+  const sportDistribution = useMemo(() => getDistribution(bets, b => b.sport || 'Other'), [bets]);
+  const sportsbookDistribution = useMemo(() => getDistribution(bets, b => b.sportsbook || 'Other'), [bets]);
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -376,19 +383,41 @@ export default function DashboardScreen() {
     return formatCurrency(amount);
   };
 
+  // getBreakdown carries the record and stake behind each bar, which is what the
+  // tap-to-inspect tooltip reports alongside the profit.
+  // Not sliced here — the chart sorts the full set before taking its top bars,
+  // so "most bets" doesn't rank only the most profitable handful.
+  const toBarData = useCallback(
+    (stats: ReturnType<typeof getBreakdown>) =>
+      stats.map(s => ({
+        label: s.key,
+        value: s.profit,
+        wins: s.wins,
+        losses: s.losses,
+        pushes: s.pushes,
+        settled: s.settled,
+        staked: s.staked,
+      })),
+    []
+  );
+
+  const inspectCategory = useCallback((kind: 'league' | 'sport' | 'sportsbook', value: string) => {
+    router.push({ pathname: '/bets', params: { [kind]: value, n: String(Date.now()) } } as never);
+  }, []);
+
   const leagueBarData = useMemo(
-    () => profitByLeague.slice(0, 10).map(s => ({ label: s.league, value: s.profit })),
-    [profitByLeague]
+    () => toBarData(getBreakdown(bets, b => b.league || b.sport || 'Other')),
+    [bets, toBarData]
   );
 
   const sportBarData = useMemo(
-    () => profitBySport.slice(0, 10).map(s => ({ label: s.sport, value: s.profit })),
-    [profitBySport]
+    () => toBarData(getBreakdown(bets, b => b.sport || 'Other')),
+    [bets, toBarData]
   );
 
   const sportsbookBarData = useMemo(
-    () => profitBySportsbook.slice(0, 10).map(s => ({ label: s.sportsbook, value: s.profit })),
-    [profitBySportsbook]
+    () => toBarData(getBreakdown(bets.filter(b => b.sportsbook), b => b.sportsbook as string)),
+    [bets, toBarData]
   );
 
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
@@ -505,25 +534,25 @@ export default function DashboardScreen() {
             slides={[
               {
                 title: 'Profit by League',
-                content: (
+                content: (active: boolean) => (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
+                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={l => inspectCategory('league', l)} />
                   </View>
                 ),
               },
               {
                 title: 'Profit by Sport',
-                content: (
+                content: (active: boolean) => (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
+                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={s => inspectCategory('sport', s)} />
                   </View>
                 ),
               },
               {
                 title: 'Profit by Sportsbook',
-                content: (
+                content: (active: boolean) => (
                   <View style={styles.barChartMargin}>
-                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={160} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
+                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={b => inspectCategory('sportsbook', b)} />
                   </View>
                 ),
               },
@@ -534,15 +563,15 @@ export default function DashboardScreen() {
             slides={[
               {
                 title: 'League Distribution',
-                content: <DonutChart data={leagueDistribution} size={180} />,
+                content: (active: boolean) => <DonutChart data={leagueDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={l => inspectCategory('league', l)} />,
               },
               {
                 title: 'Sport Distribution',
-                content: <DonutChart data={sportDistribution} size={180} />,
+                content: (active: boolean) => <DonutChart data={sportDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={s => inspectCategory('sport', s)} />,
               },
               {
                 title: 'Sportsbook Distribution',
-                content: <DonutChart data={sportsbookDistribution} size={180} />,
+                content: (active: boolean) => <DonutChart data={sportsbookDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={b => inspectCategory('sportsbook', b)} />,
               },
             ]}
           />

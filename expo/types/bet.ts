@@ -1,3 +1,5 @@
+import type { CustomLeague } from '@/constants/sports';
+
 export type BetResult = 'pending' | 'win' | 'loss' | 'push';
 
 export type TrackingMode = 'dollars' | 'units';
@@ -43,7 +45,11 @@ export interface AppSettings {
   subscriptionActive: boolean;
   onboardingComplete: boolean;
   enabledLeagues: string[];
+  /** Leagues the user typed in themselves, each filed under a sport. */
+  customLeagues: CustomLeague[];
   enabledSportsbooks: string[];
+  /** Sportsbooks the user typed in themselves; always offered in the pickers. */
+  customSportsbooks: string[];
   defaultTab: DefaultTab;
   privacyMode: boolean;
 }
@@ -67,6 +73,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subscriptionActive: false,
   onboardingComplete: false,
   enabledLeagues: ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'WBC', 'NHL'],
+  customLeagues: [],
+  customSportsbooks: [],
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
   privacyMode: false,

@@ -8,7 +8,7 @@ import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { ParlayLeg } from '@/types/bet';
-import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
+import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
 
@@ -20,6 +20,8 @@ const LEG_HEIGHT_FALLBACK = 62;
 interface AddBetSheetProps {
   visible: boolean;
   onClose: () => void;
+  /** ISO date to pre-fill, e.g. from long-pressing a day in the calendar. */
+  initialDate?: string | null;
 }
 
 interface BetLeg {
@@ -482,7 +484,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
+export default function AddBetSheet({ visible, onClose, initialDate = null }: AddBetSheetProps) {
   const { addBet, canAddBet, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -678,7 +680,8 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
   useEffect(() => () => { clearAddBetAutoScroll(); }, [clearAddBetAutoScroll]);
 
   const resetForm = useCallback(() => {
-    setPlacedDate(new Date());
+    const seeded = initialDate ? new Date(initialDate) : null;
+    setPlacedDate(seeded && !isNaN(seeded.getTime()) ? seeded : new Date());
     setSportsbook('');
     setSports([]);
     setLeagues([]);
@@ -690,7 +693,7 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setStake('');
     setToWinInput('');
     setNote('');
-  }, []);
+  }, [initialDate]);
 
   useEffect(() => {
     if (visible) {
@@ -816,15 +819,15 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
     setActiveModal(type);
   }, []);
 
-  const enabledLeaguesList = useMemo(() => {
-    const enabled = settings.enabledLeagues ?? [];
-    return [...LEAGUES.filter(l => enabled.includes(l)), 'Other'] as readonly string[];
-  }, [settings.enabledLeagues]);
+  const enabledLeaguesList = useMemo(
+    () => buildLeagueOptions(settings.enabledLeagues ?? [], settings.customLeagues ?? []) as readonly string[],
+    [settings.enabledLeagues, settings.customLeagues]
+  );
 
-  const enabledSportsbooksList = useMemo(() => {
-    const enabled = settings.enabledSportsbooks ?? [];
-    return (SPORTSBOOKS.filter(s => enabled.includes(s)) as string[]).sort((a, b) => a.localeCompare(b));
-  }, [settings.enabledSportsbooks]);
+  const enabledSportsbooksList = useMemo(
+    () => buildSportsbookOptions(settings.enabledSportsbooks ?? [], settings.customSportsbooks ?? []),
+    [settings.enabledSportsbooks, settings.customSportsbooks]
+  );
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -860,11 +863,11 @@ export default function AddBetSheet({ visible, onClose }: AddBetSheetProps) {
         if (alreadySelected) {
           const updatedLeagues = leagues.filter(l => l !== value);
           setLeagues(updatedLeagues);
-          setSports(Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean))));
+          setSports(Array.from(new Set(updatedLeagues.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean))));
         } else {
           const updatedLeagues = [...leagues, value];
           setLeagues(updatedLeagues);
-          setSports(Array.from(new Set(updatedLeagues.map(l => LEAGUE_TO_SPORT[l]).filter(Boolean))));
+          setSports(Array.from(new Set(updatedLeagues.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean))));
         }
         return;
       }

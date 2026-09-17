@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack, router } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket } from 'lucide-react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
@@ -12,7 +12,7 @@ import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
 import SwipeableRow from '@/components/SwipeableRow';
 import AnimatedNumber from '@/components/AnimatedNumber';
-import { formatCurrency, formatCurrencyAbs } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, toLocalDayKey } from '@/utils/calculations';
 
 type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year';
 
@@ -77,9 +77,6 @@ function formatGroupLabel(d: Date): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 interface DateGroup {
   dateKey: string;
@@ -121,6 +118,31 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,
+    },
+    activeChipsRow: {
+      flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
+      gap: 6,
+    },
+    // Matches filterChip + filterChipActive, with room for the dismiss icon.
+    dayChip: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      alignSelf: 'flex-start' as const,
+      gap: 6,
+      paddingLeft: 13,
+      paddingRight: 9,
+      paddingVertical: 6,
+      borderRadius: 10,
+      backgroundColor: C.chipActiveBg,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+      marginBottom: 8,
+    },
+    dayChipText: {
+      color: C.textPrimary,
+      fontSize: 12,
+      fontWeight: '600' as const,
     },
     reorderDoneBtn: {
       paddingHorizontal: 12,
@@ -394,12 +416,19 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function BetsScreen() {
   const { bets, settings, settingsLoading, updateSettings, reorderBets, deleteBet } = useApp();
+  const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const [statusFilter, setStatusFilter] = useState<BetResult | 'all'>('all');
   const [dateFilter, setDateFilter] = useState<DateRange>('today');
+  // Set when the dashboard calendar sends us here for one specific day. While
+  // it is set it replaces the date-range filter entirely.
+  const [specificDate, setSpecificDate] = useState<string | null>(null);
+  // Sport has no chip row of its own (the rows are by league), so a sport sent
+  // from the dashboard breakdown lives here and shows as a dismissible chip.
+  const [sportFilter, setSportFilter] = useState<string | null>(null);
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -494,15 +523,55 @@ export default function BetsScreen() {
     return Array.from(set).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   }, [bets]);
 
+  // A day tapped in the calendar arrives as a route param. The nonce means the
+  // same day can be sent twice in a row and still re-apply after being cleared.
+  useEffect(() => {
+    const incoming = typeof params.date === 'string' ? params.date : null;
+    if (!incoming) return;
+    setSpecificDate(incoming);
+    setStatusFilter('all');
+    setLeagueFilter('all');
+    setSportsbookFilter('all');
+    // Today is what the day chip falls back to when cleared. "All" would be the
+    // tidier-looking default but it renders every bet ever logged, which is a
+    // visible stall once the history is long.
+    setDateFilter('today');
+    setSportFilter(null);
+  }, [params.date, params.n]);
+
+  // A category tapped in a dashboard breakdown is an all-time question, so this
+  // one does widen the dates — "DraftKings, but only today" would look broken.
+  // The category itself keeps the list small enough for that to be fine.
+  useEffect(() => {
+    const league = typeof params.league === 'string' ? params.league : null;
+    const sport = typeof params.sport === 'string' ? params.sport : null;
+    const book = typeof params.sportsbook === 'string' ? params.sportsbook : null;
+    if (!league && !sport && !book) return;
+    setSpecificDate(null);
+    setStatusFilter('all');
+    setDateFilter('all');
+    setLeagueFilter(league ?? 'all');
+    setSportsbookFilter(book ?? 'all');
+    setSportFilter(sport);
+  }, [params.league, params.sport, params.sportsbook, params.n]);
+
+  const matchesSelectedDates = useCallback((b: Bet) => {
+    if (specificDate) return toLocalDayKey(b.date) === specificDate;
+    return isInDateRange(b, dateFilter);
+  }, [specificDate, dateFilter]);
+
   const filteredBets = useMemo(() => {
     let list = [...bets];
     if (statusFilter !== 'all') list = list.filter(b => b.status === statusFilter);
-    list = list.filter(b => isInDateRange(b, dateFilter));
+    list = list.filter(matchesSelectedDates);
     if (leagueFilter !== 'all') {
       list = list.filter(b => (b.league || b.sport) === leagueFilter);
     }
     if (sportsbookFilter !== 'all') {
       list = list.filter(b => b.sportsbook === sportsbookFilter);
+    }
+    if (sportFilter) {
+      list = list.filter(b => (b.sport || 'Other') === sportFilter);
     }
     list.sort((a, b) => {
       const da = new Date(a.date), db = new Date(b.date);
@@ -511,14 +580,14 @@ export default function BetsScreen() {
       return dayB - dayA;
     });
     return list;
-  }, [bets, statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
+  }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter]);
 
   const groupedBets = useMemo((): DateGroup[] => {
     const groups: DateGroup[] = [];
     const keyToIdx: Record<string, number> = {};
     filteredBets.forEach(bet => {
       const d = new Date(bet.date);
-      const k = dayKey(d);
+      const k = toLocalDayKey(bet.date);
       if (keyToIdx[k] === undefined) {
         keyToIdx[k] = groups.length;
         groups.push({ dateKey: k, label: formatGroupLabel(d), bets: [] });
@@ -539,14 +608,23 @@ export default function BetsScreen() {
     const filteredSettled = filteredBets.filter(b => b.status !== 'pending');
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
-    const datePending = bets.filter(b => b.status === 'pending' && isInDateRange(b, dateFilter));
+    const datePending = bets.filter(b => b.status === 'pending' && matchesSelectedDates(b));
     const openWagers = datePending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.amount, 0);
     const potentialPayout = datePending.reduce((sum, b) => sum + b.toWin, 0);
 
     return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
-  }, [bets, filteredBets, dateFilter]);
+  }, [bets, filteredBets, matchesSelectedDates]);
+
+  const specificDateLabel = useMemo(() => {
+    if (!specificDate) return null;
+    const [y, m, d] = specificDate.split('-').map(Number);
+    const date = new Date(y, (m ?? 1) - 1, d ?? 1);
+    if (isNaN(date.getTime())) return specificDate;
+    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }, [specificDate]);
 
   const periodLabel = useMemo(() => {
+    if (specificDate && specificDateLabel) return `${specificDateLabel} Net`;
     switch (dateFilter) {
       case 'today': return "Today's Net";
       case 'yesterday': return "Yesterday's Net";
@@ -555,7 +633,7 @@ export default function BetsScreen() {
       case 'year': return "Year's Net";
       default: return "Today's Net";
     }
-  }, [dateFilter]);
+  }, [dateFilter, specificDate, specificDateLabel]);
 
   const formatAmount = useCallback((amount: number) => {
     if (settings.trackingMode === 'units') {
@@ -615,7 +693,20 @@ export default function BetsScreen() {
 
   const handleDateFilter = useCallback((value: DateRange) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Picking a range replaces a single-day selection rather than stacking with it.
+    setSpecificDate(null);
     setDateFilter(value);
+  }, []);
+
+  const clearSpecificDate = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSpecificDate(null);
+    setDateFilter('today');
+  }, []);
+
+  const clearSportFilter = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSportFilter(null);
   }, []);
 
   const handleLeagueFilter = useCallback((value: string) => {
@@ -808,14 +899,15 @@ export default function BetsScreen() {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (statusFilter !== 'all') count++;
-    if (dateFilter !== 'all') count++;
+    if (specificDate || dateFilter !== 'all') count++;
     if (leagueFilter !== 'all') count++;
     if (sportsbookFilter !== 'all') count++;
+    if (sportFilter) count++;
     return count;
-  }, [statusFilter, dateFilter, leagueFilter, sportsbookFilter]);
+  }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter]);
 
   const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
-  const displayedPeriodProfit = dateFilter === 'all' ? cardStats.todayProfit : cardStats.periodProfit;
+  const displayedPeriodProfit = (!specificDate && dateFilter === 'all') ? cardStats.todayProfit : cardStats.periodProfit;
   const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
 
   const handleTogglePrivacy = () => {
@@ -996,20 +1088,42 @@ export default function BetsScreen() {
               )}
             </View>
 
+            {(specificDate || sportFilter) && (
+              <View style={styles.activeChipsRow}>
+                {specificDate && (
+                  <Pressable style={styles.dayChip} onPress={clearSpecificDate} testID="clear-day-filter">
+                    <Text style={styles.dayChipText}>{specificDateLabel}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {sportFilter && (
+                  <Pressable style={styles.dayChip} onPress={clearSportFilter} testID="clear-sport-filter">
+                    <Text style={styles.dayChipText}>{sportFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+
             {filtersExpanded && (
               <View style={styles.filtersContainer}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                  {DATE_FILTERS.map(f => (
-                    <Pressable
-                      key={f.value}
-                      style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-                      onPress={() => handleDateFilter(f.value)}
-                    >
-                      <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>
-                        {f.label}
-                      </Text>
-                    </Pressable>
-                  ))}
+                  {DATE_FILTERS.map(f => {
+                    // A single day from the calendar overrides the ranges, so
+                    // none of them should read as selected while it is active.
+                    const active = !specificDate && dateFilter === f.value;
+                    return (
+                      <Pressable
+                        key={f.value}
+                        style={[styles.filterChip, active && styles.filterChipActive]}
+                        onPress={() => handleDateFilter(f.value)}
+                      >
+                        <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </ScrollView>
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>

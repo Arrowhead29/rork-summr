@@ -54,9 +54,20 @@ function TabLayoutInner() {
   const [showAddPromo, setShowAddPromo] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { settings, isLoading } = useApp();
+  const { settings, isLoading, addBetRequest, clearAddBetRequest } = useApp();
   const hasInitialized = useRef(false);
   const C = useColors();
+
+  // Long-pressing a day in the dashboard calendar asks for the add-bet sheet
+  // pre-dated to that day; the sheet lives here, so open it when one arrives.
+  useEffect(() => {
+    if (addBetRequest) setShowAddBet(true);
+  }, [addBetRequest]);
+
+  const handleCloseAddBet = () => {
+    setShowAddBet(false);
+    clearAddBetRequest();
+  };
 
   const tabBarStyle = useMemo(() => ({
     backgroundColor: C.tabBar,
@@ -143,7 +154,7 @@ function TabLayoutInner() {
           }}
         />
       </Tabs>
-      <AddBetSheet visible={showAddBet} onClose={() => setShowAddBet(false)} />
+      <AddBetSheet visible={showAddBet} initialDate={addBetRequest} onClose={handleCloseAddBet} />
       <PromoSheet
         visible={showAddPromo}
         editingPromo={null}

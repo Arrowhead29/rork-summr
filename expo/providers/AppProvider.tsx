@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg, Promo } from '@/types/bet';
+import { normalizeCustomLeagues } from '@/constants/sports';
 import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
 
@@ -89,14 +90,35 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [bets, setBets] = useState<Bet[]>([]);
   const [promos, setPromos] = useState<Promo[]>([]);
+  // A pending "open the add-bet sheet, dated this day" request. The sheet lives
+  // in the tab layout while the calendar that triggers this lives inside a tab,
+  // so the request travels through here rather than through props.
+  const [addBetRequest, setAddBetRequest] = useState<string | null>(null);
+
+  const requestAddBet = useCallback((dateISO: string) => {
+    setAddBetRequest(dateISO);
+  }, []);
+
+  const clearAddBetRequest = useCallback(() => {
+    setAddBetRequest(null);
+  }, []);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
       if (stored) {
-        const parsed = JSON.parse(stored) as Partial<AppSettings>;
-        return { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
+        const parsed = JSON.parse(stored) as Record<string, unknown>;
+        const merged = { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
+        // Custom leagues were once stored as bare names; normalize whatever
+        // shape is on disk into {name, sport} records before anything reads it.
+        merged.customLeagues = normalizeCustomLeagues(parsed.customLeagues);
+        merged.customSportsbooks = Array.isArray(parsed.customSportsbooks)
+          ? (parsed.customSportsbooks as unknown[])
+              .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+              .map(s => s.trim())
+          : [];
+        return merged;
       }
       return DEFAULT_SETTINGS;
     },
@@ -347,6 +369,9 @@ export const [AppProvider, useApp] = createContextHook(() => {
     importCSV,
     importJSON,
     reorderBets,
+    addBetRequest,
+    requestAddBet,
+    clearAddBetRequest,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading]);
+  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest]);
 });

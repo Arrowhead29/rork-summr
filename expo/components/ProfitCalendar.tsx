@@ -1,9 +1,14 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, Easing } from 'react-native';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { router } from 'expo-router';
+import { ChevronLeft, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
+import { useApp } from '@/providers/AppProvider';
 import { Bet } from '@/types/bet';
+import { toLocalDayKey } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
 
 interface Props {
@@ -12,25 +17,48 @@ interface Props {
   unitSize: number;
 }
 
+// ---------------------------------------------------------------------------
+// Feature flags. Both of these are self-contained: flip either to false and the
+// calendar falls back to its previous behaviour with no other edits needed.
+//   INTENSITY_SHADING — day cells shaded by size of win/loss instead of a flat tint
+//   YEAR_VIEW         — the month/year toggle in the header
+// ---------------------------------------------------------------------------
+const INTENSITY_SHADING = true;
+const YEAR_VIEW = true;
+
 const { width: SCREEN_W } = Dimensions.get('window');
+// One page spans the whole card, matching the dashboard's chart carousel so the
+// two line up and snap identically.
+const PAGE_W = SCREEN_W - 32;
+const PAGE_PAD = 18;
 const CELL_SIZE = Math.floor((SCREEN_W - 32 - 36 - 12) / 7);
+// Every month renders six week rows whether it needs them or not, so the card
+// never changes height as you swipe between a 5-row month and a 6-row one.
+const WEEK_ROWS = 6;
+
+// Year view: twelve mini month grids, four across.
+const YEAR_COLS = 4;
+const YEAR_GAP = 8;
+const MINI_MONTH_W = Math.floor((PAGE_W - PAGE_PAD * 2 - YEAR_GAP * (YEAR_COLS - 1)) / YEAR_COLS);
+const MINI_CELL = Math.max(6, Math.floor((MINI_MONTH_W - 6) / 7));
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
   'January','February','March','April','May','June',
   'July','August','September','October','November','December',
 ];
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-function getLocalDateKey(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) {
-    const part = dateStr.split('T')[0];
-    return part.includes(' ') ? part.split(' ')[0] : part;
-  }
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+// Months are addressed by a single integer (year * 12 + month) so a contiguous
+// range is just a counter, with no year-boundary arithmetic at the call sites.
+function monthId(year: number, month: number): number {
+  return year * 12 + month;
+}
+function yearOf(id: number): number {
+  return Math.floor(id / 12);
+}
+function monthOf(id: number): number {
+  return id % 12;
 }
 
 function getDailyProfitMap(bets: Bet[]): Map<string, number> {
@@ -38,7 +66,7 @@ function getDailyProfitMap(bets: Bet[]): Map<string, number> {
   bets
     .filter(b => b.status !== 'pending')
     .forEach(b => {
-      const day = getLocalDateKey(b.date);
+      const day = toLocalDayKey(b.date);
       map.set(day, (map.get(day) ?? 0) + b.profit);
     });
   return map;
@@ -49,7 +77,7 @@ function getDailyBetDays(bets: Bet[]): Set<string> {
   bets
     .filter(b => b.status !== 'pending')
     .forEach(b => {
-      set.add(getLocalDateKey(b.date));
+      set.add(toLocalDayKey(b.date));
     });
   return set;
 }
@@ -60,23 +88,53 @@ function toDateKey(year: number, month: number, day: number): string {
   return `${year}-${mm}-${dd}`;
 }
 
+function buildMonthCells(year: number, month: number): (number | null)[][] {
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < firstDay; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length < WEEK_ROWS * 7) cells.push(null);
+  const rows: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  return rows;
+}
+
+/**
+ * Alpha for a day cell, as a two-digit hex suffix on a solid win/loss colour.
+ * The square root keeps ordinary days visible: with a linear ramp a single
+ * huge day flattens every other cell in the month to near-invisible.
+ */
+function intensitySuffix(magnitude: number, monthMax: number, isDark: boolean): string {
+  const minA = isDark ? 0.07 : 0.10;
+  const maxA = isDark ? 0.30 : 0.38;
+  const t = monthMax > 0 ? Math.min(1, magnitude / monthMax) : 0;
+  const alpha = minA + (maxA - minA) * Math.sqrt(t);
+  return Math.round(alpha * 255).toString(16).padStart(2, '0');
+}
+
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
       backgroundColor: C.card,
       borderRadius: 18,
-      padding: 14,
+      // Pages are the full card width, so clip them to the rounded corners.
+      overflow: 'hidden' as const,
       ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: 14,
+      paddingHorizontal: PAGE_PAD,
+      paddingTop: 14,
+      marginBottom: 12,
+      gap: 8,
     },
     headerCenter: {
+      flex: 1,
       alignItems: 'center',
-      gap: 2,
+      gap: 1,
     },
     navBtn: {
       width: 32,
@@ -85,6 +143,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       backgroundColor: C.cardLight,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    navBtnDisabled: {
+      opacity: 0.3,
+    },
+    modeBtn: {
+      position: 'absolute' as const,
+      right: PAGE_PAD,
+      top: -2,
+      padding: 6,
+      zIndex: 5,
     },
     monthLabel: {
       color: C.textPrimary,
@@ -95,6 +163,26 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     monthTotal: {
       fontSize: 13,
       fontWeight: '600' as const,
+    },
+    monthMeta: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '600' as const,
+      letterSpacing: 0.2,
+      marginTop: 1,
+    },
+    todayHint: {
+      color: C.gradientTeal,
+      fontSize: 10,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.6,
+      marginTop: 1,
+    },
+    monthPage: {
+      width: PAGE_W,
+      paddingHorizontal: PAGE_PAD,
+      paddingBottom: 14,
     },
     dayHeaderRow: {
       flexDirection: 'row',
@@ -138,6 +226,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    pendingDot: {
+      position: 'absolute' as const,
+      top: 3,
+      right: 3,
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      backgroundColor: C.pending,
+      zIndex: 2,
+    },
     todayCell: {
       backgroundColor: 'rgba(244,123,32,0.08)',
     },
@@ -149,6 +247,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     zeroCell: {
       backgroundColor: C.pendingBg,
+    },
+    todayRing: {
+      borderWidth: 1,
+      borderColor: C.gradientOrange,
     },
     dayNum: {
       color: C.textSecondary,
@@ -187,75 +289,393 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     lossProfitText: {
       color: C.loss,
     },
+    // ----- year view -----
+    yearPage: {
+      width: PAGE_W,
+      paddingHorizontal: PAGE_PAD,
+      paddingBottom: 14,
+      flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
+      gap: YEAR_GAP,
+    },
+    miniMonth: {
+      width: MINI_MONTH_W,
+    },
+    miniMonthLabel: {
+      color: C.textMuted,
+      fontSize: 9,
+      fontWeight: '700' as const,
+      marginBottom: 3,
+      textAlign: 'center' as const,
+    },
+    miniMonthLabelActive: {
+      color: C.gradientOrange,
+    },
+    miniRow: {
+      flexDirection: 'row' as const,
+      gap: 1,
+      marginBottom: 1,
+    },
+    miniCell: {
+      width: MINI_CELL,
+      height: MINI_CELL,
+      borderRadius: 1.5,
+    },
+    miniCellEmpty: {
+      backgroundColor: 'transparent',
+    },
+    miniCellIdle: {
+      backgroundColor: C.backgroundLight,
+    },
   });
 }
+
+type Styles = ReturnType<typeof makeStyles>;
+
+// ---------------------------------------------------------------------------
+// Month page
+// ---------------------------------------------------------------------------
+
+interface MonthPageProps {
+  id: number;
+  dailyMap: Map<string, number>;
+  betDays: Set<string>;
+  allBetDays: Set<string>;
+  pendingDays: Set<string>;
+  todayKey: string;
+  styles: Styles;
+  C: ColorScheme;
+  isDark: boolean;
+  formatAmount: (amount: number) => string;
+  onDayPress: (key: string) => void;
+  onDayLongPress: (key: string) => void;
+}
+
+const MonthPage = React.memo(function MonthPage({
+  id, dailyMap, betDays, allBetDays, pendingDays, todayKey,
+  styles, C, isDark, formatAmount, onDayPress, onDayLongPress,
+}: MonthPageProps) {
+  const year = yearOf(id);
+  const month = monthOf(id);
+
+  const weeks = useMemo(() => buildMonthCells(year, month), [year, month]);
+
+  // Shading is relative to this month's biggest day, so each month is scaled to
+  // its own range rather than to an all-time outlier.
+  const monthMax = useMemo(() => {
+    if (!INTENSITY_SHADING) return 0;
+    let max = 0;
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    dailyMap.forEach((profit, key) => {
+      if (key.startsWith(prefix)) max = Math.max(max, Math.abs(profit));
+    });
+    return max;
+  }, [dailyMap, year, month]);
+
+  return (
+    <View style={styles.monthPage}>
+      <View style={styles.dayHeaderRow}>
+        {DAYS.map(d => (
+          <View key={d} style={styles.dayHeaderCell}>
+            <Text style={styles.dayHeaderText}>{d}</Text>
+          </View>
+        ))}
+      </View>
+
+      {weeks.map((week, wi) => (
+        <View key={wi} style={styles.weekRow}>
+          {week.map((day, di) => {
+            if (day === null) {
+              return <View key={di} style={styles.emptyCell} />;
+            }
+            const key = toDateKey(year, month, day);
+            const profit = dailyMap.get(key);
+            const isToday = key === todayKey;
+            const hasBets = betDays.has(key);
+            const hasProfit = profit !== undefined;
+            const isWin = hasProfit && profit! > 0;
+            const isLoss = hasProfit && profit! < 0;
+            const isZero = hasBets && hasProfit && profit === 0;
+            const hasPending = pendingDays.has(key);
+            const tappable = allBetDays.has(key);
+
+            const shade = INTENSITY_SHADING && (isWin || isLoss)
+              ? { backgroundColor: (isWin ? C.win : C.loss) + intensitySuffix(Math.abs(profit!), monthMax, isDark) }
+              : null;
+
+            return (
+              <Pressable
+                key={di}
+                testID={`cal-day-${key}`}
+                onPress={tappable ? () => onDayPress(key) : undefined}
+                onLongPress={() => onDayLongPress(key)}
+                delayLongPress={350}
+                android_disableSound={!tappable}
+                style={({ pressed }) => [
+                  styles.cell,
+                  isToday && styles.todayCell,
+                  !shade && isWin && styles.winCell,
+                  !shade && isLoss && styles.lossCell,
+                  isZero && styles.zeroCell,
+                  shade,
+                  // Keep today readable once a shade is painted over its tint.
+                  isToday && (isWin || isLoss) && styles.todayRing,
+                  pressed && { opacity: 0.55 },
+                ]}
+              >
+                {hasPending && <View style={styles.pendingDot} />}
+                <Text style={[
+                  styles.dayNum,
+                  isToday && styles.todayDayNum,
+                  isWin && styles.winDayNum,
+                  isLoss && styles.lossDayNum,
+                  isZero && styles.zeroDayNum,
+                ]}>
+                  {day}
+                </Text>
+                {isZero && (
+                  <View style={styles.profitCenter} pointerEvents="none">
+                    <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatAmount(0)}
+                    </Text>
+                  </View>
+                )}
+                {hasProfit && !isZero && (
+                  <View style={styles.profitCenter} pointerEvents="none">
+                    <Text style={[
+                      styles.profitText,
+                      isWin && styles.winProfitText,
+                      isLoss && styles.lossProfitText,
+                    ]} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatAmount(profit!)}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Year page
+// ---------------------------------------------------------------------------
+
+interface YearPageProps {
+  year: number;
+  dailyMap: Map<string, number>;
+  todayKey: string;
+  todayMonth: number;
+  todayYear: number;
+  styles: Styles;
+  C: ColorScheme;
+  isDark: boolean;
+  onMonthPress: (id: number) => void;
+}
+
+const YearPage = React.memo(function YearPage({
+  year, dailyMap, todayKey, todayMonth, todayYear, styles, C, isDark, onMonthPress,
+}: YearPageProps) {
+  // One shared scale across the whole year, so a big March genuinely looks
+  // bigger than a quiet July instead of every month being normalised alone.
+  const yearMax = useMemo(() => {
+    let max = 0;
+    const prefix = `${year}-`;
+    dailyMap.forEach((profit, key) => {
+      if (key.startsWith(prefix)) max = Math.max(max, Math.abs(profit));
+    });
+    return max;
+  }, [dailyMap, year]);
+
+  return (
+    <View style={styles.yearPage}>
+      {MONTHS_SHORT.map((label, m) => {
+        const weeks = buildMonthCells(year, m);
+        const isCurrent = year === todayYear && m === todayMonth;
+        return (
+          <Pressable
+            key={label}
+            style={styles.miniMonth}
+            onPress={() => onMonthPress(monthId(year, m))}
+            testID={`cal-mini-${year}-${m}`}
+          >
+            <Text style={[styles.miniMonthLabel, isCurrent && styles.miniMonthLabelActive]}>{label}</Text>
+            {weeks.map((week, wi) => (
+              <View key={wi} style={styles.miniRow}>
+                {week.map((day, di) => {
+                  if (day === null) {
+                    return <View key={di} style={[styles.miniCell, styles.miniCellEmpty]} />;
+                  }
+                  const key = toDateKey(year, m, day);
+                  const profit = dailyMap.get(key);
+                  const isTodayCell = key === todayKey;
+                  if (profit === undefined) {
+                    return (
+                      <View
+                        key={di}
+                        style={[
+                          styles.miniCell,
+                          styles.miniCellIdle,
+                          isTodayCell && { backgroundColor: C.gradientOrange + '55' },
+                        ]}
+                      />
+                    );
+                  }
+                  const base = profit > 0 ? C.win : profit < 0 ? C.loss : C.pending;
+                  return (
+                    <View
+                      key={di}
+                      style={[
+                        styles.miniCell,
+                        { backgroundColor: base + intensitySuffix(Math.abs(profit), yearMax, isDark) },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+            ))}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+});
+
+// ---------------------------------------------------------------------------
 
 export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const { requestAddBet } = useApp();
+  const monthListRef = useRef<FlatList<number> | null>(null);
+  const yearListRef = useRef<FlatList<number> | null>(null);
+
   const today = new Date();
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth());
-  const [slideDir, setSlideDir] = useState(0);
-  const gridAnim = useRef(new Animated.Value(1)).current;
-  const mountedRef = useRef(false);
+  const todayId = monthId(today.getFullYear(), today.getMonth());
+  const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
+
+  const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
 
   const dailyMap = useMemo(() => getDailyProfitMap(bets), [bets]);
   const betDays = useMemo(() => getDailyBetDays(bets), [bets]);
+  const allBetDays = useMemo(() => {
+    const set = new Set<string>();
+    bets.forEach(b => set.add(toLocalDayKey(b.date)));
+    return set;
+  }, [bets]);
+  const pendingDays = useMemo(() => {
+    const set = new Set<string>();
+    bets.filter(b => b.status === 'pending').forEach(b => set.add(toLocalDayKey(b.date)));
+    return set;
+  }, [bets]);
 
-  const calendarDays = useMemo(() => {
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: (number | null)[] = [];
-    for (let i = 0; i < firstDay; i++) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-    const remainder = cells.length % 7;
-    if (remainder !== 0) {
-      for (let i = 0; i < 7 - remainder; i++) cells.push(null);
-    }
-    return cells;
-  }, [year, month]);
-
-  const monthTotal = useMemo(() => {
-    let total = 0;
-    const mm = String(month + 1).padStart(2, '0');
-    const prefix = `${year}-${mm}-`;
-    dailyMap.forEach((profit, key) => {
-      if (key.startsWith(prefix)) total += profit;
+  // The swipeable range runs from the earliest month that has a bet through the
+  // latest, always including the current month even on a brand new install.
+  const months = useMemo(() => {
+    let min = todayId;
+    let max = todayId;
+    bets.forEach(b => {
+      const d = new Date(b.date);
+      if (isNaN(d.getTime())) return;
+      const id = monthId(d.getFullYear(), d.getMonth());
+      if (id < min) min = id;
+      if (id > max) max = id;
     });
-    return total;
-  }, [dailyMap, year, month]);
+    const out: number[] = [];
+    for (let id = min; id <= max; id++) out.push(id);
+    return out;
+  }, [bets, todayId]);
 
-  const prevMonth = useCallback(() => {
-    setSlideDir(-1);
-    if (month === 0) { setMonth(11); setYear(y => y - 1); }
-    else setMonth(m => m - 1);
-  }, [month]);
+  const years = useMemo(() => {
+    const first = yearOf(months[0]);
+    const last = yearOf(months[months.length - 1]);
+    const out: number[] = [];
+    for (let y = first; y <= last; y++) out.push(y);
+    return out;
+  }, [months]);
 
-  const nextMonth = useCallback(() => {
-    setSlideDir(1);
-    if (month === 11) { setMonth(0); setYear(y => y + 1); }
-    else setMonth(m => m + 1);
-  }, [month]);
+  // Track the month itself rather than its position, so adding an older bet
+  // (which prepends months) doesn't silently slide the view to a different one.
+  const [activeId, setActiveId] = useState(todayId);
+  const index = useMemo(() => {
+    const i = months.indexOf(activeId);
+    return i < 0 ? Math.max(0, months.length - 1) : i;
+  }, [months, activeId]);
 
+  const activeYear = yearOf(activeId);
+  const yearIndex = useMemo(() => {
+    const i = years.indexOf(activeYear);
+    return i < 0 ? Math.max(0, years.length - 1) : i;
+  }, [years, activeYear]);
+
+  // Keep the scroll position pinned to the active month when the range changes.
   useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
+    if (viewMode === 'month' && index >= 0 && index < months.length) {
+      monthListRef.current?.scrollToIndex({ index, animated: false });
     }
-    gridAnim.setValue(0);
-    Animated.timing(gridAnim, {
-      toValue: 1,
-      duration: 250,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [year, month, gridAnim]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [months.length]);
 
-  const gridTranslateX = gridAnim.interpolate({ inputRange: [0, 1], outputRange: [24 * slideDir, 0] });
+  const goToIndex = useCallback((i: number) => {
+    if (i < 0 || i >= months.length) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveId(months[i]);
+    monthListRef.current?.scrollToIndex({ index: i, animated: true });
+  }, [months]);
 
-  const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
+  const goToYearIndex = useCallback((i: number) => {
+    if (i < 0 || i >= years.length) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Keep the same month-of-year where that month exists in range, so stepping
+    // years doesn't also jump you to January.
+    const target = monthId(years[i], monthOf(activeId));
+    setActiveId(months.includes(target) ? target : monthId(years[i], 0));
+    yearListRef.current?.scrollToIndex({ index: i, animated: true });
+  }, [years, months, activeId]);
+
+  const handleMonthMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / PAGE_W);
+    const id = months[i];
+    if (id !== undefined && id !== activeId) {
+      setActiveId(id);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [months, activeId]);
+
+  const handleYearMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / PAGE_W);
+    const y = years[i];
+    if (y !== undefined && y !== activeYear) {
+      const target = monthId(y, monthOf(activeId));
+      setActiveId(months.includes(target) ? target : monthId(y, 0));
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [years, activeYear, activeId, months]);
+
+  // Stats for whatever period the header is describing.
+  const periodStats = useMemo(() => {
+    const y = yearOf(activeId);
+    const m = monthOf(activeId);
+    let net = 0, wins = 0, losses = 0, pushes = 0, settled = 0, staked = 0, pending = 0;
+    bets.forEach(b => {
+      const d = new Date(b.date);
+      if (isNaN(d.getTime())) return;
+      if (d.getFullYear() !== y) return;
+      if (viewMode === 'month' && d.getMonth() !== m) return;
+      if (b.status === 'pending') { pending++; return; }
+      settled++;
+      net += b.profit;
+      if (!b.isFreeBet) staked += b.amount;
+      if (b.status === 'win') wins++;
+      else if (b.status === 'loss') losses++;
+      else pushes++;
+    });
+    return { net, wins, losses, pushes, settled, staked, pending, roi: staked > 0 ? (net / staked) * 100 : 0 };
+  }, [bets, activeId, viewMode]);
 
   const formatAmount = useCallback((amount: number) => {
     if (trackingMode === 'units') {
@@ -286,102 +706,183 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     return `${sign}$${abs.toFixed(2)}`;
   }, [trackingMode, unitSize]);
 
-  const isMonthZero = monthTotal === 0;
-  const isMonthPositive = monthTotal > 0;
+  const handleDayPress = useCallback((key: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // The nonce makes each tap a distinct param set, so tapping the same day
+    // twice still re-applies the filter after it has been cleared.
+    router.push({ pathname: '/bets', params: { date: key, n: String(Date.now()) } } as never);
+  }, []);
 
-  const weeks: (number | null)[][] = [];
-  for (let i = 0; i < calendarDays.length; i += 7) {
-    weeks.push(calendarDays.slice(i, i + 7));
-  }
+  const handleDayLongPress = useCallback((key: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const [y, m, d] = key.split('-').map(Number);
+    requestAddBet(new Date(y, m - 1, d, 12, 0, 0, 0).toISOString());
+  }, [requestAddBet]);
+
+  const handleMiniMonthPress = useCallback((id: number) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveId(id);
+    setViewMode('month');
+    const i = months.indexOf(id);
+    if (i >= 0) {
+      requestAnimationFrame(() => monthListRef.current?.scrollToIndex({ index: i, animated: false }));
+    }
+  }, [months]);
+
+  const renderMonth = useCallback(({ item }: { item: number }) => (
+    <MonthPage
+      id={item}
+      dailyMap={dailyMap}
+      betDays={betDays}
+      allBetDays={allBetDays}
+      pendingDays={pendingDays}
+      todayKey={todayKey}
+      styles={styles}
+      C={Colors}
+      isDark={isDark}
+      formatAmount={formatAmount}
+      onDayPress={handleDayPress}
+      onDayLongPress={handleDayLongPress}
+    />
+  ), [dailyMap, betDays, allBetDays, pendingDays, todayKey, styles, Colors, isDark, formatAmount, handleDayPress, handleDayLongPress]);
+
+  const renderYear = useCallback(({ item }: { item: number }) => (
+    <YearPage
+      year={item}
+      dailyMap={dailyMap}
+      todayKey={todayKey}
+      todayMonth={today.getMonth()}
+      todayYear={today.getFullYear()}
+      styles={styles}
+      C={Colors}
+      isDark={isDark}
+      onMonthPress={handleMiniMonthPress}
+    />
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [dailyMap, todayKey, styles, Colors, isDark, handleMiniMonthPress]);
+
+  const getItemLayout = useCallback((_: ArrayLike<number> | null | undefined, i: number) => ({
+    length: PAGE_W,
+    offset: PAGE_W * i,
+    index: i,
+  }), []);
+
+  const isYear = YEAR_VIEW && viewMode === 'year';
+  const net = periodStats.net;
+  const isZeroNet = net === 0;
+  const isPositive = net > 0;
+  const atStart = isYear ? yearIndex <= 0 : index <= 0;
+  const atEnd = isYear ? yearIndex >= years.length - 1 : index >= months.length - 1;
+  const offToday = activeId !== todayId;
+
+  const metaLine = periodStats.settled > 0
+    ? `${periodStats.wins}-${periodStats.losses}${periodStats.pushes > 0 ? `-${periodStats.pushes}` : ''}`
+      + (periodStats.staked > 0 ? ` · ${periodStats.roi >= 0 ? '+' : ''}${periodStats.roi.toFixed(1)}% ROI` : '')
+      + (periodStats.pending > 0 ? ` · ${periodStats.pending} open` : '')
+    : periodStats.pending > 0
+      ? `${periodStats.pending} open bet${periodStats.pending === 1 ? '' : 's'}`
+      : 'No bets';
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={prevMonth} style={styles.navBtn} testID="cal-prev">
+        <TouchableOpacity
+          onPress={() => (isYear ? goToYearIndex(yearIndex - 1) : goToIndex(index - 1))}
+          style={[styles.navBtn, atStart && styles.navBtnDisabled]}
+          disabled={atStart}
+          testID="cal-prev"
+        >
           <ChevronLeft size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.monthLabel}>{MONTHS[month]} {year}</Text>
+
+        <TouchableOpacity
+          style={styles.headerCenter}
+          onPress={() => (isYear ? goToYearIndex(years.indexOf(today.getFullYear())) : goToIndex(months.indexOf(todayId)))}
+          disabled={!offToday}
+          activeOpacity={0.6}
+          testID="cal-period-label"
+        >
+          <Text style={styles.monthLabel}>
+            {isYear ? activeYear : `${MONTHS[monthOf(activeId)]} ${yearOf(activeId)}`}
+          </Text>
           <AnimatedNumber
-            style={[styles.monthTotal, { color: isMonthZero ? Colors.textMuted : isMonthPositive ? Colors.win : Colors.loss }]}
-            value={monthTotal}
+            style={[styles.monthTotal, { color: isZeroNet ? Colors.textMuted : isPositive ? Colors.win : Colors.loss }]}
+            value={net}
             format={formatMonthTotal}
           />
-        </View>
-        <TouchableOpacity onPress={nextMonth} style={styles.navBtn} testID="cal-next">
+          <Text style={styles.monthMeta} numberOfLines={1}>{metaLine}</Text>
+          {offToday && <Text style={styles.todayHint}>Back to today</Text>}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => (isYear ? goToYearIndex(yearIndex + 1) : goToIndex(index + 1))}
+          style={[styles.navBtn, atEnd && styles.navBtnDisabled]}
+          disabled={atEnd}
+          testID="cal-next"
+        >
           <ChevronRight size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
-      <Animated.View style={{ opacity: gridAnim, transform: [{ translateX: gridTranslateX }] }}>
-      <View style={styles.dayHeaderRow}>
-        {DAYS.map(d => (
-          <View key={d} style={styles.dayHeaderCell}>
-            <Text style={styles.dayHeaderText}>{d}</Text>
-          </View>
-        ))}
-      </View>
+      {YEAR_VIEW && (
+        <TouchableOpacity
+          style={styles.modeBtn}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setViewMode(v => (v === 'month' ? 'year' : 'month'));
+          }}
+          hitSlop={8}
+          testID="cal-view-toggle"
+        >
+          {viewMode === 'month'
+            ? <LayoutGrid size={15} color={Colors.textMuted} />
+            : <CalendarDays size={15} color={Colors.textMuted} />}
+        </TouchableOpacity>
+      )}
 
-      {weeks.map((week, wi) => (
-        <View key={wi} style={styles.weekRow}>
-          {week.map((day, di) => {
-            if (day === null) {
-              return <View key={di} style={styles.emptyCell} />;
-            }
-            const key = toDateKey(year, month, day);
-            const profit = dailyMap.get(key);
-            const isToday = key === todayKey;
-            const hasBets = betDays.has(key);
-            const hasProfit = profit !== undefined;
-            const isWin = hasProfit && profit! > 0;
-            const isLoss = hasProfit && profit! < 0;
-            const isZero = hasBets && hasProfit && profit === 0;
-
-            return (
-              <View
-                key={di}
-                testID={`cal-day-${key}`}
-                style={[
-                  styles.cell,
-                  isToday && styles.todayCell,
-                  isWin && styles.winCell,
-                  isLoss && styles.lossCell,
-                  isZero && styles.zeroCell,
-                ]}
-              >
-                <Text style={[
-                  styles.dayNum,
-                  isToday && styles.todayDayNum,
-                  isWin && styles.winDayNum,
-                  isLoss && styles.lossDayNum,
-                  isZero && styles.zeroDayNum,
-                ]}>
-                  {day}
-                </Text>
-                {isZero && (
-                  <View style={styles.profitCenter}>
-                    <Text style={styles.zeroProfitText} numberOfLines={1} adjustsFontSizeToFit>
-                      {formatAmount(0)}
-                    </Text>
-                  </View>
-                )}
-                {hasProfit && !isZero && (
-                  <View style={styles.profitCenter}>
-                    <Text style={[
-                      styles.profitText,
-                      isWin && styles.winProfitText,
-                      isLoss && styles.lossProfitText,
-                    ]} numberOfLines={1} adjustsFontSizeToFit>
-                      {formatAmount(profit!)}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      ))}
-      </Animated.View>
+      {isYear ? (
+        <FlatList
+          ref={yearListRef}
+          data={years}
+          keyExtractor={y => `y${y}`}
+          renderItem={renderYear}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          getItemLayout={getItemLayout}
+          initialScrollIndex={yearIndex}
+          onMomentumScrollEnd={handleYearMomentumEnd}
+          initialNumToRender={1}
+          windowSize={3}
+          removeClippedSubviews={false}
+          onScrollToIndexFailed={({ index: i }) => {
+            requestAnimationFrame(() => yearListRef.current?.scrollToOffset({ offset: PAGE_W * i, animated: false }));
+          }}
+          testID="cal-year-carousel"
+        />
+      ) : (
+        <FlatList
+          ref={monthListRef}
+          data={months}
+          keyExtractor={id => String(id)}
+          renderItem={renderMonth}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          getItemLayout={getItemLayout}
+          initialScrollIndex={index}
+          onMomentumScrollEnd={handleMonthMomentumEnd}
+          initialNumToRender={1}
+          windowSize={3}
+          removeClippedSubviews={false}
+          // A page can only ever land on an exact multiple of PAGE_W, but guard
+          // anyway so a failed initial scroll can't leave the card blank.
+          onScrollToIndexFailed={({ index: i }) => {
+            requestAnimationFrame(() => monthListRef.current?.scrollToOffset({ offset: PAGE_W * i, animated: false }));
+          }}
+          testID="cal-month-carousel"
+        />
+      )}
     </View>
   );
 }
