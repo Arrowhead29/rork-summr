@@ -42,7 +42,9 @@ function migrateBet(raw: Record<string, unknown>): Bet {
   const toWin = toWinRaw > 0 ? toWinRaw : calculateToWin(odds, amount);
 
   const rawLegs = Array.isArray(raw.parlayLegs) ? raw.parlayLegs : null;
-  const parlayLegs: ParlayLeg[] | null = rawLegs && rawLegs.length > 0
+  // A parlay is a bet with two or more legs — the same rule the Add sheet
+  // uses — so an imported bet ends up in exactly the shape an entered one has.
+  const parlayLegs: ParlayLeg[] | null = rawLegs && rawLegs.length > 1
     ? rawLegs.map((leg: unknown) => {
         const l = leg as Record<string, unknown>;
         const legStatusRaw = typeof l.status === 'string' ? l.status.toLowerCase() : '';
@@ -72,7 +74,12 @@ function migrateBet(raw: Record<string, unknown>): Bet {
     status,
     sportsbook: typeof raw.sportsbook === 'string' && raw.sportsbook ? raw.sportsbook : null,
     isFreeBet: typeof raw.isFreeBet === 'boolean' ? raw.isFreeBet : false,
-    isParlay: parlayLegs !== null && parlayLegs.length > 0,
+    // Bets saved before stakes could be part-free carry only the boolean, so
+    // a fully free one backfills to its whole stake and everything else to 0.
+    freeBetAmount: typeof raw.freeBetAmount === 'number' && isFinite(raw.freeBetAmount)
+      ? Math.max(0, Math.min(raw.freeBetAmount, amount))
+      : (raw.isFreeBet === true ? amount : 0),
+    isParlay: parlayLegs !== null && parlayLegs.length > 1,
     parlayLegs,
     note: typeof raw.note === 'string' && raw.note ? raw.note : null,
     date,

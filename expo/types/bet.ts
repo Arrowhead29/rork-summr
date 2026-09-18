@@ -30,12 +30,19 @@ export interface Bet {
   parlayLegs: ParlayLeg[] | null;
   note: string | null;
   isFreeBet: boolean;
+  /**
+   * How much of `amount` came from a free or bonus bet. 0 for an ordinary
+   * wager, equal to `amount` for a fully free one, and anything between for a
+   * stake that mixed cash with a promo. Only the cash part is ever at risk.
+   */
+  freeBetAmount: number;
   date: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export type DefaultTab = 'dashboard' | 'bets';
+/** Listed in tab-bar order, which is the order the picker shows them in. */
+export type DefaultTab = 'dashboard' | 'bets' | 'promos' | 'stats';
 
 export interface AppSettings {
   trackingMode: TrackingMode;

@@ -36,9 +36,18 @@ function rangeCutoff(key: RangeKey): Date | null {
   if (key === 'YTD') return new Date(now.getFullYear(), 0, 1);
   if (key === 'ALL') return null;
   const months = key === '1M' ? 1 : key === '3M' ? 3 : 6;
-  const cutoff = new Date(startOfToday);
-  cutoff.setMonth(cutoff.getMonth() - months);
-  return cutoff;
+  // setMonth overflows when today's day-of-month doesn't exist in the target
+  // month — on 31 March, "1 month back" becomes 31 February, which normalizes
+  // forward to 3 March and silently shortens the window. Clamp to the last day
+  // of the target month instead.
+  const targetYear = startOfToday.getFullYear();
+  const targetMonth = startOfToday.getMonth() - months;
+  const lastDayOfTarget = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return new Date(
+    targetYear,
+    targetMonth,
+    Math.min(startOfToday.getDate(), lastDayOfTarget)
+  );
 }
 
 function formatAxisValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {

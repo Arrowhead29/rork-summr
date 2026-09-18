@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, GripVertical } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
@@ -11,11 +11,6 @@ import { ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
-
-// Vertical gap between saved leg rows, and the row height to assume until a row
-// has actually reported its own via onLayout.
-const LEG_GAP = 10;
-const LEG_HEIGHT_FALLBACK = 62;
 
 interface AddBetSheetProps {
   visible: boolean;
@@ -160,6 +155,19 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     halfInput: {
       flex: 1,
     },
+    freeAmountRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 10,
+    },
+    freeAmountInput: {
+      width: 120,
+    },
+    freeAmountHint: {
+      flex: 1,
+      color: C.textMuted,
+      fontSize: 12,
+    },
     freeBetRow: {
       alignItems: 'center',
     },
@@ -228,27 +236,21 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderWidth: 1,
       borderColor: 'transparent',
     },
-    savedLegDragging: {
-      opacity: 0.45,
-      borderColor: C.gradientTeal,
-      borderStyle: 'dashed' as const,
-    },
-    savedLegDropTarget: {
-      borderColor: C.gradientTeal,
-      backgroundColor: C.gradientTeal + '12',
-    },
-    dropIndicator: {
-      height: 2,
-      backgroundColor: C.gradientTeal,
-      borderRadius: 1,
-      marginVertical: 4,
-      marginHorizontal: 4,
-    },
-    grabHandle: {
+    legArrowCol: {
+      gap: 2,
       paddingRight: 10,
-      paddingVertical: 4,
       justifyContent: 'center',
+    },
+    legArrowBtn: {
+      width: 24,
+      height: 20,
+      borderRadius: 6,
       alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: C.cardLight,
+    },
+    legArrowBtnDisabled: {
+      opacity: 0.35,
     },
     savedLegInfo: {
       flex: 1,
@@ -451,24 +453,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center' as const,
       alignSelf: 'stretch' as const,
     },
-    ghostLegCard: {
-      position: 'absolute' as const,
-      left: 20,
-      right: 20,
-      zIndex: 999,
-      elevation: 12,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.35,
-      shadowRadius: 12,
-      opacity: 0.92,
-      backgroundColor: C.card,
-      borderRadius: 10,
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
-    },
     dateCellActive: {
       backgroundColor: C.gradientTeal + '20',
     },
@@ -504,6 +488,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [sports, setSports] = useState<string[]>([]);
   const [leagues, setLeagues] = useState<string[]>([]);
   const [isFreeBet, setIsFreeBet] = useState(false);
+  // The bonus slice of the stake, as typed. Empty means "all of it".
+  const [freeAmount, setFreeAmount] = useState('');
   const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
   const [stake, setStake] = useState('');
@@ -511,29 +497,13 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [note, setNote] = useState('');
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
-  const [scrollEnabled, setScrollEnabled] = useState(true);
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
   const prevDayCountRef = useRef(0);
   const columnHeightRef = useRef<number>(252);
   const cellHeightRef = useRef<number>(42);
-  const [dragFrom, setDragFrom] = useState(-1);
-  const [dragTo, setDragTo] = useState(-1);
-  const dragFromRef = useRef(-1);
-  const dragToRef = useRef(-1);
-  const [ghostLegTop, setGhostLegTop] = useState(0);
-  const [draggingLegObj, setDraggingLegObj] = useState<BetLeg | null>(null);
-  const ghostLegY = useRef(new Animated.Value(0)).current;
-  const ghostTopRef = useRef(0);
-  const legViewRefsMap = useRef<Map<string, View | null>>(new Map());
   const legEnterAnimsMap = useRef<Map<string, Animated.Value>>(new Map());
-  // Pan responders have to outlive the re-renders a drag causes — see
-  // getSavedLegPanResponder below.
-  const legPRCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
-  // Measured from a rendered row so the drop index stays right at any font size.
-  const legRowHeightRef = useRef(0);
-  const dragStartScrollRef = useRef(0);
 
   const getLegEnterAnim = useCallback((id: string, isNew: boolean): Animated.Value => {
     if (!legEnterAnimsMap.current.has(id)) {
@@ -551,133 +521,25 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     return legEnterAnimsMap.current.get(id)!;
   }, []);
   const sheetRef = useRef<View | null>(null);
-  const sheetTopRef = useRef(0);
   const addBetScrollRef = useRef<ScrollView>(null);
-  const addBetScrollOffsetRef = useRef(0);
-  const addBetContainerHeightRef = useRef(0);
-  const addBetAutoScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const addBetAutoScrollDirRef = useRef<'up' | 'down' | null>(null);
-  const addBetAutoScrollSpeedRef = useRef(5);
 
-  const clearAddBetAutoScroll = useCallback(() => {
-    addBetAutoScrollDirRef.current = null;
-    if (addBetAutoScrollIntervalRef.current) {
-      clearInterval(addBetAutoScrollIntervalRef.current);
-      addBetAutoScrollIntervalRef.current = null;
-    }
-  }, []);
-
-  const startAddBetAutoScroll = useCallback((direction: 'up' | 'down', speed: number) => {
-    addBetAutoScrollDirRef.current = direction;
-    addBetAutoScrollSpeedRef.current = speed;
-    if (addBetAutoScrollIntervalRef.current) return;
-    addBetAutoScrollIntervalRef.current = setInterval(() => {
-      const dir = addBetAutoScrollDirRef.current;
-      if (!dir) return;
-      const spd = addBetAutoScrollSpeedRef.current;
-      const current = addBetScrollOffsetRef.current;
-      const next = dir === 'up' ? Math.max(0, current - spd) : current + spd;
-      addBetScrollRef.current?.scrollTo({ y: next, animated: false });
-      addBetScrollOffsetRef.current = next;
-    }, 16);
-  }, []);
-
-  // Dragging updates state on every step, which re-renders the list. If a fresh
-  // PanResponder were built on each of those renders, the row would be handed a
-  // responder that was never granted the gesture, so gestureState.dy would reset
-  // to zero and the drag would stop tracking the finger — which is why the grab
-  // handles looked draggable but did nothing. Cache the responder per leg and
-  // position (the same approach the bets list uses) and drop the cache when the
-  // gesture ends, so the next drag picks up fresh indices.
-  const getSavedLegPanResponder = useCallback((savedIdx: number, totalSaved: number, legId: string, legObj: BetLeg) => {
-    const key = `${legId}:${savedIdx}:${totalSaved}`;
-    const cached = legPRCacheRef.current.get(key);
-    if (cached) return cached;
-
-    const endDrag = () => {
-      clearAddBetAutoScroll();
-      dragFromRef.current = -1;
-      dragToRef.current = -1;
-      legPRCacheRef.current.clear();
-      setDragFrom(-1);
-      setDragTo(-1);
-      setScrollEnabled(true);
-      setDraggingLegObj(null);
-    };
-
-    const pr = PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        dragFromRef.current = savedIdx;
-        dragToRef.current = savedIdx;
-        dragStartScrollRef.current = addBetScrollOffsetRef.current;
-        setDragFrom(savedIdx);
-        setDragTo(savedIdx);
-        setScrollEnabled(false);
-        ghostLegY.setValue(0);
-        const legView = legViewRefsMap.current.get(legId);
-        if (legView) {
-          legView.measureInWindow((_x, y) => {
-            const top = y - sheetTopRef.current;
-            ghostTopRef.current = top;
-            setGhostLegTop(top);
-            setDraggingLegObj(legObj);
-          });
-        }
-      },
-      onPanResponderMove: (_, gestureState) => {
-        ghostLegY.setValue(gestureState.dy);
-        const legHeight = (legRowHeightRef.current || LEG_HEIGHT_FALLBACK) + LEG_GAP;
-        // Auto-scrolling moves the rows under a finger that hasn't moved, so the
-        // distance travelled is the gesture plus however far the list scrolled.
-        const scrolled = addBetScrollOffsetRef.current - dragStartScrollRef.current;
-        const delta = Math.round((gestureState.dy + scrolled) / legHeight);
-        const newTo = Math.max(0, Math.min(totalSaved - 1, savedIdx + delta));
-        if (newTo !== dragToRef.current) {
-          dragToRef.current = newTo;
-          setDragTo(newTo);
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-        const ghostAbsY = ghostTopRef.current + gestureState.dy;
-        const SCROLL_ZONE = 80;
-        const containerH = addBetContainerHeightRef.current;
-        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -legHeight) {
-          const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
-          startAddBetAutoScroll('up', Math.max(3, Math.ceil(proximity * 14)));
-        } else if (containerH > 0 && ghostAbsY + legHeight > containerH - SCROLL_ZONE) {
-          const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
-          const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
-          startAddBetAutoScroll('down', Math.max(3, Math.ceil(proximity * 14)));
-        } else {
-          clearAddBetAutoScroll();
-        }
-      },
-      onPanResponderRelease: () => {
-        const from = dragFromRef.current;
-        const to = dragToRef.current;
-        if (from >= 0 && to >= 0 && from !== to) {
-          setLegs(prev => {
-            const saved = prev.filter(l => l.saved);
-            const unsaved = prev.filter(l => !l.saved);
-            const newSaved = [...saved];
-            const [removed] = newSaved.splice(from, 1);
-            newSaved.splice(to, 0, removed);
-            return [...newSaved, ...unsaved];
-          });
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-        endDrag();
-      },
-      onPanResponderTerminate: endDrag,
+  /**
+   * Moves one saved leg a single slot. Unsaved legs always sit at the end, so
+   * only the saved block is reordered and the rest is reattached after it.
+   */
+  const moveLeg = useCallback((savedIdx: number, direction: -1 | 1) => {
+    setLegs(prev => {
+      const saved = prev.filter(l => l.saved);
+      const unsaved = prev.filter(l => !l.saved);
+      const toIdx = savedIdx + direction;
+      if (toIdx < 0 || toIdx >= saved.length) return prev;
+      const newSaved = [...saved];
+      const [moved] = newSaved.splice(savedIdx, 1);
+      newSaved.splice(toIdx, 0, moved);
+      return [...newSaved, ...unsaved];
     });
-
-    legPRCacheRef.current.set(key, pr);
-    return pr;
-  }, [ghostLegY, clearAddBetAutoScroll, startAddBetAutoScroll]);
-
-  useEffect(() => () => { clearAddBetAutoScroll(); }, [clearAddBetAutoScroll]);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, []);
 
   const resetForm = useCallback(() => {
     const seeded = initialDate ? new Date(initialDate) : null;
@@ -686,8 +548,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setSports([]);
     setLeagues([]);
     setIsFreeBet(false);
+    setFreeAmount('');
     legEnterAnimsMap.current.clear();
-    legPRCacheRef.current.clear();
     setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
@@ -716,6 +578,27 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
     ]).start(() => { onClose(); });
   }, [slideAnim, backdropAnim, screenHeight, onClose]);
+
+
+  /**
+   * The bonus slice of the stake, clamped to it. An empty box means the whole
+   * stake is free, which is what toggling Free Bet on sets up by default.
+   */
+  const stakeNum = parseFloat(stake) || 0;
+  const freeBetAmount = useMemo(() => {
+    if (!isFreeBet) return 0;
+    const typed = freeAmount.trim();
+    if (typed === '') return stakeNum;
+    const n = parseFloat(typed);
+    if (isNaN(n) || n <= 0) return 0;
+    return Math.min(n, stakeNum);
+  }, [isFreeBet, freeAmount, stakeNum]);
+
+  const freeAmountHint = useMemo(() => {
+    if (stakeNum <= 0) return 'Enter your risk first';
+    if (freeBetAmount >= stakeNum) return 'Whole stake is free';
+    return `$${(stakeNum - freeBetAmount).toFixed(2)} of your own at risk`;
+  }, [stakeNum, freeBetAmount]);
 
   const calculatedOdds = useMemo(() => {
     const s = parseFloat(stake);
@@ -752,13 +635,14 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
       note: note || null,
-      isFreeBet,
+      isFreeBet: freeBetAmount >= stakeNum && stakeNum > 0,
+      freeBetAmount,
       isParlay,
       parlayLegs,
       date: placedDate.toISOString(),
     });
     handleClose();
-  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, placedDate, canAddBet, addBet, handleClose]);
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -968,7 +852,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
         <Animated.View
           ref={(v: View | null) => { sheetRef.current = v; }}
-          onLayout={() => { sheetRef.current?.measureInWindow((_x, y) => { sheetTopRef.current = y; }); }}
           style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}
         >
           <View style={styles.handleBar} />
@@ -985,10 +868,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            scrollEnabled={scrollEnabled}
-            onScroll={e => { addBetScrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
-            scrollEventThrottle={16}
-            onLayout={e => { addBetContainerHeightRef.current = e.nativeEvent.layout.height; }}
           >
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
@@ -1037,24 +916,38 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                     );
                   }
                   const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                  const panResponder = getSavedLegPanResponder(savedIdx, savedLegs.length, leg.id, leg);
-                  const isDragging = dragFrom === savedIdx && dragFrom >= 0;
-                  const isDropTarget = dragTo === savedIdx && dragFrom >= 0 && dragFrom !== dragTo;
+                  const isFirstLeg = savedIdx === 0;
+                  const isLastLeg = savedIdx === savedLegs.length - 1;
+                  const showReorder = savedLegs.length > 1;
                   return (
                     <Animated.View
                       key={leg.id}
                       style={[{ marginBottom: 10 }, enterStyle]}
-                      ref={(v: View | null) => { legViewRefsMap.current.set(leg.id, v); }}
                       collapsable={false}
                     >
-                      {isDropTarget && savedIdx < dragFrom && <View style={styles.dropIndicator} />}
-                      <View
-                        style={[styles.savedLegRow, isDragging && styles.savedLegDragging, isDropTarget && styles.savedLegDropTarget]}
-                        onLayout={e => { if (dragFromRef.current < 0) legRowHeightRef.current = e.nativeEvent.layout.height; }}
-                      >
-                        <View {...panResponder.panHandlers} style={styles.grabHandle}>
-                          <GripVertical size={18} color={isDragging ? Colors.gradientTeal : Colors.textMuted} />
-                        </View>
+                      <View style={styles.savedLegRow}>
+                        {showReorder && (
+                          <View style={styles.legArrowCol}>
+                            <Pressable
+                              onPress={() => moveLeg(savedIdx, -1)}
+                              disabled={isFirstLeg}
+                              hitSlop={6}
+                              style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                              testID={`leg-up-${leg.id}`}
+                            >
+                              <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                            </Pressable>
+                            <Pressable
+                              onPress={() => moveLeg(savedIdx, 1)}
+                              disabled={isLastLeg}
+                              hitSlop={6}
+                              style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                              testID={`leg-down-${leg.id}`}
+                            >
+                              <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                            </Pressable>
+                          </View>
+                        )}
                         <View style={styles.savedLegInfo}>
                           <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
                           <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
@@ -1068,7 +961,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                           </Pressable>
                         </View>
                       </View>
-                      {isDropTarget && savedIdx > dragFrom && <View style={styles.dropIndicator} />}
                     </Animated.View>
                   );
                 });
@@ -1084,12 +976,34 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             <View style={[styles.freeBetRow, styles.fieldGap]}>
               <Pressable
                 style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
-                onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsFreeBet(!isFreeBet); }}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  const next = !isFreeBet;
+                  setIsFreeBet(next);
+                  // Blank means the whole stake, so "this one's on the house" is
+                  // one tap and a mixed stake is one edit.
+                  setFreeAmount('');
+                }}
                 testID="free-bet-toggle"
               >
                 <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
               </Pressable>
             </View>
+
+            {isFreeBet && (
+              <View style={[styles.freeAmountRow, styles.fieldGap]}>
+                <TextInput
+                  style={[styles.input, styles.freeAmountInput]}
+                  value={freeAmount}
+                  onChangeText={setFreeAmount}
+                  placeholder="Bonus ($)"
+                  placeholderTextColor={Colors.placeholder}
+                  keyboardType="numeric"
+                  testID="free-amount-input"
+                />
+                <Text style={styles.freeAmountHint}>{freeAmountHint}</Text>
+              </View>
+            )}
 
             <View style={[styles.row, styles.fieldGap]}>
               <View style={styles.halfInput}>
@@ -1116,20 +1030,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             </View>
           </ScrollView>
 
-          {draggingLegObj && (
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.ghostLegCard, { top: ghostLegTop, transform: [{ translateY: ghostLegY }] }]}
-            >
-              <View style={styles.grabHandle}>
-                <GripVertical size={18} color={Colors.gradientTeal} />
-              </View>
-              <View style={styles.savedLegInfo}>
-                <Text style={styles.savedLegTeam} numberOfLines={1}>{draggingLegObj.team || 'No Team'}</Text>
-                <Text style={styles.savedLegType} numberOfLines={1}>{draggingLegObj.betType || 'No Bet Type'}</Text>
-              </View>
-            </Animated.View>
-          )}
         </Animated.View>
       </KeyboardAvoidingView>
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react';
+import React, { useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Dimensions, Image } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,8 +12,6 @@ import {
   calculateROI,
   calculateWinRate,
   getProfitOverTime,
-  getBreakdown,
-  getDistribution,
   getTodayProfit,
   getOpenWagers,
   getPotentialPayout,
@@ -24,17 +22,10 @@ import {
 import StatCard from '@/components/StatCard';
 import AnimatedNumber from '@/components/AnimatedNumber';
 import LineChart from '@/components/charts/LineChart';
-import BarChart from '@/components/charts/BarChart';
-import DonutChart from '@/components/charts/DonutChart';
 import ProfitCalendar from '@/components/ProfitCalendar';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
-const CAROUSEL_W = SCREEN_W - 32;
-const CAROUSEL_CHART_W = CAROUSEL_W - 36;
-// Taller than it used to be to make room for the rotated category labels and
-// the metric/sort controls above the bars.
-const BAR_CHART_H = 230;
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -180,134 +171,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       justifyContent: 'center' as const,
       width: '100%' as const,
     },
-    barChartMargin: {
-      marginTop: 12,
-    },
-    carouselOuterWrapper: {
-      marginBottom: 12,
-      overflow: 'visible' as const,
-    },
-    carouselCard: {
-      backgroundColor: C.card,
-      borderRadius: 18,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : { ...Shadows.card }),
-    },
-    carouselSlide: {
-      width: CAROUSEL_W,
-      padding: 18,
-    },
-    carouselDotsRow: {
-      flexDirection: 'row' as const,
-      justifyContent: 'center' as const,
-      alignItems: 'center' as const,
-      gap: 6,
-      paddingTop: 10,
-      marginBottom: 0,
-    },
-    dot: {
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: C.border,
-    },
-    dotActive: {
-      backgroundColor: C.gradientTeal,
-    },
   });
 }
 
-interface CarouselSlide {
-  title: string;
-  /**
-   * A function form receives whether this slide is the one on screen, letting a
-   * chart replay its entry animation when the user swipes to it.
-   */
-  content: React.ReactNode | ((active: boolean) => React.ReactNode);
-}
 
-function CarouselChartCard({ slides }: { slides: CarouselSlide[] }) {
-  const Colors = useColors();
-  const isDark = useIsDark();
-  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
-  const isJumping = useRef(false);
-
-  const extendedSlides = useMemo(
-    () => [slides[slides.length - 1], ...slides, slides[0]],
-    [slides]
-  );
-
-  useEffect(() => {
-    setTimeout(() => {
-      scrollRef.current?.scrollTo({ x: CAROUSEL_W, animated: false });
-    }, 0);
-  }, []);
-
-  const handleMomentumScrollEnd = useCallback(
-    (e: { nativeEvent: { contentOffset: { x: number } } }) => {
-      if (isJumping.current) return;
-      const rawIndex = Math.round(e.nativeEvent.contentOffset.x / CAROUSEL_W);
-
-      if (rawIndex === 0) {
-        isJumping.current = true;
-        const jumpTo = slides.length;
-        setActiveIndex(slides.length - 1);
-        scrollRef.current?.scrollTo({ x: jumpTo * CAROUSEL_W, animated: false });
-        setTimeout(() => { isJumping.current = false; }, 50);
-      } else if (rawIndex === extendedSlides.length - 1) {
-        isJumping.current = true;
-        setActiveIndex(0);
-        scrollRef.current?.scrollTo({ x: CAROUSEL_W, animated: false });
-        setTimeout(() => { isJumping.current = false; }, 50);
-      } else {
-        setActiveIndex(rawIndex - 1);
-      }
-    },
-    [slides.length, extendedSlides.length]
-  );
-
-  return (
-    <View style={styles.carouselOuterWrapper}>
-      <View style={styles.carouselCard}>
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={16}
-            decelerationRate="fast"
-            onMomentumScrollEnd={handleMomentumScrollEnd}
-          >
-            {extendedSlides.map((slide, i) => {
-              // extendedSlides is [last, ...slides, first] for the wrap-around,
-              // so shift by one to get the real slide this copy stands for.
-              const realIndex = (i - 1 + slides.length) % slides.length;
-              return (
-                <View key={i} style={styles.carouselSlide}>
-                  <Text style={styles.chartTitle}>{slide.title}</Text>
-                  {typeof slide.content === 'function'
-                    ? slide.content(realIndex === activeIndex)
-                    : slide.content}
-                </View>
-              );
-            })}
-          </ScrollView>
-      </View>
-      <View style={styles.carouselDotsRow}>
-        {slides.map((_, i) => (
-          <View
-            key={i}
-            style={[
-              styles.dot,
-              { width: i === activeIndex ? 18 : 6 },
-              i === activeIndex ? styles.dotActive : null,
-            ]}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
 
 export default function DashboardScreen() {
   const { bets, settings, isLoading } = useApp();
@@ -350,9 +217,6 @@ export default function DashboardScreen() {
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
   const totalCount = useMemo(() => bets.length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
-  const leagueDistribution = useMemo(() => getDistribution(bets, b => b.league || b.sport || 'Other'), [bets]);
-  const sportDistribution = useMemo(() => getDistribution(bets, b => b.sport || 'Other'), [bets]);
-  const sportsbookDistribution = useMemo(() => getDistribution(bets, b => b.sportsbook || 'Other'), [bets]);
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -383,42 +247,7 @@ export default function DashboardScreen() {
     return formatCurrency(amount);
   };
 
-  // getBreakdown carries the record and stake behind each bar, which is what the
-  // tap-to-inspect tooltip reports alongside the profit.
-  // Not sliced here — the chart sorts the full set before taking its top bars,
-  // so "most bets" doesn't rank only the most profitable handful.
-  const toBarData = useCallback(
-    (stats: ReturnType<typeof getBreakdown>) =>
-      stats.map(s => ({
-        label: s.key,
-        value: s.profit,
-        wins: s.wins,
-        losses: s.losses,
-        pushes: s.pushes,
-        settled: s.settled,
-        staked: s.staked,
-      })),
-    []
-  );
 
-  const inspectCategory = useCallback((kind: 'league' | 'sport' | 'sportsbook', value: string) => {
-    router.push({ pathname: '/bets', params: { [kind]: value, n: String(Date.now()) } } as never);
-  }, []);
-
-  const leagueBarData = useMemo(
-    () => toBarData(getBreakdown(bets, b => b.league || b.sport || 'Other')),
-    [bets, toBarData]
-  );
-
-  const sportBarData = useMemo(
-    () => toBarData(getBreakdown(bets, b => b.sport || 'Other')),
-    [bets, toBarData]
-  );
-
-  const sportsbookBarData = useMemo(
-    () => toBarData(getBreakdown(bets.filter(b => b.sportsbook), b => b.sportsbook as string)),
-    [bets, toBarData]
-  );
 
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
@@ -530,51 +359,6 @@ export default function DashboardScreen() {
             </View>
           </View>
 
-          <CarouselChartCard
-            slides={[
-              {
-                title: 'Profit by League',
-                content: (active: boolean) => (
-                  <View style={styles.barChartMargin}>
-                    <BarChart data={leagueBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={l => inspectCategory('league', l)} />
-                  </View>
-                ),
-              },
-              {
-                title: 'Profit by Sport',
-                content: (active: boolean) => (
-                  <View style={styles.barChartMargin}>
-                    <BarChart data={sportBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={s => inspectCategory('sport', s)} />
-                  </View>
-                ),
-              },
-              {
-                title: 'Profit by Sportsbook',
-                content: (active: boolean) => (
-                  <View style={styles.barChartMargin}>
-                    <BarChart data={sportsbookBarData} width={CAROUSEL_CHART_W} height={BAR_CHART_H} trackingMode={settings.trackingMode} unitSize={settings.unitSize} active={active} onInspect={b => inspectCategory('sportsbook', b)} />
-                  </View>
-                ),
-              },
-            ]}
-          />
-
-          <CarouselChartCard
-            slides={[
-              {
-                title: 'League Distribution',
-                content: (active: boolean) => <DonutChart data={leagueDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={l => inspectCategory('league', l)} />,
-              },
-              {
-                title: 'Sport Distribution',
-                content: (active: boolean) => <DonutChart data={sportDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={s => inspectCategory('sport', s)} />,
-              },
-              {
-                title: 'Sportsbook Distribution',
-                content: (active: boolean) => <DonutChart data={sportsbookDistribution} size={180} active={active} trackingMode={settings.trackingMode} unitSize={settings.unitSize} onInspect={b => inspectCategory('sportsbook', b)} />,
-              },
-            ]}
-          />
           </Animated.View>
 
           <View style={styles.bottomSpacer} />

@@ -8,7 +8,7 @@ import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet } from '@/types/bet';
-import { toLocalDayKey } from '@/utils/calculations';
+import { toLocalDayKey, realStake } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
 
 interface Props {
@@ -669,7 +669,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
       if (b.status === 'pending') { pending++; return; }
       settled++;
       net += b.profit;
-      if (!b.isFreeBet) staked += b.amount;
+      staked += realStake(b);
       if (b.status === 'win') wins++;
       else if (b.status === 'loss') losses++;
       else pushes++;

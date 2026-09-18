@@ -8,14 +8,17 @@ import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
-import { LEAGUES, LEAGUE_TO_SPORT, SPORTSBOOKS } from '@/constants/sports';
+import { LEAGUES, SPORTSBOOKS, BUILT_IN_SPORTS, builtInLeaguesForSport } from '@/constants/sports';
 
-const SPORT_ORDER = ['Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf', 'MMA'];
+const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = BUILT_IN_SPORTS
+  .map(sport => ({ sport, leagues: builtInLeaguesForSport(sport) }))
+  .filter(g => g.leagues.length > 0);
 
-const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = SPORT_ORDER.map(sport => ({
-  sport,
-  leagues: LEAGUES.filter(l => l !== 'Other' && LEAGUE_TO_SPORT[l] === sport),
-})).filter(g => g.leagues.length > 0);
+// What this screen is able to switch on and off. Anything the user has enabled
+// that isn't in here — a league or sportsbook they added themselves — is carried
+// through untouched on save rather than being dropped.
+const BUILT_IN_LEAGUE_SET = new Set(LEAGUES.filter(l => l !== 'Other') as string[]);
+const BUILT_IN_BOOK_SET = new Set(SPORTSBOOKS.filter(s => s !== 'Other') as string[]);
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -238,6 +241,21 @@ export default function OnboardingScreen() {
   const [enabledSportsbooks, setEnabledSportsbooks] = useState<string[]>([...DEFAULT_SETTINGS.enabledSportsbooks]);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
+  // Settings load asynchronously, so the useState defaults above are only ever
+  // the first-run values. Once the stored settings arrive, seed the screen from
+  // them — otherwise replaying onboarding from Settings would show defaults and
+  // then write those defaults back over the user's real choices. Seeded once so
+  // a later settings write can't stomp selections made mid-flow.
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (isLoading || seededRef.current) return;
+    seededRef.current = true;
+    setTrackingMode(settings.trackingMode ?? DEFAULT_SETTINGS.trackingMode);
+    setUnitSize(String(settings.unitSize ?? DEFAULT_SETTINGS.unitSize));
+    setEnabledLeagues([...(settings.enabledLeagues ?? DEFAULT_SETTINGS.enabledLeagues)]);
+    setEnabledSportsbooks([...(settings.enabledSportsbooks ?? DEFAULT_SETTINGS.enabledSportsbooks)]);
+  }, [isLoading, settings]);
+
   const animateTransition = (next: number) => {
     Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start(() => {
       setStep(next);
@@ -286,11 +304,15 @@ export default function OnboardingScreen() {
       animateTransition(5);
     } else {
       const size = parseFloat(unitSize) || 25;
+      // Leagues and sportsbooks the user added themselves aren't shown on this
+      // screen, so they'd be lost if we wrote only what's selected here.
+      const ownLeagues = (settings.enabledLeagues ?? []).filter(l => !BUILT_IN_LEAGUE_SET.has(l));
+      const ownBooks = (settings.enabledSportsbooks ?? []).filter(s => !BUILT_IN_BOOK_SET.has(s));
       updateSettings({
         trackingMode,
         unitSize: size,
-        enabledLeagues,
-        enabledSportsbooks,
+        enabledLeagues: Array.from(new Set([...enabledLeagues, ...ownLeagues])),
+        enabledSportsbooks: Array.from(new Set([...enabledSportsbooks, ...ownBooks])),
         onboardingComplete: true,
       });
       router.replace('/');

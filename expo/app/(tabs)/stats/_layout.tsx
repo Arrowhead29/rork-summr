@@ -2,8 +2,9 @@ import React from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useColors } from '@/providers/ThemeProvider';
+import SettingsButton from '@/components/SettingsButton';
 
-export default function SettingsLayout() {
+export default function StatsLayout() {
   const Colors = useColors();
   return (
     <Stack
@@ -11,6 +12,7 @@ export default function SettingsLayout() {
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
+        headerRight: () => <SettingsButton />,
         headerBackground: () => (
           <View style={{ flex: 1, backgroundColor: Colors.background, borderBottomWidth: 0.5, borderBottomColor: Colors.tabBarBorder }} />
         ),

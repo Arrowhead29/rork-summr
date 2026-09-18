@@ -2,7 +2,10 @@ import { Bet } from '@/types/bet';
 
 export function calculateToWin(odds: string, stake: number): number {
   const numOdds = parseInt(odds, 10);
-  if (isNaN(numOdds)) return 0;
+  // parseInt('0') is 0, not NaN, so zero needs rejecting on its own: the
+  // negative branch would divide by it and persist Infinity onto the bet, which
+  // then poisons all-time profit and ROI permanently.
+  if (isNaN(numOdds) || numOdds === 0) return 0;
 
   if (numOdds > 0) {
     return (stake * numOdds) / 100;
@@ -11,14 +14,29 @@ export function calculateToWin(odds: string, stake: number): number {
   }
 }
 
+/**
+ * The part of a stake that is the user's own money. A free or bonus portion is
+ * not at risk, so it never counts as staked and is never lost — which is what
+ * every profit, ROI and exposure figure in the app is really asking about.
+ * Falls back to the old boolean for bets saved before stakes could be mixed.
+ */
+export function realStake(bet: Partial<Bet>): number {
+  const amount = bet.amount ?? 0;
+  const free = typeof bet.freeBetAmount === 'number'
+    ? bet.freeBetAmount
+    : (bet.isFreeBet ? amount : 0);
+  return Math.max(0, amount - Math.max(0, Math.min(free, amount)));
+}
+
 export function calculateProfit(bet: Partial<Bet>): number {
-  const { amount = 0, status = 'pending', isFreeBet = false, toWin = 0 } = bet;
+  const { status = 'pending', toWin = 0 } = bet;
 
   switch (status) {
     case 'win':
+      // Winnings only; a returned cash stake nets out of profit either way.
       return toWin;
     case 'loss':
-      return isFreeBet ? 0 : -amount;
+      return -realStake(bet);
     case 'push':
       return 0;
     case 'pending':
@@ -33,9 +51,7 @@ export function calculateTotalProfit(bets: Bet[]): number {
 
 export function calculateROI(bets: Bet[]): number {
   const settledBets = bets.filter(b => b.status !== 'pending');
-  const totalRealStake = settledBets
-    .filter(b => !b.isFreeBet)
-    .reduce((sum, b) => sum + b.amount, 0);
+  const totalRealStake = settledBets.reduce((sum, b) => sum + realStake(b), 0);
 
   if (totalRealStake === 0) return 0;
 
@@ -184,7 +200,7 @@ export function getDistribution(bets: Bet[], pick: (b: Bet) => string): Distribu
       map.set(label, slice);
     }
     slice.count += 1;
-    if (!b.isFreeBet) slice.staked += b.amount;
+    slice.staked += realStake(b);
     if (b.status !== 'pending') slice.profit += b.profit;
   });
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
@@ -202,8 +218,8 @@ export interface BreakdownStat {
 
 /**
  * Per-category totals for the breakdown charts: profit plus the record, count
- * and stake behind it, so a bar can explain itself when tapped. Staked excludes
- * free bets, matching how the rest of the app reports risk.
+ * and stake behind it, so a bar can explain itself when tapped. Staked counts
+ * only money actually at risk, so a free or bonus portion never inflates it.
  */
 export function getBreakdown(bets: Bet[], pick: (b: Bet) => string): BreakdownStat[] {
   const map = new Map<string, BreakdownStat>();
@@ -218,13 +234,52 @@ export function getBreakdown(bets: Bet[], pick: (b: Bet) => string): BreakdownSt
       }
       stat.profit += b.profit;
       stat.settled += 1;
-      if (!b.isFreeBet) stat.staked += b.amount;
+      stat.staked += realStake(b);
       if (b.status === 'win') stat.wins += 1;
       else if (b.status === 'loss') stat.losses += 1;
       else stat.pushes += 1;
     });
   return Array.from(map.values()).sort((a, b) => b.profit - a.profit);
 }
+
+/**
+ * Price bands, shortest to longest. Leg count is a poor way to group bets —
+ * it can't tell a teaser from a hail mary, or a -110 single from a longshot —
+ * but the price can, so the breakdowns bucket by what the bet actually paid.
+ */
+export const ODDS_BUCKETS = [
+  '-250 & shorter',
+  '-249 to -150',
+  '-149 to +100',
+  '+101 to +300',
+  '+301 to +800',
+  '+801 & longer',
+] as const;
+
+export function oddsBucketLabel(odds: string): string {
+  const n = parseInt(odds, 10);
+  if (isNaN(n) || n === 0) return 'Unknown';
+  if (n <= -250) return ODDS_BUCKETS[0];
+  if (n <= -150) return ODDS_BUCKETS[1];
+  if (n <= 100) return ODDS_BUCKETS[2];
+  if (n <= 300) return ODDS_BUCKETS[3];
+  if (n <= 800) return ODDS_BUCKETS[4];
+  return ODDS_BUCKETS[5];
+}
+
+/**
+ * How a bet is built, as a label. Useful next to the odds bands rather than
+ * instead of them: filter to one price range, then split by leg count to
+ * compare like with like.
+ */
+export function legCountLabel(bet: Partial<Bet>): string {
+  const n = bet.parlayLegs?.length ?? 0;
+  if (!bet.isParlay || n <= 1) return 'Single';
+  if (n >= 5) return '5+ legs';
+  return `${n} legs`;
+}
+
+export const LEG_COUNT_ORDER = ['Single', '2 legs', '3 legs', '4 legs', '5+ legs'] as const;
 
 export function getProfitByLeague(bets: Bet[]): { league: string; profit: number }[] {
   const map = new Map<string, number>();
@@ -248,8 +303,8 @@ export function getTodayProfit(bets: Bet[]): number {
 
 export function getOpenWagers(bets: Bet[]): number {
   return bets
-    .filter(b => b.status === 'pending' && !b.isFreeBet)
-    .reduce((sum, b) => sum + b.amount, 0);
+    .filter(b => b.status === 'pending')
+    .reduce((sum, b) => sum + realStake(b), 0);
 }
 
 export function getPotentialPayout(bets: Bet[]): number {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { LayoutDashboard, Ticket, Settings, Plus, Tag } from 'lucide-react-native';
+import { LayoutDashboard, Ticket, Plus, Tag, BarChart2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
@@ -78,8 +78,9 @@ function TabLayoutInner() {
   useEffect(() => {
     if (!isLoading && !hasInitialized.current) {
       hasInitialized.current = true;
-      if (settings.defaultTab === 'bets') {
-        router.replace('/bets' as never);
+      const target = settings.defaultTab;
+      if (target && target !== 'dashboard') {
+        router.replace(`/${target}` as never);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,10 +148,10 @@ function TabLayoutInner() {
           }}
         />
         <Tabs.Screen
-          name="settings"
+          name="stats"
           options={{
-            title: 'Settings',
-            tabBarIcon: ({ color, size }) => <Settings size={size} color={color} />,
+            title: 'Stats',
+            tabBarIcon: ({ color, size }) => <BarChart2 size={size} color={color} />,
           }}
         />
       </Tabs>

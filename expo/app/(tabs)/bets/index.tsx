@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket, X } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Search, Share2, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
@@ -10,11 +10,9 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-import SwipeableRow from '@/components/SwipeableRow';
 import AnimatedNumber from '@/components/AnimatedNumber';
-import { formatCurrency, formatCurrencyAbs, toLocalDayKey } from '@/utils/calculations';
-
-type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year';
+import { formatCurrency, formatCurrencyAbs, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel } from '@/utils/calculations';
+import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'All', value: 'all' },
@@ -24,47 +22,7 @@ const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
   { label: 'Open', value: 'pending' },
 ];
 
-const DATE_FILTERS: { label: string; value: DateRange }[] = [
-  { label: 'All', value: 'all' },
-  { label: 'Today', value: 'today' },
-  { label: 'Yesterday', value: 'yesterday' },
-  { label: 'Prev Week', value: 'week' },
-  { label: 'Prev Month', value: 'month' },
-  { label: 'Prev Year', value: 'year' },
-];
 
-function isInDateRange(bet: Bet, range: DateRange): boolean {
-  if (range === 'all') return true;
-  const now = new Date();
-  const betDate = new Date(bet.date);
-
-  if (range === 'today') {
-    return betDate.toDateString() === now.toDateString();
-  }
-  if (range === 'yesterday') {
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    return betDate.toDateString() === yesterday.toDateString();
-  }
-  // The remaining ranges are rolling windows measured in whole calendar days:
-  // from midnight on the cutoff day through the end of today. The upper bound
-  // keeps future-dated bets (a wager on next week's game) from falling into
-  // every range; anchoring the cutoff to midnight rather than to this instant
-  // keeps the oldest day in the window whole, instead of clipping it at
-  // whatever time of day it happens to be now.
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-  if (betDate > endOfToday) return false;
-
-  // Offsets are one short of the window size because today counts as day one:
-  // -6 spans 7 calendar days, -29 spans 30, -365 spans 366.
-  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (range === 'week') cutoff.setDate(cutoff.getDate() - 6);
-  else if (range === 'month') cutoff.setDate(cutoff.getDate() - 29);
-  else if (range === 'year') cutoff.setDate(cutoff.getDate() - 365);
-  else return true;
-
-  return betDate >= cutoff;
-}
 
 function formatGroupLabel(d: Date): string {
   const now = new Date();
@@ -141,8 +99,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 6,
       borderRadius: 8,
       backgroundColor: C.cardLight,
-      borderWidth: 1.5,
-      borderColor: C.gradientTeal,
       ...(isDark ? DarkShadows.subtle : Shadows.subtle),
     },
     reorderDoneText: {
@@ -191,6 +147,51 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     selectModeBtn: {
       padding: 8,
+    },
+    searchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: C.inputBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: Platform.OS === 'ios' ? 10 : 2,
+      marginBottom: 8,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    searchInput: {
+      flex: 1,
+      color: C.inputText,
+      fontSize: 14,
+      padding: 0,
+    },
+    searchNote: {
+      color: C.textMuted,
+      fontSize: 11,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    staleBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: C.pendingBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginBottom: 8,
+    },
+    staleText: {
+      flex: 1,
+      color: C.textPrimary,
+      fontSize: 13,
+      fontWeight: '500' as const,
+    },
+    staleAction: {
+      color: C.gradientTeal,
+      fontSize: 13,
+      fontWeight: '700' as const,
     },
     shareBar: {
       position: 'absolute' as const,
@@ -323,12 +324,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
       backgroundColor: C.card,
-      borderWidth: 1.5,
-      borderColor: C.gradientTeal,
       ...(isDark ? DarkShadows.subtle : Shadows.subtle),
     },
     arrowBtnDisabled: {
-      borderColor: C.border,
       opacity: 0.4,
     },
     noDataTopSection: {
@@ -407,8 +405,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function BetsScreen() {
-  const { bets, settings, settingsLoading, updateSettings, reorderBets, deleteBet } = useApp();
-  const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; n?: string }>();
+  const { bets, settings, settingsLoading, updateSettings, reorderBets } = useApp();
+  const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -421,9 +419,19 @@ export default function BetsScreen() {
   // Sport has no chip row of its own (the rows are by league), so a sport sent
   // from the dashboard breakdown lives here and shows as a dismissible chip.
   const [sportFilter, setSportFilter] = useState<string | null>(null);
+  // Set when a dashboard odds band is tapped through; shows as a dismissible chip.
+  const [oddsFilter, setOddsFilter] = useState<string | null>(null);
+  const [legsFilter, setLegsFilter] = useState<string | null>(null);
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  // Dismissed for this visit only — unsettled bets are worth raising again next
+  // time the app opens.
+  const [staleDismissed, setStaleDismissed] = useState(false);
+  // Narrows the list to exactly what the banner counted.
+  const [staleOnly, setStaleOnly] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   // Persisted in settings so the choice survives leaving the tab or the app.
   // While the stored value is still loading we mask rather than reveal, so a
@@ -518,32 +526,82 @@ export default function BetsScreen() {
     const league = typeof params.league === 'string' ? params.league : null;
     const sport = typeof params.sport === 'string' ? params.sport : null;
     const book = typeof params.sportsbook === 'string' ? params.sportsbook : null;
-    if (!league && !sport && !book) return;
+    const odds = typeof params.odds === 'string' ? params.odds : null;
+    const legs = typeof params.legs === 'string' ? params.legs : null;
+    if (!league && !sport && !book && !odds && !legs) return;
     setSpecificDate(null);
     setStatusFilter('all');
     setDateFilter('all');
     setLeagueFilter(league ?? 'all');
     setSportsbookFilter(book ?? 'all');
     setSportFilter(sport);
-  }, [params.league, params.sport, params.sportsbook, params.n]);
+    setOddsFilter(odds);
+    setLegsFilter(legs);
+  }, [params.league, params.sport, params.sportsbook, params.odds, params.legs, params.n]);
 
   const matchesSelectedDates = useCallback((b: Bet) => {
     if (specificDate) return toLocalDayKey(b.date) === specificDate;
     return isInDateRange(b, dateFilter);
   }, [specificDate, dateFilter]);
 
+  /** Everything on a bet a search should look through, lowercased once. */
+  const betHaystack = useCallback((b: Bet) => {
+    const parts = [b.team, b.betType, b.note, b.league, b.sport, b.sportsbook];
+    b.parlayLegs?.forEach(leg => { parts.push(leg.team, leg.betType); });
+    return parts.filter(Boolean).join(' ').toLowerCase();
+  }, []);
+
+  /**
+   * Anything from a day that has already passed and still isn't fully graded:
+   * a bet left pending, or a settled parlay that still holds an open leg. Both
+   * quietly distort things — profit, ROI and win rate all skip pending bets,
+   * and a half-graded parlay misreports its own legs — so they get a banner
+   * rather than waiting to be noticed.
+   */
+  const isStaleOpen = useCallback((b: Bet, todayKey: string) => {
+    if (toLocalDayKey(b.date) >= todayKey) return false;
+    if (b.status === 'pending') return true;
+    return !!b.parlayLegs?.some(leg => leg.status === 'pending');
+  }, []);
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+
   const filteredBets = useMemo(() => {
     let list = [...bets];
     if (statusFilter !== 'all') list = list.filter(b => b.status === statusFilter);
-    list = list.filter(matchesSelectedDates);
+    // A search is a "find that bet" question, so it looks across the whole
+    // history rather than whatever date window happens to be selected —
+    // otherwise searching a team while on Today silently returns nothing. The
+    // chip row says so while a query is active.
+    if (!trimmedQuery) list = list.filter(matchesSelectedDates);
     if (leagueFilter !== 'all') {
       list = list.filter(b => (b.league || b.sport) === leagueFilter);
     }
     if (sportsbookFilter !== 'all') {
-      list = list.filter(b => b.sportsbook === sportsbookFilter);
+      // Same 'Other' fallback the league and sport filters use: the dashboard
+      // donut buckets a missing sportsbook under 'Other', so tapping through
+      // has to match those bets rather than looking for a literal 'Other'.
+      list = list.filter(b => (b.sportsbook || 'Other') === sportsbookFilter);
     }
     if (sportFilter) {
       list = list.filter(b => (b.sport || 'Other') === sportFilter);
+    }
+    if (oddsFilter) {
+      list = list.filter(b => oddsBucketLabel(b.odds) === oddsFilter);
+    }
+    if (legsFilter) {
+      list = list.filter(b => legCountLabel(b) === legsFilter);
+    }
+    if (staleOnly) {
+      const todayKey = toLocalDayKey(new Date().toISOString());
+      list = list.filter(b => isStaleOpen(b, todayKey));
+    }
+    if (trimmedQuery) {
+      const terms = trimmedQuery.split(/\s+/);
+      list = list.filter(b => {
+        const hay = betHaystack(b);
+        return terms.every(t => hay.includes(t));
+      });
     }
     list.sort((a, b) => {
       const da = new Date(a.date), db = new Date(b.date);
@@ -552,7 +610,30 @@ export default function BetsScreen() {
       return dayB - dayA;
     });
     return list;
-  }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter]);
+  }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly, isStaleOpen, trimmedQuery, betHaystack]);
+
+  const staleOpenBets = useMemo(() => {
+    const todayKey = toLocalDayKey(new Date().toISOString());
+    return bets.filter(b => isStaleOpen(b, todayKey));
+  }, [bets, isStaleOpen]);
+
+  const reviewStaleBets = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSpecificDate(null);
+    setSportFilter(null);
+    setOddsFilter(null);
+    setLegsFilter(null);
+    setLeagueFilter('all');
+    setSportsbookFilter('all');
+    // Not a status filter: the set includes settled parlays with an open leg,
+    // which no single status would match.
+    setStatusFilter('all');
+    setDateFilter('all');
+    setStaleOnly(true);
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  }, []);
 
   const groupedBets = useMemo((): DateGroup[] => {
     const groups: DateGroup[] = [];
@@ -581,7 +662,7 @@ export default function BetsScreen() {
     const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
 
     const datePending = bets.filter(b => b.status === 'pending' && matchesSelectedDates(b));
-    const openWagers = datePending.filter(b => !b.isFreeBet).reduce((sum, b) => sum + b.amount, 0);
+    const openWagers = datePending.reduce((sum, b) => sum + realStake(b), 0);
     const potentialPayout = datePending.reduce((sum, b) => sum + b.toWin, 0);
 
     return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
@@ -681,6 +762,21 @@ export default function BetsScreen() {
     setSportFilter(null);
   }, []);
 
+  const clearOddsFilter = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setOddsFilter(null);
+  }, []);
+
+  const clearLegsFilter = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLegsFilter(null);
+  }, []);
+
+  const clearStaleOnly = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setStaleOnly(false);
+  }, []);
+
   const handleLeagueFilter = useCallback((value: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLeagueFilter(value);
@@ -736,8 +832,11 @@ export default function BetsScreen() {
     if (leagueFilter !== 'all') count++;
     if (sportsbookFilter !== 'all') count++;
     if (sportFilter) count++;
+    if (oddsFilter) count++;
+    if (legsFilter) count++;
+    if (staleOnly) count++;
     return count;
-  }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter]);
+  }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly]);
 
   const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
   const displayedPeriodProfit = (!specificDate && dateFilter === 'all') ? cardStats.todayProfit : cardStats.periodProfit;
@@ -904,6 +1003,19 @@ export default function BetsScreen() {
                   >
                     <ArrowUpDown size={16} color={Colors.textSecondary} />
                   </Pressable>
+                  <Pressable
+                    style={styles.selectModeBtn}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setSearchOpen(open => {
+                        if (open) setSearchQuery('');
+                        return !open;
+                      });
+                    }}
+                    testID="search-toggle"
+                  >
+                    <Search size={16} color={trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
+                  </Pressable>
                 </>
               )}
               {reorderMode && (
@@ -926,7 +1038,53 @@ export default function BetsScreen() {
               )}
             </View>
 
-            {(specificDate || sportFilter) && (
+            {searchOpen && !reorderMode && !selectMode && (
+              <View style={styles.searchRow}>
+                <Search size={15} color={Colors.textMuted} />
+                <TextInput
+                  style={styles.searchInput}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Team, bet, note, book…"
+                  placeholderTextColor={Colors.placeholder}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoFocus
+                  returnKeyType="search"
+                  testID="bet-search-input"
+                />
+                {searchQuery.length > 0 && (
+                  <Pressable onPress={() => setSearchQuery('')} hitSlop={8} testID="clear-search">
+                    <X size={15} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+
+            {trimmedQuery.length > 0 && (
+              <Text style={styles.searchNote}>
+                {filteredBets.length === 0
+                  ? 'No bets match, searching all dates'
+                  : `${filteredBets.length} match${filteredBets.length === 1 ? '' : 'es'} across all dates`}
+              </Text>
+            )}
+
+            {staleOpenBets.length > 0 && !staleDismissed && !reorderMode && !selectMode && (
+              <View style={styles.staleBanner}>
+                <Clock size={16} color={Colors.pending} />
+                <Text style={styles.staleText}>
+                  {staleOpenBets.length} bet{staleOpenBets.length === 1 ? '' : 's'} from earlier {staleOpenBets.length === 1 ? 'needs' : 'need'} settling
+                </Text>
+                <Pressable onPress={reviewStaleBets} hitSlop={6} testID="review-stale-bets">
+                  <Text style={styles.staleAction}>Review</Text>
+                </Pressable>
+                <Pressable onPress={() => setStaleDismissed(true)} hitSlop={8} testID="dismiss-stale-bets">
+                  <X size={14} color={Colors.textMuted} />
+                </Pressable>
+              </View>
+            )}
+
+            {(specificDate || sportFilter || oddsFilter || legsFilter || staleOnly) && (
               <View style={styles.activeChipsRow}>
                 {specificDate && (
                   <Pressable style={styles.dayChip} onPress={clearSpecificDate} testID="clear-day-filter">
@@ -937,6 +1095,24 @@ export default function BetsScreen() {
                 {sportFilter && (
                   <Pressable style={styles.dayChip} onPress={clearSportFilter} testID="clear-sport-filter">
                     <Text style={styles.dayChipText}>{sportFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {oddsFilter && (
+                  <Pressable style={styles.dayChip} onPress={clearOddsFilter} testID="clear-odds-filter">
+                    <Text style={styles.dayChipText}>{oddsFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {legsFilter && (
+                  <Pressable style={styles.dayChip} onPress={clearLegsFilter} testID="clear-legs-filter">
+                    <Text style={styles.dayChipText}>{legsFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {staleOnly && (
+                  <Pressable style={styles.dayChip} onPress={clearStaleOnly} testID="clear-stale-filter">
+                    <Text style={styles.dayChipText}>Needs settling</Text>
                     <X size={13} color={Colors.textSecondary} />
                   </Pressable>
                 )}
@@ -1033,7 +1209,6 @@ export default function BetsScreen() {
                 <View key={group.dateKey} style={styles.dateGroup}>
                   <Text style={styles.dateGroupLabel}>{group.label}</Text>
                   {group.bets.map((bet, betIdx) => {
-                    const canSwipe = !reorderMode && !selectMode;
                     const isFirst = betIdx === 0;
                     const isLast = betIdx === group.bets.length - 1;
                     const betCard = (
@@ -1055,15 +1230,7 @@ export default function BetsScreen() {
                     return (
                       <View key={bet.id} style={styles.betRow}>
                         <View style={styles.betRowInner}>
-                          <View style={styles.betCardWrap}>
-                            {canSwipe ? (
-                              <SwipeableRow insetBottom={8} onDelete={() => deleteBet(bet.id)}>
-                                {betCard}
-                              </SwipeableRow>
-                            ) : (
-                              betCard
-                            )}
-                          </View>
+                          <View style={styles.betCardWrap}>{betCard}</View>
                           {reorderMode && (
                             <View style={styles.arrowCol}>
                               <Pressable

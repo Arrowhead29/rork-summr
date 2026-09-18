@@ -385,8 +385,24 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                   <Pressable
                     onPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      handleClose();
-                      setTimeout(() => onDelete(editingPromo.id), 300);
+                      // Confirm first — this sits right next to Duplicate, and
+                      // the sheet closes before the delete fires, so a misplaced
+                      // tap would destroy the promo with nothing to undo it.
+                      Alert.alert(
+                        'Delete promo',
+                        'Are you sure you want to delete this promo? This cannot be undone.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => {
+                              handleClose();
+                              setTimeout(() => onDelete(editingPromo.id), 300);
+                            },
+                          },
+                        ]
+                      );
                     }}
                     style={styles.headerIconBtn}
                     hitSlop={4}

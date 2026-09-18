@@ -222,6 +222,9 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const statusLabel = bet.status === 'pending' ? 'Open' : bet.status === 'win' ? 'Won' : bet.status === 'loss' ? 'Lost' : 'Pushed';
 
   const toWin = bet.toWin;
+  // A stake can be part cash, part promo. Legacy bets only carry the boolean.
+  const freeAmount = bet.freeBetAmount ?? (bet.isFreeBet ? bet.amount : 0);
+  const fullyFree = freeAmount > 0 && freeAmount >= bet.amount;
 
   const fmt = (n: number | undefined | null) => {
     if (n == null || isNaN(n)) return '0.00';
@@ -258,9 +261,13 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
         </View>
         <View style={styles.betInfo}>
           <View style={styles.topRow}>
-            {bet.isFreeBet && (
+            {freeAmount > 0 && (
               <View style={styles.freeBadge}>
-                <Text style={styles.freeBadgeText}>FREE</Text>
+                {/* The amount is part of the stake, so it stays hidden under
+                    privacy mode the same way the stake line does. */}
+                <Text style={styles.freeBadgeText}>
+                  {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
+                </Text>
               </View>
             )}
             {privacyMode ? (
