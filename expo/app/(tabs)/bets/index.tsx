@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, PanResponder, Animated, Image } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket, X } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Eye, EyeOff, Share2, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
@@ -83,14 +83,6 @@ interface DateGroup {
   label: string;
   bets: Bet[];
 }
-
-interface DragInfo {
-  dateKey: string;
-  fromIdx: number;
-  toIdx: number;
-}
-
-const CARD_HEIGHT = 92;
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -314,30 +306,30 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flexDirection: 'row',
       alignItems: 'center',
     },
-    betRowDragging: {
-      opacity: 0.2,
-    },
-    ghostCard: {
-      position: 'absolute' as const,
-      left: 16,
-      right: 16,
-      zIndex: 999,
-      elevation: 12,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.35,
-      shadowRadius: 12,
-      opacity: 0.92,
-    },
     betCardWrap: {
       flex: 1,
     },
-    dropIndicator: {
-      height: 2,
-      backgroundColor: C.gradientTeal,
-      borderRadius: 1,
-      marginVertical: 2,
-      marginHorizontal: 4,
+    arrowCol: {
+      gap: 6,
+      paddingLeft: 8,
+      paddingRight: 2,
+      paddingBottom: 8,
+      justifyContent: 'center' as const,
+    },
+    arrowBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      backgroundColor: C.card,
+      borderWidth: 1.5,
+      borderColor: C.gradientTeal,
+      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
+    },
+    arrowBtnDisabled: {
+      borderColor: C.border,
+      opacity: 0.4,
     },
     noDataTopSection: {
       padding: 16,
@@ -433,7 +425,6 @@ export default function BetsScreen() {
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
-  const reorderAutoExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Persisted in settings so the choice survives leaving the tab or the app.
   // While the stored value is still loading we mask rather than reveal, so a
   // user who left privacy mode on never sees their totals flash on launch.
@@ -444,30 +435,11 @@ export default function BetsScreen() {
   const [newBetId, setNewBetId] = useState<string | null>(null);
   const prevBetIdsRef = useRef<Set<string>>(new Set());
   const isFirstBetRenderRef = useRef(true);
-  const [dropIndicator, setDropIndicator] = useState<DragInfo | null>(null);
-  const [draggingBetId, setDraggingBetId] = useState<string | null>(null);
-  const [draggingBetObj, setDraggingBetObj] = useState<Bet | null>(null);
-  const [ghostCardTop, setGhostCardTop] = useState(0);
-  const dragDataRef = useRef<DragInfo | null>(null);
-  const prCacheRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   const groupedBetsRef = useRef<DateGroup[]>([]);
   const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
   const bounceAnim = useRef(new Animated.Value(0)).current;
-  const ghostY = useRef(new Animated.Value(0)).current;
-  const cardViewRefsMap = useRef<Map<string, View | null>>(new Map());
   const containerViewRef = useRef<View | null>(null);
-  const containerTopOffset = useRef(0);
   const scrollViewRef = useRef<ScrollView>(null);
-  const scrollOffsetRef = useRef(0);
-  const containerHeightRef = useRef(0);
-  const autoScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const autoScrollDirectionRef = useRef<'up' | 'down' | null>(null);
-  const autoScrollSpeedRef = useRef<number>(5);
-  const ghostCardTopRef = useRef(0);
-  const autoScrollDeltaRef = useRef(0);
-  const contentHeightRef = useRef(0);
-  const lastDragDyRef = useRef(0);
-  const recomputeDropIndexRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (isFirstBetRenderRef.current) {
@@ -735,166 +707,27 @@ export default function BetsScreen() {
   groupedBetsRef.current = groupedBets;
   reorderGroupRef.current = reorderGroupInBets;
 
-  const clearAutoScroll = useCallback(() => {
-    autoScrollDirectionRef.current = null;
-    if (autoScrollIntervalRef.current) {
-      clearInterval(autoScrollIntervalRef.current);
-      autoScrollIntervalRef.current = null;
-    }
-  }, []);
-
-  const startAutoScroll = useCallback((direction: 'up' | 'down', speed: number) => {
-    autoScrollDirectionRef.current = direction;
-    autoScrollSpeedRef.current = speed;
-    if (autoScrollIntervalRef.current) return;
-    autoScrollIntervalRef.current = setInterval(() => {
-      const dir = autoScrollDirectionRef.current;
-      if (!dir) return;
-      const spd = autoScrollSpeedRef.current;
-      const current = scrollOffsetRef.current;
-      const maxOffset = Math.max(0, contentHeightRef.current - containerHeightRef.current);
-      const next = dir === 'up'
-        ? Math.max(0, current - spd)
-        : Math.min(maxOffset, current + spd);
-      const applied = next - current;
-      if (applied === 0) {
-        // Already at the edge of the content — stop until the drag moves.
-        clearAutoScroll();
-        return;
-      }
-      scrollViewRef.current?.scrollTo({ y: next, animated: false });
-      scrollOffsetRef.current = next;
-      // Track how far auto-scroll moved the list so the drop index stays in
-      // sync with the finger while the cards slide underneath it.
-      autoScrollDeltaRef.current += applied;
-      recomputeDropIndexRef.current?.();
-    }, 16);
-  }, [clearAutoScroll]);
-
-  /// Updates the live drop indicator for a drag. `dy` is the finger movement
-  /// since lift; auto-scroll distance is added on top so holding still at an
-  /// edge keeps walking the card through the group.
-  const applyDragPosition = useCallback((dateKey: string, fromIdx: number, dy: number) => {
-    if (!dragDataRef.current) return;
+  /**
+   * Moves one bet a single slot within its own date group. Bets are ordered per
+   * day, so a card never crosses into another day's group — the arrow that would
+   * do that is disabled instead.
+   */
+  const moveBet = useCallback((dateKey: string, fromIdx: number, direction: -1 | 1) => {
     const group = groupedBetsRef.current.find(g => g.dateKey === dateKey);
     if (!group) return;
-    const delta = Math.round((dy + autoScrollDeltaRef.current) / CARD_HEIGHT);
-    const newTo = Math.max(0, Math.min(group.bets.length - 1, fromIdx + delta));
-    if (newTo !== dragDataRef.current.toIdx) {
-      dragDataRef.current = { dateKey, fromIdx, toIdx: newTo };
-      setDropIndicator({ dateKey, fromIdx, toIdx: newTo });
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
+    const toIdx = fromIdx + direction;
+    if (toIdx < 0 || toIdx >= group.bets.length) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const newGroup = [...group.bets];
+    const [moved] = newGroup.splice(fromIdx, 1);
+    newGroup.splice(toIdx, 0, moved);
+    reorderGroupRef.current(dateKey, newGroup);
   }, []);
 
-  useEffect(() => {
-    if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
-    if (!reorderMode) {
-      prCacheRef.current.clear();
-      cardViewRefsMap.current.clear();
-      clearAutoScroll();
-      return;
-    }
-    reorderAutoExitTimerRef.current = setTimeout(() => {
-      setReorderMode(false);
-      setDraggingBetId(null);
-      setDropIndicator(null);
-      dragDataRef.current = null;
-      prCacheRef.current.clear();
-    }, 5000);
-    return () => {
-      if (reorderAutoExitTimerRef.current) clearTimeout(reorderAutoExitTimerRef.current);
-    };
-  }, [reorderMode, clearAutoScroll]);
-
-  const getOrCreatePR = useCallback((betId: string, dateKey: string, fromIdx: number) => {
-    if (prCacheRef.current.has(betId)) {
-      return prCacheRef.current.get(betId)!;
-    }
-    const pr = PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        if (reorderAutoExitTimerRef.current) {
-          clearTimeout(reorderAutoExitTimerRef.current);
-          reorderAutoExitTimerRef.current = null;
-        }
-        dragDataRef.current = { dateKey, fromIdx, toIdx: fromIdx };
-        setDraggingBetId(betId);
-        autoScrollDeltaRef.current = 0;
-        lastDragDyRef.current = 0;
-        recomputeDropIndexRef.current = () => applyDragPosition(dateKey, fromIdx, lastDragDyRef.current);
-        ghostY.setValue(0);
-        const group = groupedBetsRef.current.find(g => g.dateKey === dateKey);
-        const betObj = group?.bets[fromIdx];
-        const cardView = cardViewRefsMap.current.get(betId);
-        if (cardView && betObj) {
-          cardView.measureInWindow((_x, y) => {
-            const top = y - containerTopOffset.current;
-            ghostCardTopRef.current = top;
-            setGhostCardTop(top);
-            setDraggingBetObj(betObj);
-          });
-        }
-      },
-      onPanResponderMove: (_, gs) => {
-        if (!dragDataRef.current) return;
-        lastDragDyRef.current = gs.dy;
-        applyDragPosition(dateKey, fromIdx, gs.dy);
-        ghostY.setValue(gs.dy);
-
-        const ghostAbsY = ghostCardTopRef.current + gs.dy;
-        const SCROLL_ZONE = 100;
-        const containerH = containerHeightRef.current;
-        if (ghostAbsY < SCROLL_ZONE && ghostAbsY > -CARD_HEIGHT) {
-          const proximity = Math.max(0, 1 - ghostAbsY / SCROLL_ZONE);
-          const speed = Math.max(3, Math.ceil(proximity * 18));
-          startAutoScroll('up', speed);
-        } else if (ghostAbsY + CARD_HEIGHT > containerH - SCROLL_ZONE) {
-          const distFromBottom = containerH - SCROLL_ZONE - ghostAbsY;
-          const proximity = Math.max(0, 1 - distFromBottom / SCROLL_ZONE);
-          const speed = Math.max(3, Math.ceil(proximity * 18));
-          startAutoScroll('down', speed);
-        } else {
-          clearAutoScroll();
-        }
-      },
-      onPanResponderRelease: () => {
-        clearAutoScroll();
-        recomputeDropIndexRef.current = null;
-        const info = dragDataRef.current;
-        if (info && info.fromIdx !== info.toIdx) {
-          const group = groupedBetsRef.current.find(g => g.dateKey === info.dateKey);
-          if (group) {
-            const newGroup = [...group.bets];
-            const [removed] = newGroup.splice(info.fromIdx, 1);
-            newGroup.splice(info.toIdx, 0, removed);
-            reorderGroupRef.current(info.dateKey, newGroup);
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          }
-        }
-        dragDataRef.current = null;
-        prCacheRef.current.clear();
-        setDropIndicator(null);
-        setDraggingBetId(null);
-        setDraggingBetObj(null);
-        setReorderMode(false);
-      },
-      onPanResponderTerminate: () => {
-        clearAutoScroll();
-        recomputeDropIndexRef.current = null;
-        dragDataRef.current = null;
-        prCacheRef.current.clear();
-        setDropIndicator(null);
-        setDraggingBetId(null);
-        setDraggingBetObj(null);
-        setReorderMode(false);
-      },
-    });
-    prCacheRef.current.set(betId, pr);
-    return pr;
-  }, [ghostY, clearAutoScroll, startAutoScroll, applyDragPosition]);
+  const toggleReorderMode = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setReorderMode(prev => !prev);
+  }, []);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -991,15 +824,7 @@ export default function BetsScreen() {
   );
 
   return (
-    <View
-      ref={containerViewRef}
-      onLayout={() => {
-        containerViewRef.current?.measureInWindow((_x, y) => {
-          containerTopOffset.current = y;
-        });
-      }}
-      style={styles.container}
-    >
+    <View ref={containerViewRef} style={styles.container}>
       <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
@@ -1035,12 +860,7 @@ export default function BetsScreen() {
             ref={scrollViewRef}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            scrollEnabled={!reorderMode}
             keyboardShouldPersistTaps="handled"
-            onScroll={e => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
-            scrollEventThrottle={16}
-            onLayout={e => { containerHeightRef.current = e.nativeEvent.layout.height; }}
-            onContentSizeChange={(_w: number, h: number) => { contentHeightRef.current = h; }}
           >
             {profitCard}
 
@@ -1066,15 +886,33 @@ export default function BetsScreen() {
               {privacyMode && !reorderMode && toolbarPrivacyToggle}
 
               {!reorderMode && !selectMode && (
+                <>
+                  <Pressable
+                    style={styles.selectModeBtn}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setSelectMode(true);
+                    }}
+                    testID="select-mode-btn"
+                  >
+                    <Share2 size={16} color={Colors.textSecondary} />
+                  </Pressable>
+                  <Pressable
+                    style={styles.selectModeBtn}
+                    onPress={toggleReorderMode}
+                    testID="reorder-mode-btn"
+                  >
+                    <ArrowUpDown size={16} color={Colors.textSecondary} />
+                  </Pressable>
+                </>
+              )}
+              {reorderMode && (
                 <Pressable
-                  style={styles.selectModeBtn}
-                  onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setSelectMode(true);
-                  }}
-                  testID="select-mode-btn"
+                  style={styles.reorderDoneBtn}
+                  onPress={toggleReorderMode}
+                  testID="reorder-done"
                 >
-                  <Share2 size={16} color={Colors.textSecondary} />
+                  <Text style={styles.reorderDoneText}>Done</Text>
                 </Pressable>
               )}
               {selectMode && (
@@ -1195,10 +1033,9 @@ export default function BetsScreen() {
                 <View key={group.dateKey} style={styles.dateGroup}>
                   <Text style={styles.dateGroupLabel}>{group.label}</Text>
                   {group.bets.map((bet, betIdx) => {
-                    const isDragging = draggingBetId === bet.id;
-                    const isDropTarget = dropIndicator?.dateKey === group.dateKey && dropIndicator.toIdx === betIdx && dropIndicator.fromIdx !== betIdx;
-                    const pr = reorderMode ? getOrCreatePR(bet.id, group.dateKey, betIdx) : null;
                     const canSwipe = !reorderMode && !selectMode;
+                    const isFirst = betIdx === 0;
+                    const isLast = betIdx === group.bets.length - 1;
                     const betCard = (
                       <BetCard
                         bet={bet}
@@ -1216,22 +1053,8 @@ export default function BetsScreen() {
                     );
 
                     return (
-                      <View
-                        key={bet.id}
-                        style={styles.betRow}
-                        collapsable={false}
-                        ref={v => { cardViewRefsMap.current.set(bet.id, v); }}
-                      >
-                        {isDropTarget && betIdx < (dropIndicator?.fromIdx ?? -1) && (
-                          <View style={styles.dropIndicator} />
-                        )}
-                        <Animated.View
-                          style={[
-                            styles.betRowInner,
-                            isDragging && styles.betRowDragging,
-                          ]}
-                          {...(pr?.panHandlers ?? {})}
-                        >
+                      <View key={bet.id} style={styles.betRow}>
+                        <View style={styles.betRowInner}>
                           <View style={styles.betCardWrap}>
                             {canSwipe ? (
                               <SwipeableRow insetBottom={8} onDelete={() => deleteBet(bet.id)}>
@@ -1241,10 +1064,29 @@ export default function BetsScreen() {
                               betCard
                             )}
                           </View>
-                        </Animated.View>
-                        {isDropTarget && betIdx > (dropIndicator?.fromIdx ?? -1) && (
-                          <View style={styles.dropIndicator} />
-                        )}
+                          {reorderMode && (
+                            <View style={styles.arrowCol}>
+                              <Pressable
+                                style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
+                                onPress={() => moveBet(group.dateKey, betIdx, -1)}
+                                disabled={isFirst}
+                                hitSlop={4}
+                                testID={`move-up-${bet.id}`}
+                              >
+                                <ArrowUp size={18} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                              <Pressable
+                                style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
+                                onPress={() => moveBet(group.dateKey, betIdx, 1)}
+                                disabled={isLast}
+                                hitSlop={4}
+                                testID={`move-down-${bet.id}`}
+                              >
+                                <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                            </View>
+                          )}
+                        </View>
                       </View>
                     );
                   })}
@@ -1266,31 +1108,6 @@ export default function BetsScreen() {
             </View>
           )}
         </>
-      )}
-
-      {draggingBetObj && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.ghostCard,
-            {
-              top: ghostCardTop,
-              transform: [{ translateY: ghostY }],
-            },
-          ]}
-        >
-          <BetCard
-            bet={draggingBetObj}
-            trackingMode={settings.trackingMode}
-            unitSize={settings.unitSize}
-            onPress={() => {}}
-            onLongPress={() => {}}
-            privacyMode={privacyMode}
-            reorderMode={false}
-            selectMode={false}
-            isSelected={false}
-          />
-        </Animated.View>
       )}
 
       <ShareBetsSheet
