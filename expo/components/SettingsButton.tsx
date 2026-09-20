@@ -18,15 +18,21 @@ export default function SettingsButton() {
   }, []);
 
   return (
-    <Pressable onPress={open} hitSlop={8} style={styles.btn} testID="open-settings">
+    <Pressable onPress={open} hitSlop={6} style={styles.btn} testID="open-settings">
       <Settings size={20} color={Colors.textSecondary} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  // A fixed square with the icon centred, rather than padding around it. iOS 26
+  // draws its own glass container around a header button and sizes it to this
+  // frame, so the frame has to be symmetric or the icon sits off-centre inside
+  // the glass.
   btn: {
-    paddingHorizontal: 4,
-    paddingVertical: 4,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

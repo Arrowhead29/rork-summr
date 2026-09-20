@@ -7,8 +7,9 @@ import {
   FlatList,
   Animated,
   Image,
+  Pressable,
+  GestureResponderEvent,
 } from 'react-native';
-import { Pressable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
@@ -24,6 +25,9 @@ function formatCurrency(value: number): string {
   if (!value) return '$0';
   return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
+
+/** How far a finger may travel between touch and release and still be a tap. */
+const TAP_SLOP = 12;
 
 interface PromoCardProps {
   promo: Promo;
@@ -64,9 +68,25 @@ function PromoCard({ promo, onPress, isNew = false, staggerDelay = 0 }: PromoCar
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handlePressIn = useCallback(() => {
+  // Where the finger landed, so a release can tell a tap from a short drag.
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePressIn = useCallback((e: GestureResponderEvent) => {
+    const { pageX, pageY } = e.nativeEvent;
+    pressOriginRef.current = Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY } : null;
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
+
+  /** A release more than TAP_SLOP from the touch was a scroll, not a tap. */
+  const handlePress = useCallback((e: GestureResponderEvent) => {
+    const origin = pressOriginRef.current;
+    pressOriginRef.current = null;
+    const { pageX, pageY } = e.nativeEvent;
+    if (origin && Number.isFinite(pageX) && Number.isFinite(pageY)) {
+      if (Math.hypot(pageX - origin.x, pageY - origin.y) > TAP_SLOP) return;
+    }
+    onPress(promo);
+  }, [onPress, promo]);
 
   const handlePressOut = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 300, friction: 20 }).start();
@@ -89,7 +109,7 @@ function PromoCard({ promo, onPress, isNew = false, staggerDelay = 0 }: PromoCar
         style={styles.promoCard}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        onPress={() => onPress(promo)}
+        onPress={handlePress}
         onLongPress={() => onPress(promo)}
         delayLongPress={350}
       >

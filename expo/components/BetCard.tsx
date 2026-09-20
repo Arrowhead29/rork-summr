@@ -1,11 +1,13 @@
 import React, { useRef, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
-import { Pressable } from 'react-native-gesture-handler';
+import { View, Text, StyleSheet, Animated, Pressable, GestureResponderEvent } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
+
+/** How far a finger may travel between touch and release and still be a tap. */
+const TAP_SLOP = 12;
 
 interface BetCardProps {
   bet: Bet;
@@ -167,6 +169,8 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  // Where the finger landed, so a release can tell a tap from a short drag.
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const entranceOpacity = useRef(new Animated.Value(0)).current;
   const entranceTranslateY = useRef(new Animated.Value(isNew ? 32 : 16)).current;
@@ -194,7 +198,9 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handlePressIn = () => {
+  const handlePressIn = (e: GestureResponderEvent) => {
+    const { pageX, pageY } = e.nativeEvent;
+    pressOriginRef.current = Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY } : null;
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 100, friction: 10 }).start();
   };
 
@@ -202,7 +208,18 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 100, friction: 10 }).start();
   };
 
-  const handlePress = () => {
+  const handlePress = (e: GestureResponderEvent) => {
+    const origin = pressOriginRef.current;
+    pressOriginRef.current = null;
+    const { pageX, pageY } = e.nativeEvent;
+    // A drag too small for the list to claim as a scroll still ends in a
+    // release over this card, which used to read as a tap. If the finger
+    // travelled at all, it was a scroll attempt. Missing coordinates fall
+    // through and open the bet, so this can never block a real tap.
+    if (origin && Number.isFinite(pageX) && Number.isFinite(pageY)) {
+      const travelled = Math.hypot(pageX - origin.x, pageY - origin.y);
+      if (travelled > TAP_SLOP) return;
+    }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onPress();
   };
