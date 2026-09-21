@@ -1,8 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, Modal, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Lock, Unlock } from 'lucide-react-native';
-import * as LocalAuthentication from 'expo-local-authentication';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -485,38 +484,6 @@ export default function SettingsScreen() {
   const enabledLeaguesCount = (settings.enabledLeagues ?? []).length;
   const enabledSportsbooksCount = (settings.enabledSportsbooks ?? []).length;
 
-  const appLockOn = settings.appLock === true;
-
-  /**
-   * Turning the lock on or off needs a scan either way: without that, anyone
-   * holding an unlocked phone could switch it off. Enabling also checks there
-   * is something to scan, since a lock nothing can satisfy is just a lockout.
-   */
-  const setAppLock = useCallback(async (next: boolean) => {
-    if (next === appLockOn) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    if (next) {
-      // A passcode alone is enough — the prompt falls back to it — so this
-      // only refuses when nothing at all is set up.
-      const level = await LocalAuthentication.getEnrolledLevelAsync();
-      if (level === LocalAuthentication.SecurityLevel.NONE) {
-        Alert.alert(
-          'Not available',
-          'Set up Face ID, Touch ID or a device passcode in iOS Settings first, then turn this on.'
-        );
-        return;
-      }
-    }
-
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: next ? 'Turn on App Lock' : 'Turn off App Lock',
-      cancelLabel: 'Cancel',
-    });
-    if (!result.success) return;
-    updateSettings({ appLock: next });
-  }, [appLockOn, updateSettings]);
-
   const currentTheme = settings.themePreference ?? 'system';
   const currentDefaultTab: DefaultTab = settings.defaultTab ?? 'dashboard';
 
@@ -699,39 +666,6 @@ export default function SettingsScreen() {
               </View>
             </>
           )}
-
-          <View style={styles.divider} />
-
-          <View style={styles.menuRow}>
-            <View style={styles.menuLeft}>
-              {appLockOn
-                ? <Lock size={18} color={Colors.gradientTeal} />
-                : <Unlock size={18} color={Colors.gradientTeal} />
-              }
-              <View>
-                <Text style={styles.menuText}>App Lock</Text>
-                <Text style={styles.menuSub}>
-                  {appLockOn ? 'Face ID required to open' : 'Off'}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.segmentRow}>
-              <Pressable
-                style={[styles.segmentBtn, !appLockOn && styles.segmentBtnActive]}
-                onPress={() => void setAppLock(false)}
-                testID="app-lock-off"
-              >
-                <Unlock size={15} color={!appLockOn ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-              <Pressable
-                style={[styles.segmentBtn, appLockOn && styles.segmentBtnActive]}
-                onPress={() => void setAppLock(true)}
-                testID="app-lock-on"
-              >
-                <Lock size={15} color={appLockOn ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-            </View>
-          </View>
 
           <View style={styles.divider} />
 

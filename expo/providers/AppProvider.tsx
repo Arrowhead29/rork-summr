@@ -98,9 +98,9 @@ export const [AppProvider, useApp] = createContextHook(() => {
   /**
    * True once the stored settings are in `settings` — not merely loaded. The
    * query finishes one render before the effect below copies its data across,
-   * and in that render `settings` is still the defaults: privacy mode reads as
-   * off, and App Lock as off, for a frame. Set in the same effect as the copy,
-   * so the two land in the same render.
+   * and in that render `settings` is still the defaults — privacy mode reads
+   * as off for a frame, and the amounts it hides flash up. Set in the same
+   * effect as the copy, so the two land in the same render.
    */
   const [settingsHydrated, setSettingsHydrated] = useState(false);
   const [bets, setBets] = useState<Bet[]>([]);
@@ -124,6 +124,9 @@ export const [AppProvider, useApp] = createContextHook(() => {
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as Record<string, unknown>;
+        // App Lock was removed; a phone that had it on still has the flag
+        // stored. Dropped here, it's gone for good at the next settings save.
+        delete parsed.appLock;
         const merged = { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
         // Custom leagues were once stored as bare names; normalize whatever
         // shape is on disk into {name, sport} records before anything reads it.
@@ -167,7 +170,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
 
   useEffect(() => {
     // Unreadable settings fall back to the defaults rather than holding
-    // everything waiting on them — the lock screen included — forever.
+    // everything that waits on them forever.
     if (settingsQuery.isError) setSettingsHydrated(true);
   }, [settingsQuery.isError]);
 

@@ -36,6 +36,11 @@ export interface ParsedSlip {
   placedAt: Date | null;
   /** Leagues named outright on the slip, in the pickers' spelling. */
   leagues: string[];
+  /**
+   * Both sides of the game line ("NY Giants @ LA Rams"), which a player prop
+   * doesn't otherwise name — the best clue to its league.
+   */
+  gameTeams: string[];
   /** The screenshot held more than one bet; only the first was read. */
   multipleBets: boolean;
   /** The cleaned lines, for "show what was read". */
@@ -82,6 +87,11 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Equal to the cent, give or take the rounding a book does on parlay odds. */
+function near(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(0.05, b * 0.015);
+}
+
 // ===========================================================================
 // Money and odds
 // ===========================================================================
@@ -113,6 +123,38 @@ function moneyHits(line: string): MoneyHit[] {
 const ODDS_RE = /(^|[^\w.$,])([+-])(\d{3,5})(?![\d.,])/;
 const EVEN_RE = /(^|\s)(?:even|ev)(?=\s|$)/i;
 
+/**
+ * Every price on the slip, most likely first. Where two sit together — on one
+ * line, or on lines one after the other — they're the struck-out price and
+ * the boosted one, so the second leads.
+ */
+function collectOdds(lines: string[]): string[] {
+  const out: string[] = [];
+  let group: string[] = [];
+  const flush = () => {
+    [...group].reverse().forEach(o => { if (!out.includes(o)) out.push(o); });
+    group = [];
+  };
+  lines.forEach(line => {
+    // A dollar figure's line is money, never a price.
+    if (moneyHits(line).length > 0) {
+      flush();
+      return;
+    }
+    const found = oddsIn(line);
+    if (found.length === 0) {
+      flush();
+      return;
+    }
+    const oddsOnly = TRANSPARENT_RE.test(line);
+    if (!oddsOnly) flush();
+    group.push(...found);
+    if (!oddsOnly) flush();
+  });
+  flush();
+  return out;
+}
+
 export function oddsIn(line: string): string[] {
   const out: string[] = [];
   allMatches(ODDS_RE, line).forEach(m => {
@@ -141,8 +183,8 @@ type AmountKind = 'stake' | 'profit' | 'payout' | 'winnings';
 // "payout", nor "to win" as "win". A profit boost is a promotion, not a figure.
 const LABELS: { kind: AmountKind; re: RegExp }[] = [
   { kind: 'profit', re: /\bto win\b|\bpotential win\b(?!n)|\bwin amount\b|\bnet (?:win|profit)\b|\bprofit\b(?!\s*boost)/i },
-  { kind: 'payout', re: /\bto (?:return|pay)\b|\b(?:total|potential|possible|est(?:imated)?\.?|max(?:imum)?)\s+(?:payout|return)s?\b|\bpayout\b|\breturn(?:s|ed)?\b|\bpaid(?: out)?\b/i },
-  { kind: 'stake', re: /\b(?:total\s+)?(?:wager|stake|risk)(?:ed)?\b|\bbet amount\b|\bamount wagered\b|\bentry(?: fee| amount)?\b/i },
+  { kind: 'payout', re: /\bto (?:return|pay)\b|\b(?:total|potential|possible|est(?:imated)?\.?|max(?:imum)?)\s+(?:payout|return)s?(?:\s+amount)?\b|\bpayout(?:\s+amount)?\b|\breturn(?:s|ed)?\b|\bpaid(?: out)?\b/i },
+  { kind: 'stake', re: /\b(?:total\s+)?(?:wager|stake|risk)(?:ed)?(?:\s+amount)?\b|\bbet amount\b|\bamount wagered\b|\bentry(?: fee| amount)?\b/i },
   { kind: 'winnings', re: /\b(?:potential\s+|possible\s+)?winnings\b|\bwon\b/i },
 ];
 
@@ -228,37 +270,124 @@ type Token =
   | { type: 'money'; value: number; line: number };
 
 /**
- * Pairs labels and amounts the OCR split onto separate lines. Two layouts are
- * common — caption above figure, and figure above caption — and in either a
- * row of two ("Wager | To Win") can come back interleaved or grouped. Reading
- * the run first-in-first-out handles grouped and interleaved alike. Which way
- * round is whichever pairs more of the run; on a tie, the one that leaves the
- * payout at or above the stake, which a payout always is.
+ * Pairs labels and amounts the OCR split onto separate lines. The OCR orders
+ * text by where it sits on screen, so the same slip can come back as
+ * caption-then-figure, figure-then-caption, a row of captions then a row of
+ * figures — or mixed, when a bold figure sits a hair higher than its caption.
+ * Three readings cover those:
+ *
+ * - in order, caption first: each figure goes to the oldest caption waiting
+ * - in order, figure first: each caption takes the oldest figure waiting
+ * - neighbours: a caption and a figure side by side belong together
+ *
+ * and the one that makes the most sense wins — above all, the one whose stake
+ * and payout agree with the odds printed on the slip.
+ *
+ * In all three, a second figure straight after one already placed replaces
+ * it: that's a boosted payout printed after the struck-out original.
  */
-function pairAcrossLines(run: Token[]): AmountPair[] {
-  const forward: AmountPair[] = [];
-  const labelsWaiting: Extract<Token, { type: 'label' }>[] = [];
-  const backward: AmountPair[] = [];
-  const moneyWaiting: Extract<Token, { type: 'money' }>[] = [];
-
-  run.forEach(t => {
-    if (t.type === 'label') {
-      labelsWaiting.push(t);
-      const m = moneyWaiting.shift();
-      if (m) backward.push({ kind: t.label.kind, value: m.value, label: t.label.text, line: t.line });
-    } else {
-      moneyWaiting.push(t);
-      const l = labelsWaiting.shift();
-      if (l) forward.push({ kind: l.label.kind, value: t.value, label: l.label.text, line: t.line });
+function pairRun(run: Token[], odds: string[]): AmountPair[] {
+  const readings = [pairForward(run), pairBackward(run), pairNeighbours(run)];
+  const shapeFavours = run[0]?.type === 'money' ? 1 : 0;
+  let best = readings[0];
+  let bestScore = -Infinity;
+  readings.forEach((pairs, i) => {
+    const score =
+      consistency(pairs, odds) * 100 +
+      pairs.length * 10 +
+      plausibility(pairs) * 5 +
+      (i === shapeFavours ? 1 : 0);
+    if (score > bestScore) {
+      best = pairs;
+      bestScore = score;
     }
   });
+  return best;
+}
 
-  if (forward.length !== backward.length) return forward.length > backward.length ? forward : backward;
-  const forwardScore = plausibility(forward);
-  const backwardScore = plausibility(backward);
-  if (forwardScore !== backwardScore) return backwardScore > forwardScore ? backward : forward;
-  // Nothing else to go on: a run that opens with a figure is figure-then-caption.
-  return run[0]?.type === 'money' ? backward : forward;
+type LabelToken = Extract<Token, { type: 'label' }>;
+type MoneyToken = Extract<Token, { type: 'money' }>;
+
+function pairOf(label: LabelToken, money: MoneyToken): AmountPair {
+  return { kind: label.label.kind, value: money.value, label: label.label.text, line: money.line };
+}
+
+function pairForward(run: Token[]): AmountPair[] {
+  const out: AmountPair[] = [];
+  const waiting: LabelToken[] = [];
+  let last: AmountPair | null = null;
+  run.forEach(t => {
+    if (t.type === 'label') {
+      waiting.push(t);
+      last = null;
+      return;
+    }
+    const label = waiting.shift();
+    if (label) {
+      last = pairOf(label, t);
+      out.push(last);
+    } else if (last) {
+      last.value = t.value;
+      last.line = t.line;
+    }
+  });
+  return out;
+}
+
+function pairBackward(run: Token[]): AmountPair[] {
+  const out: AmountPair[] = [];
+  const waiting: MoneyToken[] = [];
+  run.forEach(t => {
+    if (t.type === 'money') {
+      waiting.push(t);
+      return;
+    }
+    const money = waiting.shift();
+    if (money) out.push({ kind: t.label.kind, value: money.value, label: t.label.text, line: t.line });
+  });
+  return out;
+}
+
+function pairNeighbours(run: Token[]): AmountPair[] {
+  const out: AmountPair[] = [];
+  const used = new Set<number>();
+  let last: AmountPair | null = null;
+  for (let i = 0; i < run.length; i++) {
+    if (used.has(i)) continue;
+    const t = run[i];
+    const next = run[i + 1];
+    if (next && !used.has(i + 1) && t.type !== next.type) {
+      const label = (t.type === 'label' ? t : next) as LabelToken;
+      const money = (t.type === 'money' ? t : next) as MoneyToken;
+      last = pairOf(label, money);
+      out.push(last);
+      used.add(i);
+      used.add(i + 1);
+      i++;
+    } else if (t.type === 'money' && last && run[i - 1]?.type === 'money') {
+      last.value = t.value;
+      last.line = t.line;
+    } else {
+      last = null;
+    }
+  }
+  return out;
+}
+
+/** 1 when this reading's stake and payout (or profit) agree with some odds. */
+function consistency(pairs: AmountPair[], odds: string[]): number {
+  const stake = pairs.find(p => p.kind === 'stake')?.value;
+  if (stake === undefined || stake <= 0) return 0;
+  const others = pairs.filter(p => p.kind !== 'stake');
+  for (const o of odds) {
+    const expected = calculateToWin(o, stake);
+    if (expected <= 0) continue;
+    for (const p of others) {
+      if (p.kind === 'profit' && near(p.value, expected)) return 1;
+      if (p.kind !== 'profit' && (near(p.value - stake, expected) || near(p.value, expected))) return 1;
+    }
+  }
+  return 0;
 }
 
 function plausibility(pairs: AmountPair[]): number {
@@ -274,12 +403,12 @@ interface AmountReading {
   amountLines: Set<number>;
 }
 
-function readAmounts(lines: string[]): AmountReading {
+function readAmounts(lines: string[], odds: string[]): AmountReading {
   const pairs: AmountPair[] = [];
   const amountLines = new Set<number>();
   let run: Token[] = [];
   const flush = () => {
-    if (run.length > 0) pairs.push(...pairAcrossLines(run));
+    if (run.length > 0) pairs.push(...pairRun(run, odds));
     run = [];
   };
 
@@ -301,7 +430,9 @@ function readAmounts(lines: string[]): AmountReading {
       return;
     }
     if (money.length > 0 && leftoverWords(line, money) === 0) {
-      money.forEach(m => run.push({ type: 'money', value: m.value, line: i }));
+      // Two figures read as one run of text are the struck-out original and
+      // the boosted amount beside it; the last is the one that stands.
+      run.push({ type: 'money', value: money[money.length - 1].value, line: i });
       amountLines.add(i);
       return;
     }
@@ -373,6 +504,19 @@ const META_RE = new RegExp([
   String.raw`^\d{1,2}\s*-?\s*(?:leg|pick|team|selection)s?\b`,
 ].join('|'), 'i');
 
+/**
+ * App chrome that turns up inside a longer run of text, when the OCR merges a
+ * row: "SGP 2 Pick Parlay CASH OUT +250 +375".
+ */
+const CHROME_ANYWHERE_RE = /\bcash ?out\b|\bkeep picks\b|\bbet ?slip\b|\bbets? placed\b|\bsame game parlay\b|\b\d{1,2}\s*-?\s*(?:leg|pick)s?\s+(?:parlay|sgp|power play|flex play)\b|\b(?:parlay|odds|profit) boost\b|\bplay now\b/i;
+
+/** A game line's time or date, after a bullet: "NY Giants @ LA Rams • Today 7:15 PM". */
+const BULLET_SPLIT_RE = /\s+[\u2022\u00B7|+-]\s+/;
+
+function gameHead(line: string): string {
+  return line.split(BULLET_SPLIT_RE)[0].trim();
+}
+
 /** "KC - QB", "LAL · SF": a team abbreviation and a position, not a pick. */
 const TEAM_POSITION_RE = /^[A-Z]{2,4}\s*[-\u00B7\u2022|]\s*[A-Z0-9]{1,4}$/;
 
@@ -402,7 +546,12 @@ function classify(line: string, isAmount: boolean, options: ParseOptions): LineK
   const stat = STAT_RE.exec(line);
   if (stat && isMarketText(stat[2])) return 'stat';
   if (options.leagues.some(l => l.toLowerCase() === line.toLowerCase())) return 'league';
+  // A game line often carries its kickoff time, which would read as a
+  // timestamp — so the part before the bullet is checked on its own first.
+  const head = gameHead(line);
+  if (head !== line && MATCHUP_RE.test(head) && oddsIn(head).length === 0 && !META_RE.test(head)) return 'matchup';
   if (META_RE.test(line) || TEAM_POSITION_RE.test(line) || STATUS_ONLY_RE.test(line)) return 'meta';
+  if (CHROME_ANYWHERE_RE.test(line)) return 'meta';
   if (FREE_BET_RE.test(line)) return 'meta';
   if (!/[a-z]{2}/i.test(line) || line.length > 60) return 'meta';
   // The sportsbook's own name in the header.
@@ -420,6 +569,9 @@ function classify(line: string, isAmount: boolean, options: ParseOptions): LineK
 const BOOK_PATTERNS: [RegExp, string][] = [
   [/\bpick\s?6\b/i, 'DraftKings P6'],
   [/\bdraft\s?kings\b/i, 'DraftKings'],
+  // A DraftKings receipt never prints the name, but its bet ID is "DK" and a
+  // long run of digits: "DK639256191908802903".
+  [/\bDK\d{10,}\b/, 'DraftKings'],
   [/\bfan\s?duel\b/i, 'FanDuel'],
   [/\bbet\s?mgm\b/i, 'BetMGM'],
   [/\bcaesars\b/i, 'Caesars'],
@@ -507,7 +659,9 @@ export function parseDateText(text: string, now: Date): Date | null {
 
   let hours = 12;
   let minutes = 0;
-  const time = /\b(\d{1,2}):(\d{2})\s*([ap])\.?m?\.?(?![a-z])/i.exec(text) ?? /\b(\d{1,2}):(\d{2})\b/.exec(text);
+  const time =
+    /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\.?m?\.?(?![a-z])/i.exec(text) ??
+    /\b(\d{1,2}):(\d{2})(?::\d{2})?\b/.exec(text);
   if (time) {
     hours = parseInt(time[1], 10);
     minutes = parseInt(time[2], 10);
@@ -529,12 +683,15 @@ export function parseDateText(text: string, now: Date): Date | null {
 }
 
 /**
- * When the bet was placed — only from a line that says "placed". A slip also
- * prints game times, and a future's game can be months away from the bet.
+ * When the bet was placed — from a line that says "placed", or from a
+ * timestamp down to the second, which is what a receipt stamps and a game
+ * time never is ("Sep 21, 2026, 3:26:31 PM DK639…"). Anything else with a date
+ * on it is left alone: a slip prints game times too, and a future's game can
+ * be months from the day the bet went in.
  */
 function findPlacedAt(lines: string[], now: Date): Date | null {
   for (let i = 0; i < lines.length; i++) {
-    if (!/\bplaced\b/i.test(lines[i])) continue;
+    if (!/\bplaced\b/i.test(lines[i]) && !/\b\d{1,2}:\d{2}:\d{2}\b/.test(lines[i])) continue;
     // "Placed" can sit alone, with its date on the line below.
     const text = /^(?:bet |date )?placed:?$/i.test(lines[i]) ? `${lines[i]} ${lines[i + 1] ?? ''}` : lines[i];
     const date = parseDateText(text, now);
@@ -561,10 +718,15 @@ function titleCaseMarket(market: string): string {
     .replace(/\b(Td|Tds|Ml|Sgp|Mvp|Rbi|Rbis|Pra|Btts)\b/g, w => w.toUpperCase());
 }
 
+function matchupSides(line: string | undefined): [string, string] | null {
+  if (!line) return null;
+  const m = MATCHUP_RE.exec(gameHead(line));
+  return m ? [m[1].trim(), m[2].trim()] : null;
+}
+
 function matchupLabel(line: string | undefined): string {
-  if (!line) return '';
-  const m = MATCHUP_RE.exec(line);
-  return m ? `${m[1].trim()} @ ${m[2].trim()}` : '';
+  const sides = matchupSides(line);
+  return sides ? `${sides[0]} @ ${sides[1]}` : '';
 }
 
 /**
@@ -605,7 +767,19 @@ export function parseSelection(selection: string, market?: string, matchup?: str
   const milestone = /^(.*[a-z].*?)\s+(\d+\+\s*.+)$/i.exec(s);
   if (milestone) return { team: milestone[1].trim(), betType: titleCaseMarket(milestone[2].trim()) };
 
+  // "Chiefs ML", "Chiefs Moneyline"
+  const inlineMl = /^(.*[a-z].*?)\s+(?:ml|money ?line)$/i.exec(s);
+  if (inlineMl) return { team: inlineMl[1].trim(), betType: 'ML' };
+
   return { team: s, betType: isMoneyline ? 'ML' : marketText };
+}
+
+/** The pick carries its own line: "Chiefs -3.5", "Mahomes Over 250.5", "Kelce 2+ TDs". */
+function parsesAsLine(selection: string): boolean {
+  const s = selection.replace(/\s+(?:[+-]\d{3,5}|even|ev)$/i, '').trim();
+  return /\s(?:[+-]\d{1,2}(?:\.5)?|pk|pick'?em)$/i.test(s)
+    || /(?:^|\s)(?:over|under|o|u|more|less|higher|lower)\s*\d/i.test(s)
+    || /\s\d+\+/.test(s);
 }
 
 interface ClassifiedLine {
@@ -639,19 +813,31 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
     let matchup: string | undefined;
     let stat: string | undefined;
     let side: string | undefined;
+    // Whether anything marks this as a bet rather than stray text: a line, a
+    // market, a stat, or a price right under it. An icon read as "QZ", half a
+    // word, an ad's headline — none of those come with any of that.
+    let attached = orphanTotal || oddsIn(line.text).length > 0 || /\s(?:ml|money ?line)$/i.test(line.text);
 
     for (let j = i + 1; j < lines.length && j <= i + 4; j++) {
       const next = lines[j];
       if (next.kind === 'text' || next.kind === 'amount') break;
+      if (next.kind === 'odds' && j === i + 1) attached = true;
       if (next.kind === 'lineValue') {
         // "Kansas City Chiefs" / "-3.5", or "Josh Allen" / "Over 1.5 Passing TDs"
-        if (j === i + 1 && line.kind === 'text') selection = `${selection} ${next.text}`;
-        else break;
+        if (j === i + 1 && line.kind === 'text') {
+          selection = `${selection} ${next.text}`;
+          attached = true;
+        } else break;
       } else if (next.kind === 'market' && !market) market = next.text;
       else if (next.kind === 'matchup' && !matchup) matchup = next.text;
       else if (next.kind === 'stat' && !stat) stat = next.text;
       else if (next.kind === 'side' && !side) side = next.text;
     }
+    // Only what follows the pick counts toward it being one: a market above
+    // could just as well belong to the pick before.
+    if (market || stat || side) attached = true;
+    if (!attached && !parsesAsLine(selection)) continue;
+
     // A market or game printed above its pick.
     for (let j = i - 1; j >= 0 && j >= i - 2; j--) {
       const prev = lines[j];
@@ -678,10 +864,6 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
 // ===========================================================================
 // The whole slip
 // ===========================================================================
-
-function near(a: number, b: number): boolean {
-  return Math.abs(a - b) <= Math.max(0.05, b * 0.015);
-}
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -737,6 +919,15 @@ function resolveToWin(
   return { toWin: null, source: null, odds: headline };
 }
 
+function gameTeamsIn(lines: ClassifiedLine[]): string[] {
+  const out: string[] = [];
+  lines.forEach(l => {
+    if (l.kind !== 'matchup') return;
+    matchupSides(l.text)?.forEach(side => { if (!out.includes(side)) out.push(side); });
+  });
+  return out;
+}
+
 /**
  * The first bet's block of figures: the lines around its stake (or, with no
  * stake printed, its first figure) that are all money and captions. A stake
@@ -762,11 +953,19 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
   const now = options.now ?? new Date();
   const lines = rawLines.map(cleanLine).filter(l => l.length > 0);
 
-  const { pairs, amountLines } = readAmounts(lines);
+  const odds = collectOdds(lines);
+  const { pairs, amountLines } = readAmounts(lines, odds);
   const block = firstMoneyBlock(pairs, amountLines);
   const betEnd = block?.multiple ? block.end + 1 : lines.length;
   const betLines = lines.slice(0, betEnd);
   const betPairs = pairs.filter(p => p.line < betEnd);
+  // The bet itself ends a line or two past its figures — the timestamp and ID
+  // — and what comes after is the app's own: buttons, and ads like "Reveal
+  // daily for a share of $25K bonus bets!", which is not this bet being free.
+  // Pick'em apps are the exception, printing the picks under the entry, so
+  // picks still get read from below when there are none above.
+  const spanEnd = block ? Math.min(betEnd, block.end + 2) : betEnd;
+  const spanLines = lines.slice(0, spanEnd);
 
   // Prefer the "total" figure when a slip prints both a part and the whole.
   const stakePair =
@@ -774,14 +973,15 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     betPairs.find(p => p.kind === 'stake');
   const stake = stakePair && stakePair.value > 0 ? stakePair.value : null;
 
-  const isFreeBet = betLines.some(l => FREE_BET_RE.test(l) && !PROMO_COPY_RE.test(l));
+  // A bonus bet is marked with a short tag ("Bonus Bet") or on the wager line
+  // itself; a sentence mentioning bonus bets is marketing.
+  const isFreeBet = spanLines.some(l =>
+    FREE_BET_RE.test(l) && !PROMO_COPY_RE.test(l) &&
+    (l.split(/\s+/).length <= 5 || labelHits(l).some(h => h.kind === 'stake'))
+  );
 
-  const odds: string[] = [];
-  betLines.forEach((l, i) => {
-    if (amountLines.has(i)) return;
-    oddsIn(l).forEach(o => { if (!odds.includes(o)) odds.push(o); });
-  });
-  const resolved = resolveToWin(stake, betPairs, odds, isFreeBet);
+  const betOdds = collectOdds(betLines);
+  const resolved = resolveToWin(stake, betPairs, betOdds, isFreeBet);
 
   // Picks sit above their figures on the big books' slips; pick'em apps put
   // the entry up top and the picks below. Read above first, then below.
@@ -797,8 +997,9 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     toWinSource: resolved.source,
     odds: resolved.odds,
     isFreeBet,
-    placedAt: findPlacedAt(lines, now),
-    leagues: findLeagues(betLines, options.leagues),
+    placedAt: findPlacedAt(spanLines, now),
+    leagues: findLeagues(spanLines, options.leagues),
+    gameTeams: gameTeamsIn(classified.slice(0, spanEnd)),
     multipleBets: block?.multiple ?? false,
     lines,
   };
@@ -856,7 +1057,10 @@ export function alignLegsToHistory(
     const team = sides.length === 2
       ? sides.map(alignName).join(gameSeparator)
       : alignName(leg.team);
-    const betType = leg.betType === 'ML' && moneylineWord ? moneylineWord : leg.betType;
+    let betType = leg.betType === 'ML' && moneylineWord ? moneylineWord : leg.betType;
+    // The same market as one they've logged before, in their casing.
+    const same = betTypes.find(b => b.value.trim().toLowerCase() === betType.trim().toLowerCase());
+    if (same) betType = same.value;
     return { team, betType };
   });
 }
@@ -875,14 +1079,16 @@ function preferredSeparator(teams: readonly { value: string }[]): string {
 
 /**
  * Leagues for the scanned legs, from the leagues those teams were bet under
- * before — the Chiefs have always been NFL — and failing that, any league the
- * slip names outright. Only leagues the pickers offer.
+ * before — the Chiefs have always been NFL. A player prop names a player, not
+ * a team, so the teams in the game line get a say as well. Failing all that,
+ * any league the slip names outright. Only leagues the pickers offer.
  */
 export function inferLeagues(
   legs: ParsedLeg[],
   bets: readonly Bet[],
   offered: readonly string[],
   namedOnSlip: readonly string[],
+  gameTeams: readonly string[] = [],
 ): string[] {
   const allowed = new Map(offered.map(l => [l.toLowerCase(), l]));
   const tally = new Map<string, Map<string, number>>();
@@ -902,8 +1108,8 @@ export function inferLeagues(
   });
 
   const out: string[] = [];
-  legs.forEach(leg => {
-    const perTeam = tally.get(leg.team.trim().toLowerCase());
+  [...legs.map(l => l.team), ...gameTeams].forEach(name => {
+    const perTeam = tally.get(name.trim().toLowerCase());
     if (!perTeam) return;
     const best = Array.from(perTeam.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
     const canonical = best ? allowed.get(best.toLowerCase()) : undefined;

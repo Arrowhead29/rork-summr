@@ -889,8 +889,13 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     }
 
     // Leagues only fill an empty picker: one already chosen was chosen on purpose.
+    // A player prop names a player, so the game's two teams — spelled the
+    // user's way — are asked too.
     if (leagues.length === 0) {
-      const inferred = inferLeagues(picks, bets, enabledLeaguesList, slip.leagues);
+      const gameTeams = alignLegsToHistory(
+        slip.gameTeams.map(t => ({ team: t, betType: '' })), teamPool, betTypePool,
+      ).map(t => t.team);
+      const inferred = inferLeagues(picks, bets, enabledLeaguesList, slip.leagues, gameTeams);
       if (inferred.length > 0) {
         setLeagues(inferred);
         setSports(Array.from(new Set(

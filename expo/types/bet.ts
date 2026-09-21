@@ -59,8 +59,6 @@ export interface AppSettings {
   customSportsbooks: string[];
   defaultTab: DefaultTab;
   privacyMode: boolean;
-  /** Require Face ID, Touch ID or the device passcode to open the app. */
-  appLock: boolean;
 }
 
 export interface Promo {
@@ -94,5 +92,4 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
   privacyMode: false,
-  appLock: false,
 };
