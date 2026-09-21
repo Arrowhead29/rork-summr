@@ -207,6 +207,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 16,
       fontWeight: '600' as const,
     },
+    exitSlot: {
+      alignItems: 'flex-end',
+    },
+    exitBtnText: {
+      color: C.gradientTeal,
+      fontSize: 16,
+      fontWeight: '700' as const,
+    },
     nextBtn: {
       paddingVertical: 18,
       borderRadius: 16,
@@ -223,6 +231,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function OnboardingScreen() {
   const { bypass } = useLocalSearchParams<{ bypass?: string }>();
+  // Opened from Settings rather than on first launch, so there is somewhere to
+  // go back to and the flow doesn't have to be seen through to the end.
+  const isReplay = !!bypass;
   const { updateSettings, settings, isLoading } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -277,6 +288,40 @@ export default function OnboardingScreen() {
     );
   }, []);
 
+  /**
+   * Writes what's on screen, keeping the leagues and sportsbooks this screen
+   * never shows — the ones added by hand — rather than dropping them.
+   */
+  const commitSettings = useCallback(() => {
+    const size = parseFloat(unitSize) || 25;
+    const ownLeagues = (settings.enabledLeagues ?? []).filter(l => !BUILT_IN_LEAGUE_SET.has(l));
+    const ownBooks = (settings.enabledSportsbooks ?? []).filter(s => !BUILT_IN_BOOK_SET.has(s));
+    updateSettings({
+      trackingMode,
+      unitSize: size,
+      enabledLeagues: Array.from(new Set([...enabledLeagues, ...ownLeagues])),
+      enabledSportsbooks: Array.from(new Set([...enabledSportsbooks, ...ownBooks])),
+      onboardingComplete: true,
+    });
+  }, [unitSize, settings, trackingMode, enabledLeagues, enabledSportsbooks, updateSettings]);
+
+  /** Back to wherever this was opened from, or the dashboard if that's gone. */
+  const leave = useCallback(() => {
+    if (isReplay && router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [isReplay]);
+
+  /**
+   * Leaves at whatever step you're on. Only offered on a replay: the screen is
+   * seeded from the stored settings, so bailing out early writes back what was
+   * already there plus anything changed on the way — never less.
+   */
+  const handleExit = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    commitSettings();
+    leave();
+  }, [commitSettings, leave]);
+
   const handleBack = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (step === 5 && trackingMode !== 'units') {
@@ -303,19 +348,8 @@ export default function OnboardingScreen() {
     } else if (step === 4) {
       animateTransition(5);
     } else {
-      const size = parseFloat(unitSize) || 25;
-      // Leagues and sportsbooks the user added themselves aren't shown on this
-      // screen, so they'd be lost if we wrote only what's selected here.
-      const ownLeagues = (settings.enabledLeagues ?? []).filter(l => !BUILT_IN_LEAGUE_SET.has(l));
-      const ownBooks = (settings.enabledSportsbooks ?? []).filter(s => !BUILT_IN_BOOK_SET.has(s));
-      updateSettings({
-        trackingMode,
-        unitSize: size,
-        enabledLeagues: Array.from(new Set([...enabledLeagues, ...ownLeagues])),
-        enabledSportsbooks: Array.from(new Set([...enabledSportsbooks, ...ownBooks])),
-        onboardingComplete: true,
-      });
-      router.replace('/');
+      commitSettings();
+      leave();
     }
   };
 
@@ -453,7 +487,11 @@ export default function OnboardingScreen() {
   };
 
   const visibleDots = getVisibleDots();
-  const buttonLabel = step === 0 ? 'Get Started' : step === 5 ? 'Add First Bet' : 'Continue';
+  const buttonLabel = step === 0
+    ? (isReplay ? 'Start' : 'Get Started')
+    : step === 5
+      ? (isReplay ? 'Done' : 'Add First Bet')
+      : 'Continue';
 
   return (
     <View style={styles.container}>
@@ -473,7 +511,13 @@ export default function OnboardingScreen() {
             />
           ))}
         </View>
-        <View style={styles.backBtnSlot} />
+        <View style={[styles.backBtnSlot, styles.exitSlot]}>
+          {isReplay && (
+            <Pressable onPress={handleExit} style={styles.backBtn} hitSlop={10} testID="onboarding-exit">
+              <Text style={styles.exitBtnText}>Done</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <Animated.View style={[styles.center, { opacity: fadeAnim }]}>

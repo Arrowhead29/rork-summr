@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, ChevronUp, Calendar, Check, Pencil, ArrowUp, ArrowDown, ScanText } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
@@ -11,6 +11,31 @@ import { ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import PremiumModal from '@/components/PremiumModal';
+import SuggestionRow from '@/components/SuggestionRow';
+import {
+  teamSuggestions,
+  betTypeSuggestions,
+  sportsbookSuggestions,
+  leagueSuggestions,
+  filterSuggestions,
+  filterEnabled,
+} from '@/utils/suggestions';
+import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils/slipParser';
+import { canScanSlips, readSlipFromLibrary } from '@/utils/slipScanner';
+
+/** A figure as it would be typed: "15", "59.60". */
+function moneyInput(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+/** What a scan put into the form, for the card that reports on it. */
+interface ScanReport {
+  /** Nothing usable came off the image, so the form was left alone. */
+  empty: boolean;
+  found: string[];
+  notes: string[];
+  lines: string[];
+}
 
 interface AddBetSheetProps {
   visible: boolean;
@@ -299,6 +324,71 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 14,
       fontWeight: '600' as const,
     },
+    scanBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: C.gradientTeal + '20',
+      borderRadius: 12,
+      paddingVertical: 12,
+      marginBottom: 12,
+    },
+    scanBtnText: {
+      color: C.gradientTeal,
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    scanCard: {
+      backgroundColor: C.cardLight,
+      borderRadius: 12,
+      padding: 12,
+      marginBottom: 12,
+      gap: 6,
+    },
+    scanCardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    scanCardTitle: {
+      flex: 1,
+      color: C.textPrimary,
+      fontSize: 14,
+      fontWeight: '700' as const,
+    },
+    scanCardBody: {
+      color: C.textSecondary,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    scanCardNote: {
+      color: C.gradientOrange,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    scanTextToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
+      paddingVertical: 2,
+    },
+    scanTextToggleText: {
+      color: C.gradientTeal,
+      fontSize: 12,
+      fontWeight: '600' as const,
+    },
+    scanRawText: {
+      color: C.textMuted,
+      fontSize: 11,
+      lineHeight: 16,
+      fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+      backgroundColor: C.inputBg,
+      borderRadius: 8,
+      padding: 8,
+    },
     oddsDisplay: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -469,7 +559,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function AddBetSheet({ visible, onClose, initialDate = null }: AddBetSheetProps) {
-  const { addBet, canAddBet, settings } = useApp();
+  const { addBet, bets, canAddBet, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -495,6 +585,20 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
+
+  /**
+   * Which leg field the cursor is in, as `<legId>:<field>`, so only that one
+   * shows its shortcuts. Cleared on focus moving elsewhere rather than on blur:
+   * a blur fires before the chip's own press and would swallow the tap.
+   */
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  // Scanning a slip. Whether this build can read text at all never changes
+  // while it runs, so it's worked out once.
+  const scanAvailable = useMemo(() => canScanSlips(), []);
+  const [scanning, setScanning] = useState(false);
+  const [scanReport, setScanReport] = useState<ScanReport | null>(null);
+  const [showScanText, setShowScanText] = useState(false);
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
@@ -555,6 +659,9 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setStake('');
     setToWinInput('');
     setNote('');
+    setFocusedField(null);
+    setScanReport(null);
+    setShowScanText(false);
   }, [initialDate]);
 
   useEffect(() => {
@@ -665,6 +772,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
+    setFocusedField(null);
   }, [legs]);
 
   const startEditLeg = useCallback((id: string) => {
@@ -712,6 +820,128 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     () => buildSportsbookOptions(settings.enabledSportsbooks ?? [], settings.customSportsbooks ?? []),
     [settings.enabledSportsbooks, settings.customSportsbooks]
   );
+
+  // Everything the two free-text fields can offer, worked out once from the
+  // bets already logged rather than on every keystroke.
+  const teamPool = useMemo(() => teamSuggestions(bets), [bets]);
+  const betTypePool = useMemo(() => betTypeSuggestions(bets), [bets]);
+  const bookShortcuts = useMemo(
+    () => filterEnabled(sportsbookSuggestions(bets), enabledSportsbooksList),
+    [bets, enabledSportsbooksList]
+  );
+  const leagueShortcuts = useMemo(
+    () => filterEnabled(leagueSuggestions(bets), enabledLeaguesList),
+    [bets, enabledLeaguesList]
+  );
+
+  /** Adds a league from a shortcut chip, keeping the derived sports in step. */
+  const pickLeagueShortcut = useCallback((value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (leagues.includes(value)) return;
+    const updated = [...leagues, value];
+    setLeagues(updated);
+    setSports(Array.from(new Set(
+      updated.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean)
+    )));
+  }, [leagues, settings.customLeagues]);
+
+  /**
+   * Puts what came off a slip into the form. Only what was found is written —
+   * anything already typed that the slip didn't cover is left as it was — and
+   * picks go in as saved legs, spelled the way the user spells them.
+   */
+  const applySlip = useCallback((slip: ParsedSlip) => {
+    // Every slip carries a figure or a price. Names alone — a scoreboard, a
+    // schedule — aren't a bet, and filling legs from them would only need undoing.
+    const usable = slip.stake !== null || slip.toWin !== null || slip.odds !== null;
+    if (!usable) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setScanReport({ empty: true, found: [], notes: [], lines: slip.lines });
+      return;
+    }
+
+    const found: string[] = [];
+    const notes: string[] = [];
+
+    const picks = alignLegsToHistory(slip.legs, teamPool, betTypePool);
+    if (picks.length > 0) {
+      legEnterAnimsMap.current.clear();
+      setLegs(picks.map(p => ({
+        id: generateId(),
+        team: p.team,
+        betType: p.betType,
+        saved: true,
+        wasEverSaved: true,
+        savedTeam: p.team,
+        savedBetType: p.betType,
+      })));
+      setEditingLegId(null);
+      setFocusedField(null);
+      found.push(picks.length === 1 ? '1 pick' : `${picks.length} picks`);
+      if (picks.some(p => !p.betType)) notes.push('A pick is missing its line — tap the pencil to add it.');
+    } else {
+      notes.push("Couldn't make out the picks — add them below.");
+    }
+
+    if (slip.sportsbook) {
+      setSportsbook(slip.sportsbook);
+      found.push(slip.sportsbook);
+    }
+
+    // Leagues only fill an empty picker: one already chosen was chosen on purpose.
+    if (leagues.length === 0) {
+      const inferred = inferLeagues(picks, bets, enabledLeaguesList, slip.leagues);
+      if (inferred.length > 0) {
+        setLeagues(inferred);
+        setSports(Array.from(new Set(
+          inferred.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean)
+        )));
+        found.push(inferred.join(', '));
+      }
+    }
+
+    if (slip.stake !== null) {
+      setStake(moneyInput(slip.stake));
+      found.push('risk');
+    }
+    if (slip.toWin !== null) {
+      setToWinInput(moneyInput(slip.toWin));
+      found.push('to win');
+      if (slip.toWinSource === 'odds') notes.push('No payout on the slip, so To Win was worked out from the odds.');
+    }
+    if (slip.isFreeBet) {
+      setIsFreeBet(true);
+      setFreeAmount('');
+      found.push('free bet');
+    }
+    if (slip.placedAt) {
+      setPlacedDate(slip.placedAt);
+      found.push('date placed');
+    }
+    if (slip.multipleBets) notes.push("There's more than one bet in that screenshot — this is the first.");
+
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setScanReport({ empty: false, found, notes, lines: slip.lines });
+  }, [teamPool, betTypePool, leagues, bets, enabledLeaguesList, settings.customLeagues]);
+
+  const handleScan = useCallback(async () => {
+    if (scanning) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setScanning(true);
+    try {
+      const lines = await readSlipFromLibrary();
+      if (!lines) return; // backed out of the picker
+      setShowScanText(false);
+      applySlip(parseSlip(lines, { sportsbooks: enabledSportsbooksList, leagues: enabledLeaguesList }));
+    } catch {
+      Alert.alert(
+        "Couldn't read that image",
+        'Try a screenshot of the slip itself — cropped to the bet if there is a lot else on screen.'
+      );
+    } finally {
+      setScanning(false);
+    }
+  }, [scanning, applySlip, enabledSportsbooksList, enabledLeaguesList]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -870,6 +1100,49 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             keyboardShouldPersistTaps="handled"
           >
 
+            {scanAvailable && (
+              <Pressable style={styles.scanBtn} onPress={() => void handleScan()} disabled={scanning} testID="scan-slip-btn">
+                {scanning
+                  ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
+                  : <ScanText size={17} color={Colors.gradientTeal} />}
+                <Text style={styles.scanBtnText}>{scanning ? 'Reading slip…' : 'Scan a bet slip'}</Text>
+              </Pressable>
+            )}
+
+            {scanReport && (
+              <View style={styles.scanCard} testID="scan-report">
+                <View style={styles.scanCardHeader}>
+                  <Text style={styles.scanCardTitle}>
+                    {scanReport.empty ? 'No bet found in that image' : 'Filled in from your slip'}
+                  </Text>
+                  <Pressable onPress={() => setScanReport(null)} hitSlop={10} testID="scan-report-close">
+                    <X size={15} color={Colors.textMuted} />
+                  </Pressable>
+                </View>
+                {!scanReport.empty && (
+                  <Text style={styles.scanCardBody}>
+                    Read {scanReport.found.join(', ')}. Check it all before saving.
+                  </Text>
+                )}
+                {scanReport.notes.map(n => (
+                  <Text key={n} style={styles.scanCardNote}>{n}</Text>
+                ))}
+                {scanReport.lines.length > 0 && (
+                  <Pressable style={styles.scanTextToggle} onPress={() => setShowScanText(v => !v)} hitSlop={6}>
+                    <Text style={styles.scanTextToggleText}>{showScanText ? 'Hide' : 'Show'} what was read</Text>
+                    {showScanText
+                      ? <ChevronUp size={13} color={Colors.gradientTeal} />
+                      : <ChevronDown size={13} color={Colors.gradientTeal} />}
+                  </Pressable>
+                )}
+                {showScanText && (
+                  // Selectable, so a slip that reads badly can be copied out
+                  // and the parser taught its layout.
+                  <Text selectable style={styles.scanRawText}>{scanReport.lines.join('\n')}</Text>
+                )}
+              </View>
+            )}
+
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
               <Calendar size={18} color={Colors.textMuted} />
               <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
@@ -887,6 +1160,13 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
               </Pressable>
             </View>
 
+            {!sportsbook && (
+              <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
+            )}
+            {leagues.length === 0 && (
+              <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+            )}
+
             <View style={styles.fieldGap}>
               {(() => {
                 const savedLegs = legs.filter(l => l.saved);
@@ -900,8 +1180,38 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                   if (isEditing) {
                     return (
                       <Animated.View key={leg.id} style={[{ gap: 10 }, enterStyle]}>
-                        <TextInput style={styles.input} value={leg.team} onChangeText={v => updateLeg(leg.id, 'team', v)} placeholder="Player(s) / Team(s)" placeholderTextColor={Colors.placeholder} testID={`leg-team-${i}`} />
-                        <TextInput style={styles.input} value={leg.betType} onChangeText={v => updateLeg(leg.id, 'betType', v)} placeholder="Line" placeholderTextColor={Colors.placeholder} testID={`leg-bettype-${i}`} />
+                        <TextInput
+                          style={styles.input}
+                          value={leg.team}
+                          onChangeText={v => updateLeg(leg.id, 'team', v)}
+                          onFocus={() => setFocusedField(`${leg.id}:team`)}
+                          placeholder="Player(s) / Team(s)"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-team-${i}`}
+                        />
+                        {focusedField === `${leg.id}:team` && (
+                          <SuggestionRow
+                            values={filterSuggestions(teamPool, leg.team)}
+                            onPick={v => updateLeg(leg.id, 'team', v)}
+                            testIDPrefix={`team-suggestion-${i}`}
+                          />
+                        )}
+                        <TextInput
+                          style={styles.input}
+                          value={leg.betType}
+                          onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                          onFocus={() => setFocusedField(`${leg.id}:betType`)}
+                          placeholder="Line"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-bettype-${i}`}
+                        />
+                        {focusedField === `${leg.id}:betType` && (
+                          <SuggestionRow
+                            values={filterSuggestions(betTypePool, leg.betType)}
+                            onPick={v => updateLeg(leg.id, 'betType', v)}
+                            testIDPrefix={`line-suggestion-${i}`}
+                          />
+                        )}
                         <View style={styles.legEditActions}>
                           <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
                             <Text style={styles.saveLegText}>Save Leg</Text>

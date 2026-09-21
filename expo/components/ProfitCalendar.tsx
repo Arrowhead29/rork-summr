@@ -147,12 +147,30 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     navBtnDisabled: {
       opacity: 0.3,
     },
-    modeBtn: {
-      position: 'absolute' as const,
-      right: PAGE_PAD,
-      top: -2,
-      padding: 6,
-      zIndex: 5,
+    // The month/year switch used to float over the header's next-month chevron.
+    // It sits under the grid now, labelled with where it takes you, where
+    // nothing can overlap it and it reads as a control, not a stray glyph.
+    viewToggleRow: {
+      flexDirection: 'row' as const,
+      justifyContent: 'flex-end' as const,
+      paddingHorizontal: PAGE_PAD,
+      paddingTop: 2,
+      paddingBottom: 10,
+    },
+    viewToggleBtn: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 9,
+      backgroundColor: C.cardLight,
+    },
+    viewToggleText: {
+      color: C.textSecondary,
+      fontSize: 11,
+      fontWeight: '700' as const,
+      letterSpacing: 0.3,
     },
     monthLabel: {
       color: C.textPrimary,
@@ -182,7 +200,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     monthPage: {
       width: PAGE_W,
       paddingHorizontal: PAGE_PAD,
-      paddingBottom: 14,
+      paddingBottom: 4,
     },
     dayHeaderRow: {
       flexDirection: 'row',
@@ -293,7 +311,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     yearPage: {
       width: PAGE_W,
       paddingHorizontal: PAGE_PAD,
-      paddingBottom: 14,
+      paddingBottom: 4,
       flexDirection: 'row' as const,
       flexWrap: 'wrap' as const,
       gap: YEAR_GAP,
@@ -824,22 +842,6 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
         </TouchableOpacity>
       </View>
 
-      {YEAR_VIEW && (
-        <TouchableOpacity
-          style={styles.modeBtn}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setViewMode(v => (v === 'month' ? 'year' : 'month'));
-          }}
-          hitSlop={8}
-          testID="cal-view-toggle"
-        >
-          {viewMode === 'month'
-            ? <LayoutGrid size={15} color={Colors.textMuted} />
-            : <CalendarDays size={15} color={Colors.textMuted} />}
-        </TouchableOpacity>
-      )}
-
       {isYear ? (
         <FlatList
           ref={yearListRef}
@@ -882,6 +884,25 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           }}
           testID="cal-month-carousel"
         />
+      )}
+
+      {YEAR_VIEW && (
+        <View style={styles.viewToggleRow}>
+          <TouchableOpacity
+            style={styles.viewToggleBtn}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setViewMode(v => (v === 'month' ? 'year' : 'month'));
+            }}
+            hitSlop={8}
+            testID="cal-view-toggle"
+          >
+            {viewMode === 'month'
+              ? <LayoutGrid size={13} color={Colors.textSecondary} />
+              : <CalendarDays size={13} color={Colors.textSecondary} />}
+            <Text style={styles.viewToggleText}>{viewMode === 'month' ? 'Year' : 'Month'}</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );

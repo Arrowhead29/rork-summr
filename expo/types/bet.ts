@@ -59,10 +59,19 @@ export interface AppSettings {
   customSportsbooks: string[];
   defaultTab: DefaultTab;
   privacyMode: boolean;
+  /** Require Face ID, Touch ID or the device passcode to open the app. */
+  appLock: boolean;
 }
 
 export interface Promo {
   id: string;
+  /**
+   * Set once you've placed the bet this promo was for. A used promo drops to
+   * the bottom of the board, dimmed, so you can still see what you've spent
+   * without it competing with what's left. Optional, so promos saved before
+   * this existed simply read as unused.
+   */
+  used?: boolean;
   sportsbook: string;
   leagues: string[];
   percentage: number;
@@ -85,4 +94,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
   privacyMode: false,
+  appLock: false,
 };

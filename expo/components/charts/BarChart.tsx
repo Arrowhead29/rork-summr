@@ -136,9 +136,8 @@ function makeStyles(C: ColorScheme) {
       borderTopLeftRadius: 6,
       borderTopRightRadius: 6,
     },
-    barSelected: {
-      borderWidth: 1.5,
-      borderColor: C.gradientFuschia,
+    barColDimmed: {
+      opacity: 0.4,
     },
     // The label is rotated about its own centre, so it is laid out horizontally
     // inside a fixed slot and ends up running bottom-to-top within it.
@@ -162,9 +161,8 @@ function makeStyles(C: ColorScheme) {
       position: 'absolute',
       width: TOOLTIP_W,
       height: TOOLTIP_H,
-      backgroundColor: C.card,
+      backgroundColor: C.cardLight,
       borderRadius: 10,
-      borderWidth: 1,
       paddingHorizontal: 10,
       paddingVertical: 6,
       justifyContent: 'center',
@@ -364,6 +362,7 @@ export default React.memo(function BarChart({
           const shownValue = metricOf(item);
           const isPositive = shownValue >= 0;
           const isSelected = selectedLabel === item.label;
+          const isDimmed = selectedLabel !== null && !isSelected;
           const animVal = animsRef.current[i];
 
           const animHeight = animVal.interpolate({
@@ -378,7 +377,7 @@ export default React.memo(function BarChart({
           return (
             <Pressable
               key={item.label}
-              style={styles.barCol}
+              style={[styles.barCol, isDimmed && styles.barColDimmed]}
               onPress={() => handleBarPress(item.label)}
               onLayout={e => {
                 const { x, width: w } = e.nativeEvent.layout;
@@ -407,7 +406,6 @@ export default React.memo(function BarChart({
                 <Animated.View
                   style={[
                     styles.bar,
-                    isSelected && styles.barSelected,
                     {
                       width: barWidth,
                       height: animHeight,
@@ -436,7 +434,6 @@ export default React.memo(function BarChart({
             {
               left: tooltipLeft,
               top: tooltipTop,
-              borderColor: (metricOf(selected) >= 0 ? Colors.win : Colors.loss) + '40',
             },
           ]}
           onPress={() => {

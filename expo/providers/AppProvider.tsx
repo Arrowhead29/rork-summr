@@ -95,6 +95,14 @@ function migrateBet(raw: Record<string, unknown>): Bet {
 export const [AppProvider, useApp] = createContextHook(() => {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  /**
+   * True once the stored settings are in `settings` — not merely loaded. The
+   * query finishes one render before the effect below copies its data across,
+   * and in that render `settings` is still the defaults: privacy mode reads as
+   * off, and App Lock as off, for a frame. Set in the same effect as the copy,
+   * so the two land in the same render.
+   */
+  const [settingsHydrated, setSettingsHydrated] = useState(false);
   const [bets, setBets] = useState<Bet[]>([]);
   const [promos, setPromos] = useState<Promo[]>([]);
   // A pending "open the add-bet sheet, dated this day" request. The sheet lives
@@ -153,8 +161,15 @@ export const [AppProvider, useApp] = createContextHook(() => {
   useEffect(() => {
     if (settingsQuery.data) {
       setSettings(settingsQuery.data);
+      setSettingsHydrated(true);
     }
   }, [settingsQuery.data]);
+
+  useEffect(() => {
+    // Unreadable settings fall back to the defaults rather than holding
+    // everything waiting on them — the lock screen included — forever.
+    if (settingsQuery.isError) setSettingsHydrated(true);
+  }, [settingsQuery.isError]);
 
   useEffect(() => {
     if (betsQuery.data) {
@@ -276,6 +291,26 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promos]);
 
+  /**
+   * Removes several promos in one write. Calling deletePromo in a loop would
+   * not work: each call filters the same snapshot of the list, so only the
+   * last one would survive.
+   */
+  const deletePromos = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const drop = new Set(ids);
+    const updated = promos.filter(p => !drop.has(p.id));
+    setPromos(updated);
+    savePromosMutation.mutate(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promos]);
+
+  const reorderPromos = useCallback((newPromos: Promo[]) => {
+    setPromos(newPromos);
+    savePromosMutation.mutate(newPromos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const reorderBets = useCallback((newBets: Bet[]) => {
     setBets(newBets);
     saveBetsMutation.mutate(newBets);
@@ -356,6 +391,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     addPromo,
     updatePromo,
     deletePromo,
+    deletePromos,
     settings,
     updateSettings,
     bets,
@@ -371,14 +407,15 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // Exposed separately so screens that render persisted settings (e.g. privacy
     // mode) can hold off until the stored value is in, instead of briefly
     // rendering the DEFAULT_SETTINGS fallback.
-    settingsLoading: settingsQuery.isLoading,
+    settingsLoading: !settingsHydrated,
     exportData,
     importCSV,
     importJSON,
     reorderBets,
+    reorderPromos,
     addBetRequest,
     requestAddBet,
     clearAddBetRequest,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest]);
+  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest, settingsHydrated]);
 });

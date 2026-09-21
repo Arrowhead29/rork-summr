@@ -216,7 +216,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     segmentActive: {
       backgroundColor: C.chipActiveBg,
-      borderColor: C.gradientTeal,
     },
     segmentText: {
       color: C.textSecondary,

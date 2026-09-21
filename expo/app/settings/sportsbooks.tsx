@@ -46,9 +46,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '600' as const,
     },
     actionBtnOutline: {
-      backgroundColor: 'transparent',
-      borderWidth: 1.5,
-      borderColor: C.border,
+      backgroundColor: C.cardLight,
     },
     actionBtnOutlineText: {
       color: C.textSecondary,

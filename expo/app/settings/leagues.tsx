@@ -56,9 +56,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '600' as const,
     },
     actionBtnOutline: {
-      backgroundColor: 'transparent',
-      borderWidth: 1.5,
-      borderColor: C.border,
+      backgroundColor: C.cardLight,
     },
     actionBtnOutlineText: {
       color: C.textSecondary,
@@ -140,8 +138,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     modeChipActive: {
       backgroundColor: C.chipActiveBg,
-      borderWidth: 1.5,
-      borderColor: C.gradientTeal,
     },
     modeChipText: {
       color: C.textMuted,
@@ -189,7 +185,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     sportChipActive: {
       backgroundColor: C.chipActiveBg,
-      borderColor: C.gradientTeal,
     },
     sportChipText: {
       color: C.textSecondary,

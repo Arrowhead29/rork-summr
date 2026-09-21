@@ -145,9 +145,8 @@ function makeStyles(C: ColorScheme) {
       position: 'absolute',
       width: TOOLTIP_W,
       height: TOOLTIP_H,
-      backgroundColor: C.card,
+      backgroundColor: C.cardLight,
       borderRadius: 10,
-      borderWidth: 1,
       paddingHorizontal: 10,
       paddingVertical: 6,
       justifyContent: 'center',
@@ -500,7 +499,6 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
               {
                 left: tooltipLeft,
                 top: tooltipTop,
-                borderColor: selIsPositive ? Colors.win + '40' : Colors.loss + '40',
               },
             ]}
           >

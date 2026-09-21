@@ -10,6 +10,15 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
+import SuggestionRow from '@/components/SuggestionRow';
+import {
+  teamSuggestions,
+  betTypeSuggestions,
+  sportsbookSuggestions,
+  leagueSuggestions,
+  filterSuggestions,
+  filterEnabled,
+} from '@/utils/suggestions';
 
 interface EditBetSheetProps {
   betId: string | null;
@@ -485,6 +494,13 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
+  /**
+   * Which leg field the cursor is in, as `<legId>:<field>`, so only that one
+   * shows its shortcuts. Cleared on focus moving elsewhere rather than on blur:
+   * a blur fires before the chip's own press and would swallow the tap.
+   */
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
@@ -639,6 +655,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
+    setFocusedField(null);
   }, [legs]);
 
   const startEditLeg = useCallback((id: string) => {
@@ -683,6 +700,30 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     (): string[] => buildLeagueOptions(settings.enabledLeagues ?? [], settings.customLeagues ?? []),
     [settings.enabledLeagues, settings.customLeagues]
   );
+
+  // Everything the two free-text fields can offer, worked out once from the
+  // bets already logged rather than on every keystroke.
+  const teamPool = useMemo(() => teamSuggestions(bets), [bets]);
+  const betTypePool = useMemo(() => betTypeSuggestions(bets), [bets]);
+  const bookShortcuts = useMemo(
+    () => filterEnabled(sportsbookSuggestions(bets), enabledSportsbooksList),
+    [bets, enabledSportsbooksList]
+  );
+  const leagueShortcuts = useMemo(
+    () => filterEnabled(leagueSuggestions(bets), enabledLeaguesList),
+    [bets, enabledLeaguesList]
+  );
+
+  /** Adds a league from a shortcut chip, keeping the derived sports in step. */
+  const pickLeagueShortcut = useCallback((value: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (leagues.includes(value)) return;
+    const updated = [...leagues, value];
+    setLeagues(updated);
+    setSports(Array.from(new Set(
+      updated.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean)
+    )));
+  }, [leagues, settings.customLeagues]);
 
   const getModalTitle = (): string => {
     switch (activeModal) {
@@ -831,6 +872,13 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
               </Pressable>
             </View>
 
+            {!sportsbook && (
+              <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
+            )}
+            {leagues.length === 0 && (
+              <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+            )}
+
             <View style={styles.fieldGap}>
               {(() => {
                 const savedLegs = legs.filter(l => l.saved);
@@ -839,8 +887,38 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                   if (isEditing) {
                     return (
                       <View key={leg.id} style={{ gap: 10 }}>
-                        <TextInput style={styles.input} value={leg.team} onChangeText={v => updateLeg(leg.id, 'team', v)} placeholder="Player(s) / Team(s)" placeholderTextColor={Colors.placeholder} testID={`leg-team-${i}`} />
-                        <TextInput style={styles.input} value={leg.betType} onChangeText={v => updateLeg(leg.id, 'betType', v)} placeholder="Line" placeholderTextColor={Colors.placeholder} testID={`leg-bettype-${i}`} />
+                        <TextInput
+                          style={styles.input}
+                          value={leg.team}
+                          onChangeText={v => updateLeg(leg.id, 'team', v)}
+                          onFocus={() => setFocusedField(`${leg.id}:team`)}
+                          placeholder="Player(s) / Team(s)"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-team-${i}`}
+                        />
+                        {focusedField === `${leg.id}:team` && (
+                          <SuggestionRow
+                            values={filterSuggestions(teamPool, leg.team)}
+                            onPick={v => updateLeg(leg.id, 'team', v)}
+                            testIDPrefix={`team-suggestion-${i}`}
+                          />
+                        )}
+                        <TextInput
+                          style={styles.input}
+                          value={leg.betType}
+                          onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                          onFocus={() => setFocusedField(`${leg.id}:betType`)}
+                          placeholder="Line"
+                          placeholderTextColor={Colors.placeholder}
+                          testID={`leg-bettype-${i}`}
+                        />
+                        {focusedField === `${leg.id}:betType` && (
+                          <SuggestionRow
+                            values={filterSuggestions(betTypePool, leg.betType)}
+                            onPick={v => updateLeg(leg.id, 'betType', v)}
+                            testIDPrefix={`line-suggestion-${i}`}
+                          />
+                        )}
                         <View style={styles.legEditActions}>
                           <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
                             <Text style={styles.saveLegText}>Save Leg</Text>

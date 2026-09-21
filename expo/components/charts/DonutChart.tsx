@@ -155,7 +155,7 @@ function makeStyles(C: ColorScheme) {
       borderColor: 'transparent',
     },
     legendItemSelected: {
-      borderColor: C.gradientTeal,
+      backgroundColor: C.chipActiveBg,
     },
     legendDot: {
       width: 8,

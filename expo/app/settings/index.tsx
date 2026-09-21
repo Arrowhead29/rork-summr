@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, Modal, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Lock, Unlock } from 'lucide-react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -30,6 +31,15 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     scrollContent: {
       padding: 16,
     },
+    // Same treatment as SettingsButton: a fixed square with the icon centred
+    // rather than padding on one side, so the glass container iOS 26 draws
+    // around a header button has something symmetric to wrap.
+    headerBackBtn: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     proCard: {
       backgroundColor: C.card,
       borderRadius: 16,
@@ -38,8 +48,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'space-between',
       marginBottom: 24,
-      borderWidth: 1,
-      borderColor: C.gradientTeal + '40',
       ...(isDark ? DarkShadows.card : Shadows.card),
     },
     proLeft: {
@@ -174,9 +182,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderRadius: 14,
       padding: 16,
       marginBottom: 16,
-      borderWidth: 1.5,
-      borderColor: C.border,
-      borderStyle: 'dashed' as const,
     },
     filePickerTextContainer: {
       flex: 1,
@@ -480,6 +485,38 @@ export default function SettingsScreen() {
   const enabledLeaguesCount = (settings.enabledLeagues ?? []).length;
   const enabledSportsbooksCount = (settings.enabledSportsbooks ?? []).length;
 
+  const appLockOn = settings.appLock === true;
+
+  /**
+   * Turning the lock on or off needs a scan either way: without that, anyone
+   * holding an unlocked phone could switch it off. Enabling also checks there
+   * is something to scan, since a lock nothing can satisfy is just a lockout.
+   */
+  const setAppLock = useCallback(async (next: boolean) => {
+    if (next === appLockOn) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (next) {
+      // A passcode alone is enough — the prompt falls back to it — so this
+      // only refuses when nothing at all is set up.
+      const level = await LocalAuthentication.getEnrolledLevelAsync();
+      if (level === LocalAuthentication.SecurityLevel.NONE) {
+        Alert.alert(
+          'Not available',
+          'Set up Face ID, Touch ID or a device passcode in iOS Settings first, then turn this on.'
+        );
+        return;
+      }
+    }
+
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: next ? 'Turn on App Lock' : 'Turn off App Lock',
+      cancelLabel: 'Cancel',
+    });
+    if (!result.success) return;
+    updateSettings({ appLock: next });
+  }, [appLockOn, updateSettings]);
+
   const currentTheme = settings.themePreference ?? 'system';
   const currentDefaultTab: DefaultTab = settings.defaultTab ?? 'dashboard';
 
@@ -494,7 +531,7 @@ export default function SettingsScreen() {
           // supplied for it — the one that matters goes back to the tab we came
           // from, which is a level up in the root stack.
           headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={8} style={{ paddingRight: 12 }} testID="close-settings">
+            <Pressable onPress={() => router.back()} hitSlop={6} style={styles.headerBackBtn} testID="close-settings">
               <ChevronLeft size={24} color={Colors.textPrimary} />
             </Pressable>
           ),
@@ -662,6 +699,39 @@ export default function SettingsScreen() {
               </View>
             </>
           )}
+
+          <View style={styles.divider} />
+
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              {appLockOn
+                ? <Lock size={18} color={Colors.gradientTeal} />
+                : <Unlock size={18} color={Colors.gradientTeal} />
+              }
+              <View>
+                <Text style={styles.menuText}>App Lock</Text>
+                <Text style={styles.menuSub}>
+                  {appLockOn ? 'Face ID required to open' : 'Off'}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.segmentRow}>
+              <Pressable
+                style={[styles.segmentBtn, !appLockOn && styles.segmentBtnActive]}
+                onPress={() => void setAppLock(false)}
+                testID="app-lock-off"
+              >
+                <Unlock size={15} color={!appLockOn ? Colors.gradientTeal : Colors.textMuted} />
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, appLockOn && styles.segmentBtnActive]}
+                onPress={() => void setAppLock(true)}
+                testID="app-lock-on"
+              >
+                <Lock size={15} color={appLockOn ? Colors.gradientTeal : Colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
 
           <View style={styles.divider} />
 

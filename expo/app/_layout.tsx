@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppProvider } from "@/providers/AppProvider";
 import { ThemeProvider, useColors, useIsDark } from "@/providers/ThemeProvider";
+import AppLockGate from "@/components/AppLockGate";
 import { LIGHT_GRADIENT_COLORS } from "@/constants/colors";
 
 void SplashScreen.preventAutoHideAsync();
@@ -49,7 +50,9 @@ function AppShell() {
         end={{ x: 0, y: 1 }}
         style={{ flex: 1 }}
       >
-        <RootLayoutNav />
+        <AppLockGate>
+          <RootLayoutNav />
+        </AppLockGate>
       </LinearGradient>
     </>
   );
