@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import SlipOcr from '@/modules/slip-ocr';
 import { readingOrder } from '@/utils/ocrLayout';
+import { colorProfile } from '@/utils/slipLooks';
 
 /**
  * The on-device half of scanning a slip: pick a screenshot, read its text.
@@ -53,20 +54,36 @@ export function canScanSlips(): boolean {
  * were put in reading order from where each sat, with figures printed side by
  * side joined up (utils/ocrLayout.ts) — the fallback reader can't say where
  * anything was, so its lines come in whatever order it read them.
+ *
+ * `colors` is how much of the screenshot is each colour (colorProfile in
+ * utils/slipLooks.ts), for knowing its book by. Null from the fallback
+ * reader, which can't sample the image.
  */
 export interface SlipText {
   lines: string[];
   rowsKnown: boolean;
+  colors: number[] | null;
+}
+
+/** The screenshot's colours, if the app's reader can sample it. Never fails the scan. */
+async function sampleColors(path: string): Promise<number[] | null> {
+  if (typeof SlipOcr?.sample !== 'function') return null;
+  try {
+    return colorProfile(await SlipOcr.sample(path));
+  } catch {
+    return null;
+  }
 }
 
 async function readText(uri: string): Promise<SlipText> {
   if (SlipOcr) {
-    const pieces = await SlipOcr.recognize(uri.replace('file://', ''), LANGUAGE_CORRECTION);
-    return { lines: readingOrder(pieces), rowsKnown: true };
+    const path = uri.replace('file://', '');
+    const pieces = await SlipOcr.recognize(path, LANGUAGE_CORRECTION);
+    return { lines: readingOrder(pieces), rowsKnown: true, colors: await sampleColors(path) };
   }
   const extractor = textExtractor();
   if (!extractor) throw new Error('Text recognition is not available in this build.');
-  return { lines: await extractor.extractTextFromImage(uri), rowsKnown: false };
+  return { lines: await extractor.extractTextFromImage(uri), rowsKnown: false, colors: null };
 }
 
 /**

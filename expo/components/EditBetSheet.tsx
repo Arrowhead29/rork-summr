@@ -11,7 +11,6 @@ import { BetResult, ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
 import SuggestionRow from '@/components/SuggestionRow';
-import { formatLine } from '@/utils/betFormat';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -654,12 +653,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     const leg = legs.find(l => l.id === id);
     if (!leg?.team && !leg?.betType) { Alert.alert('Required', 'Please enter player/team or bet type'); return; }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // Saved in the app's one format, so the leg reads the way it'll be stored.
-    setLegs(prev => prev.map(l => {
-      if (l.id !== id) return l;
-      const betType = formatLine(l.betType);
-      return { ...l, betType, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: betType };
-    }));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
     setFocusedField(null);
   }, [legs]);

@@ -6,24 +6,11 @@ import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg, Promo } from 
 import { normalizeCustomLeagues } from '@/constants/sports';
 import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
-import { formatLine } from '@/utils/betFormat';
 
 const SETTINGS_KEY = '@summr_settings';
 const BETS_KEY = '@summr_bets';
 const PROMOS_KEY = '@summr_promos';
 const FREE_BET_LIMIT = 50;
-
-/**
- * A bet with every line on it in the app's one format (utils/betFormat), so a
- * typed bet, a scanned one and an imported one all read the same.
- */
-function withFormattedLines<T extends Pick<Bet, 'betType' | 'parlayLegs'>>(bet: T): T {
-  return {
-    ...bet,
-    betType: formatLine(bet.betType),
-    parlayLegs: bet.parlayLegs ? bet.parlayLegs.map(l => ({ ...l, betType: formatLine(l.betType) })) : bet.parlayLegs,
-  };
-}
 
 function migrateBet(raw: Record<string, unknown>): Bet {
   const now = new Date().toISOString();
@@ -68,7 +55,7 @@ function migrateBet(raw: Record<string, unknown>): Bet {
         return {
           id: typeof l.id === 'string' ? l.id : generateId(),
           team: typeof l.team === 'string' ? l.team : '',
-          betType: typeof l.betType === 'string' ? formatLine(l.betType) : '',
+          betType: typeof l.betType === 'string' ? l.betType : '',
           status: legStatus,
         };
       })
@@ -80,9 +67,7 @@ function migrateBet(raw: Record<string, unknown>): Bet {
     league: typeof raw.league === 'string' && raw.league ? raw.league : null,
     team: typeof raw.team === 'string' && raw.team ? raw.team : null,
     player: typeof raw.player === 'string' && raw.player ? raw.player : null,
-    // Saved bets come out in the current format too, so lines entered before
-    // it existed read like the rest.
-    betType: typeof raw.betType === 'string' && raw.betType ? formatLine(raw.betType) || 'Other' : 'Other',
+    betType: typeof raw.betType === 'string' && raw.betType ? raw.betType : 'Other',
     odds,
     amount,
     toWin,
@@ -245,7 +230,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     const now = new Date().toISOString();
     const profit = calculateProfit(betData);
     const newBet: Bet = {
-      ...withFormattedLines(betData),
+      ...betData,
       id: generateId(),
       profit,
       createdAt: now,
@@ -261,7 +246,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const updateBet = useCallback((id: string, betData: Partial<Bet>) => {
     const updated = bets.map(b => {
       if (b.id !== id) return b;
-      const merged = withFormattedLines({ ...b, ...betData, updatedAt: new Date().toISOString() });
+      const merged = { ...b, ...betData, updatedAt: new Date().toISOString() };
       merged.profit = calculateProfit(merged);
       return merged;
     });
@@ -344,7 +329,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     if (result.bets.length === 0) {
       return { imported: 0, errors: result.errors.length > 0 ? result.errors : ['No valid bets found in CSV'] };
     }
-    const newBets = convertParsedBetsToFull(result.bets).map(b => withFormattedLines(b));
+    const newBets = convertParsedBetsToFull(result.bets);
     const updated = [...newBets, ...bets];
     setBets(updated);
     saveBetsMutation.mutate(updated);

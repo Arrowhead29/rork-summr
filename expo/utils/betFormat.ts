@@ -1,10 +1,11 @@
 /**
- * The one way a bet's line reads everywhere in the app, whether it was typed,
- * scanned off a slip or imported:
+ * The way a line reads when it's scanned off a slip. Only scanned bets get it:
+ * what the user types or edits is kept exactly as they wrote it.
  *
  * - yardage spelled out: "Rush Yds" → "Rushing Yards", "pass yards" →
  *   "Passing Yards", "Rec Yds" → "Receiving Yards", "Rush + Rec Yds" →
  *   "Rushing + Receiving Yards", "Total Rushing Yards" → "Rushing Yards"
+ * - "Strikeouts" as "Ks", and "Hits, Runs and RBIs" as "H+R+RBIs"
  * - touchdown scorers short: "Anytime Touchdown Scorer" → "TD", "First
  *   Touchdown Scorer" → "1st TD", "Last Touchdown Scorer" → "Last TD"
  * - a milestone as the over it is: "30+ Rushing Yards" → "O29.5 Rushing Yards"
@@ -14,7 +15,7 @@
  * - over 0.5 as "1+", with the stat in the singular: "Over 0.5 Passing Yards"
  *   → "1+ Passing Yard", "1+ Receptions" → "1+ Reception"
  *
- * Running it twice changes nothing, so it's safe anywhere a line is saved.
+ * Running it twice changes nothing.
  */
 
 const STAT = String.raw`(?:pass(?:ing)?|rush(?:ing)?|rec(?:eiving|v)?)\.?`;
@@ -26,6 +27,12 @@ const YARDS_RE = new RegExp(
 );
 
 const STAT_NAMES: Record<string, string> = { pass: 'Passing', rush: 'Rushing', rec: 'Receiving' };
+
+/** "Strikeouts", "Pitcher Strikeouts", "Strike Outs". */
+const STRIKEOUTS_RE = /\b(?:pitcher\s+)?strike\s?outs?\b/gi;
+
+/** "Hits, Runs and RBIs", "Hits + Runs + RBIs", "Total Hits, Runs & RBIs". */
+const HRR_RE = /\b(?:total\s+)?hits?[\s,+&]*(?:and\s+)?runs?[\s,+&]*(?:and\s+)?rbis?\b/gi;
 
 const TOUCHDOWN = String.raw`(?:touchdown|td)(?:\s+scorers?)?\b`;
 
@@ -86,6 +93,7 @@ export function formatLine(line: string): string {
     const stats = (phrase.match(/pass|rush|rec/gi) ?? []).map(s => STAT_NAMES[s.toLowerCase()]);
     return `${stats.join(' + ')} Yards`;
   });
+  out = out.replace(STRIKEOUTS_RE, 'Ks').replace(HRR_RE, 'H+R+RBIs');
   TD_MARKETS.forEach(([re, name]) => { out = out.replace(re, name); });
   out = out
     .replace(MILESTONE_RE, (whole: string, before: string, n: string) => {

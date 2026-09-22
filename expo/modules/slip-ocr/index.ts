@@ -12,6 +12,13 @@ export interface TextPiece {
   height: number;
 }
 
+/** An image shrunk to a few thousand pixels: red, green, blue, row by row from the top. */
+export interface ImageSample {
+  width: number;
+  height: number;
+  rgb: number[];
+}
+
 interface SlipOcrModule {
   /**
    * Reads every run of text off the image at `path` (a file path, not a
@@ -19,6 +26,11 @@ interface SlipOcrModule {
    * towards dictionary words.
    */
   recognize(path: string, languageCorrection: boolean): Promise<TextPiece[]>;
+  /**
+   * The image at `path`, 48 pixels across. Missing from builds made before
+   * it was added.
+   */
+  sample?(path: string): Promise<ImageSample>;
 }
 
 /**

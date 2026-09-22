@@ -44,8 +44,18 @@ export interface ParsedSlip {
   gameTeams: string[];
   /** The screenshot held more than one bet; only the first was read. */
   multipleBets: boolean;
-  /** The cleaned lines, for "show what was read". */
+  /** The cleaned lines, as read here. */
   lines: string[];
+  /** What the reader handed over, untouched, for "show what was read". */
+  read: string[];
+  /**
+   * The lines that aren't prices, lines or games: headings, captions,
+   * buttons, IDs, and names, the picks' included. Most of it is how the book
+   * words every slip it prints, which utils/slipLooks.ts learns books by.
+   */
+  chrome: string[];
+  /** Whether the reader said where each line sat (see ParseOptions.rowsKnown). */
+  rowsKnown: boolean;
 }
 
 export interface ParseOptions {
@@ -76,14 +86,29 @@ const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 const UP_ARROW = /[\u2191\u21E7\u2B06]/g;
 const DOWN_ARROW = /[\u2193\u21E9\u2B07]/g;
 
+/**
+ * Icons the reader turned into characters — a boost shield read as "\u20A9", a
+ * tick, a star — and marks striking through the text. None is ever part of a
+ * bet, and one left after a line ("Over 14.5 \u20A9") would pass for its stat.
+ */
+const ICON_CHARS = /[\u00A2-\u00A5\u00A9\u00AE\u0300-\u036F\u20A0-\u20CF\u2100-\u214F\u2190-\u23FF\u2460-\u27BF\u2B00-\u2BFF\uE000-\uF8FF]|[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+
 export function cleanLine(raw: string): string {
   return raw
     .replace(DASHES, '-')
     .replace(/[\u00A0\u2007\u202F]/g, ' ')
     .replace(UP_ARROW, ' Over ')
     .replace(DOWN_ARROW, ' Under ')
+    .replace(ICON_CHARS, ' ')
+    // A multiplier's times sign, read as such: "7\u00D7"
+    .replace(/\u00D7/g, 'x')
     .replace(/\s+/g, ' ')
     .trim()
+    // PrizePicks' up arrow read as something else: "T 11.5", "^11.5". Read
+    // as anything stranger, it's dropped and the line kept, side unknown.
+    // A struck-out line can sit between the arrow and the new one.
+    .replace(/^(?:T|\^|\u4E2A)\s*(?:\d+(?:\.\d+)?\s+)?(\d+\.\d+)$/, 'Over $1')
+    .replace(/^[^\w\s$.+-]\s*(?:\d+(?:\.\d+)?\s+)?(\d+\.\d+)$/, '$1')
     // A line a promo lowered is printed struck out, then the new one:
     // "Over 238.5 0.5". The new one is the line.
     .replace(/^(over|under)\s+\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)$/i, '$1 $2')
@@ -645,52 +670,126 @@ function classify(line: string, isAmount: boolean, options: ParseOptions): LineK
 // Sportsbooks, leagues, dates
 // ===========================================================================
 
-/** Brand text a slip might carry, mapped to the names the app uses. */
-const BOOK_PATTERNS: [RegExp, string][] = [
-  [/\bpick\s?6\b/i, 'DraftKings P6'],
-  [/\bdraft\s?kings\b/i, 'DraftKings'],
-  // A DraftKings receipt never prints the name, but its bet ID is "DK" and a
-  // long run of digits: "DK639256191908802903".
-  [/\bDK\d{10,}\b/, 'DraftKings'],
-  [/\bfan\s?duel\b/i, 'FanDuel'],
-  [/\bbet\s?mgm\b/i, 'BetMGM'],
-  [/\bcaesars\b/i, 'Caesars'],
-  [/\bbet\s?365\b/i, 'bet365'],
-  [/\bfanatics\b/i, 'Fanatics'],
-  [/\bthe\s?score\b|\bespn\s?bet\b/i, 'theScore Bet'],
-  [/\bprize\s?picks\b/i, 'PrizePicks'],
-  [/\bbet\s?rivers\b/i, 'BetRivers'],
-  [/\bhard\s?rock\s+bet\b/i, 'Hard Rock Bet'],
-  [/\bbally\s?bet\b/i, 'Bally Bet'],
+/**
+ * What gives a slip's sportsbook away, and how much each counts. A bet ID in
+ * the book's own format is on every receipt it prints. Its name is nearly as
+ * good, though an ad could carry it. Its own wording is only a hint: it takes
+ * two of those to be sure.
+ */
+const ID = 3;
+const NAME = 2;
+const WORDING = 1;
+const SURE = 2;
+
+const BOOK_TELLS: { re: RegExp; book: string; weight: number }[] = [
+  // Ahead of DraftKings, which a Pick6 entry names too.
+  { re: /\bpick\s?6\b/i, book: 'DraftKings P6', weight: NAME },
+
+  { re: /\bdraft\s?kings\b/i, book: 'DraftKings', weight: NAME },
+  // DraftKings never prints its name on a receipt, but its bet ID is "DK" and
+  // a long run of digits: "DK639256191908802903".
+  { re: /\bDK\d{10,}\b/, book: 'DraftKings', weight: ID },
+  { re: /\b\d+\s+of\s+\d+\s+bets?\s+placed\b/i, book: 'DraftKings', weight: WORDING },
+  { re: /\bkeep picks\b/i, book: 'DraftKings', weight: WORDING },
+  { re: /\bbet with friends\b/i, book: 'DraftKings', weight: WORDING },
+
+  { re: /\bfan\s?duel\b/i, book: 'FanDuel', weight: NAME },
+  // "BET ID: us-ks:01m32xf00ne5dafb0w6rx1a13p": the country and state, then a
+  // long code in lowercase.
+  { re: /\b[a-z]{2}-[a-z]{2}:\s?[0-9a-z]{20,}\b/i, book: 'FanDuel', weight: ID },
+  { re: /\b(?:straight|parlay|same game parlay\+?|sgp\+?|round robin)\s+bets?\s+placed\b/i, book: 'FanDuel', weight: WORDING },
+  { re: /\bpts\s+pending\b/i, book: 'FanDuel', weight: WORDING },
+  { re: /\btotal charged\b/i, book: 'FanDuel', weight: WORDING },
+  { re: /\bpin bet\b/i, book: 'FanDuel', weight: WORDING },
+
+  // "theScore" as one word is the brand; "the score" is just words.
+  { re: /\bthescore\b|\bthe\s+score\s+bet\b|\bespn\s?bet\b/i, book: 'theScore Bet', weight: NAME },
+  // "ID: QvWfP+UQv54T2VUfGVdRI5LDh3o=": a hash, in base64.
+  {
+    re: /\bID:\s?(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])/,
+    book: 'theScore Bet',
+    weight: ID,
+  },
+  // "Placed: Sep 21, 2026 at 4:23 PM"
+  { re: /^placed:\s+[a-z]{3,9}\.?\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}/im, book: 'theScore Bet', weight: WORDING },
+  { re: /\bcancel wager\b/i, book: 'theScore Bet', weight: WORDING },
+  { re: /\bcash out unavailable\b/i, book: 'theScore Bet', weight: WORDING },
+
+  { re: /\bbet\s?mgm\b/i, book: 'BetMGM', weight: NAME },
+  // "Bet slip ID: 20S0Y78ZJU"
+  { re: /\bbet\s?slip\s+id:?\s*[A-Z0-9]{8,12}\b/i, book: 'BetMGM', weight: ID },
+  { re: /\byour bets? (?:has|have) been accepted\b/i, book: 'BetMGM', weight: WORDING },
+  { re: /\bkeep placed bets\b/i, book: 'BetMGM', weight: WORDING },
+  // "Balance : $0.00", with a space before the colon.
+  { re: /^balance\s+:/im, book: 'BetMGM', weight: WORDING },
+  { re: /^straights\s*\(\d+\)$/im, book: 'BetMGM', weight: WORDING },
+  { re: /\bincludes boost\b/i, book: 'BetMGM', weight: WORDING },
+  { re: /\bauto cash ?out\b/i, book: 'BetMGM', weight: WORDING },
+
+  { re: /\bbet\s?365\b/i, book: 'bet365', weight: NAME },
+  // "Bet Ref TH5433887861W"
+  { re: /\bbet\s+ref:?\s*[A-Z]{2}\d{8,}[A-Z]?\b/i, book: 'bet365', weight: ID },
+  { re: /\bto return\b/i, book: 'bet365', weight: WORDING },
+  // "incl $8.40 Boost"
+  { re: /\bincl\.?\s+\$\s?[\d,]+(?:\.\d{2})?\s+boost\b/i, book: 'bet365', weight: WORDING },
+  { re: /\breuse selections\b/i, book: 'bet365', weight: WORDING },
+
+  { re: /\bprize\s?picks\b/i, book: 'PrizePicks', weight: NAME },
+  { re: /\blineup submitted\b/i, book: 'PrizePicks', weight: WORDING },
+  // "Power Play · Placed Mon, Sep 21 04:36 PM" — not the hockey market.
+  { re: /\b(?:power|flex)\s+play\s*[-\u00B7\u2022]\s*placed\b/i, book: 'PrizePicks', weight: WORDING },
+  { re: /\bguaranteed? pick\b/i, book: 'PrizePicks', weight: WORDING },
+
+  { re: /\bcaesars\b/i, book: 'Caesars', weight: NAME },
+  { re: /\bfanatics\b/i, book: 'Fanatics', weight: NAME },
+  { re: /\bbet\s?rivers\b/i, book: 'BetRivers', weight: NAME },
+  { re: /\bhard\s?rock\s+bet\b/i, book: 'Hard Rock Bet', weight: NAME },
+  { re: /\bbally\s?bet\b/i, book: 'Bally Bet', weight: NAME },
+  { re: /\bbetr\b/i, book: 'Betr', weight: NAME },
   // "Underdog" and "Sleeper" are ordinary words on a slip; only the brand counts.
-  [/\bunderdog\s+(?:fantasy|sports|pick'?em)\b/i, 'Underdog'],
-  [/\bsleeper\s+(?:picks|fantasy)\b/i, 'Sleeper'],
-  [/\bfliff\b/i, 'Fliff'],
-  [/\bbovada\b/i, 'Bovada'],
-  [/\bbet\s?online\b/i, 'BetOnline'],
-  [/\bcirca\s+sports\b/i, 'Circa'],
-  [/\bwynn\s?bet\b/i, 'WynnBet'],
-  [/\bboom\s+fantasy\b/i, 'Boom Fantasy'],
+  { re: /\bunderdog\s+(?:fantasy|sports|pick'?em)\b/i, book: 'Underdog', weight: NAME },
+  { re: /\bsleeper\s+(?:picks|fantasy)\b/i, book: 'Sleeper', weight: NAME },
+  { re: /\bfliff\b/i, book: 'Fliff', weight: NAME },
+  { re: /\bbovada\b/i, book: 'Bovada', weight: NAME },
+  { re: /\bbet\s?online\b/i, book: 'BetOnline', weight: NAME },
+  { re: /\bcirca\s+sports\b/i, book: 'Circa', weight: NAME },
+  { re: /\bwynn\s?bet\b/i, book: 'WynnBet', weight: NAME },
+  { re: /\bboom\s+fantasy\b/i, book: 'Boom Fantasy', weight: NAME },
 ];
 
 /**
+ * The sportsbook a slip's text gives away, if one stands out: the tells found
+ * for each book are added up, and the book with the most wins as long as it
+ * has an ID, a name or two phrasings to its name. A tie goes to the book
+ * listed first.
+ *
  * Only ever returns a sportsbook the pickers offer, so a scanned bet can't
  * carry a book the user couldn't have chosen by hand. Their own custom books
  * are matched by name.
  */
 export function findSportsbook(text: string, offered: readonly string[]): string | null {
   const byLower = new Map(offered.map(b => [b.toLowerCase(), b]));
-  for (const [re, name] of BOOK_PATTERNS) {
-    if (!re.test(text)) continue;
-    const hit = byLower.get(name.toLowerCase());
-    if (hit) return hit;
+  const scores = new Map<string, number>();
+  const add = (book: string, weight: number) => scores.set(book, (scores.get(book) ?? 0) + weight);
+  BOOK_TELLS.forEach(({ re, book, weight }) => {
+    const offeredAs = byLower.get(book.toLowerCase());
+    if (offeredAs && re.test(text)) add(offeredAs, weight);
+  });
+  const known = new Set(BOOK_TELLS.map(t => t.book.toLowerCase()));
+  offered.forEach(book => {
+    if (known.has(book.toLowerCase()) || book.trim().length < 3) return;
+    if (containsWord(text, book)) add(book, NAME);
+  });
+
+  let best: string | null = null;
+  let bestScore = SURE - 1;
+  for (const [book, score] of scores) {
+    if (score > bestScore) {
+      best = book;
+      bestScore = score;
+    }
   }
-  const known = new Set(BOOK_PATTERNS.map(([, name]) => name.toLowerCase()));
-  for (const book of offered) {
-    if (known.has(book.toLowerCase()) || book.trim().length < 3) continue;
-    if (new RegExp(`(^|[^a-z0-9])${escapeRe(book.toLowerCase())}($|[^a-z0-9])`).test(text.toLowerCase())) return book;
-  }
-  return null;
+  return best;
 }
 
 /** A league named at the start of a line: "NFL", "NBA · Sun 7:30 PM". */
@@ -839,7 +938,9 @@ export function parseSelection(selection: string, market?: string, matchup?: str
   if (ou) {
     const prefix = (ou[1] ?? '').trim();
     const side = SIDE_WORDS[ou[2].toLowerCase()];
-    const suffix = ou[4].trim();
+    // What follows the number is the stat only if it's words: a stray mark
+    // left by an icon isn't one.
+    const suffix = /[a-z]{2}/i.test(ou[4]) ? ou[4].trim() : '';
     // Pure market words in front ("Game Total Over 47.5") name the market, not
     // a player, so the pick belongs to the game.
     const prefixIsMarket = prefix !== '' && isMarketText(prefix);
@@ -887,23 +988,38 @@ function isDescription(line: ClassifiedLine): boolean {
     !META_RE.test(line.text) && !CHROME_ANYWHERE_RE.test(line.text) && !FREE_BET_RE.test(line.text);
 }
 
+/** The players a proposition names: "Jaxson Dart & Matthew Stafford", "A, B and C". */
+const PLAYER_SPLIT_RE = /\s*,\s*(?:and\s+|&\s+)?|\s+(?:&|and|\+)\s+/i;
+
 /**
- * A yes/no proposition, from the description under its answer: "NFL: Jaxson
- * Dart & Matthew Stafford Each To Record 225+ Passing Yards (Was +190)" is
- * "Jaxson Dart & Matthew Stafford" on "225+ Passing Yards".
+ * A yes/no proposition, from the description under its answer. Players each
+ * to do something are a leg apiece — "NFL: Jaxson Dart & Matthew Stafford
+ * Each To Record 225+ Passing Yards (Was +190)" is Dart on 225+ Passing Yards
+ * and Stafford on the same. Players combined for one number are one leg,
+ * "Jaxson Dart + Matthew Stafford" on "450+ Passing Yards".
  */
-function parseProposition(description: string, answer: string): ParsedLeg {
+function parseProposition(description: string, answer: string): ParsedLeg[] {
   const text = description
     .replace(/^[A-Z]{2,5}:\s+/, '')
     // The price before a boost: "(Was +190)"
     .replace(/\s*\((?:was|prev(?:iously)?|orig(?:inally)?)\b[^)]*\)\s*$/i, '')
     .trim();
-  const m = /^(.+?)\s+(?:(?:each|both|all)\s+)?to\s+(record|have|get|throw|catch|hit|score)\s+(.+)$/i.exec(text);
-  const leg: ParsedLeg = m
-    ? { team: m[1].trim(), betType: /^score$/i.test(m[2]) ? `To Score ${m[3].trim()}` : m[3].trim() }
-    : { team: text, betType: '' };
-  if (/^no$/i.test(answer)) leg.betType = ['No', leg.betType].filter(Boolean).join(' ');
-  return leg;
+  const combined = /\b(?:combined|combo)\b/i.test(text);
+  const m =
+    /^(.+?)\s+(?:(?:each|both|all|combined)\s+)?to\s+(record|have|get|throw|catch|hit|score)\s+(?:a\s+combined\s+|combined\s+)?(.+)$/i.exec(text) ??
+    /^(.+?)\s+(?:combined\s+)?(\d+\+\s*.+|(?:over|under)\s+\d.*)$/i.exec(text);
+  if (!m) return [{ team: text, betType: /^no$/i.test(answer) ? 'No' : '' }];
+
+  const verbForm = m.length > 3 && m[3] !== undefined;
+  const what = verbForm ? m[3].trim() : m[2].trim();
+  let betType = verbForm && /^score$/i.test(m[2]) ? `To Score ${what}` : what;
+  betType = betType.replace(/\bcombined\s+/i, '');
+  if (/^no$/i.test(answer)) betType = `No ${betType}`;
+
+  const players = m[1].split(PLAYER_SPLIT_RE).map(p => p.trim()).filter(Boolean);
+  if (players.length < 2) return [{ team: m[1].trim(), betType }];
+  if (combined) return [{ team: players.join(' + '), betType }];
+  return players.map(team => ({ team, betType }));
 }
 
 /**
@@ -958,7 +1074,7 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
         if (lines[j].kind === 'amount') break;
         if (!isDescription(lines[j])) continue;
         used.add(j);
-        pushLeg(parseProposition(lines[j].text, line.text));
+        parseProposition(lines[j].text, line.text).forEach(pushLeg);
         break;
       }
       continue;
@@ -985,6 +1101,7 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
     let side: string | undefined;
     // A pick'em line whose arrow didn't read: "11.5", with no More or Less.
     let bareLine: string | undefined;
+    let lined = false;
     // Whether anything marks this as a bet rather than stray text: a line, a
     // market, a stat, or a price right under it. An icon read as "QZ", half a
     // word, an ad's headline — none of those come with any of that.
@@ -1001,12 +1118,15 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
       }
       if (next.kind === 'amount') break;
       if (next.kind === 'odds' && j === i + 1) attached = true;
-      if (next.kind === 'meta' && j === i + 1 && /^\d+\.\d+$/.test(next.text)) bareLine = next.text;
+      // Only who the player is ("NYG • RB • #44") may come between them and their line.
+      const straightAfter = lines.slice(i + 1, j).every(l => l.kind === 'meta');
+      if (next.kind === 'meta' && straightAfter && !bareLine && /^\d+\.\d+$/.test(next.text)) bareLine = next.text;
       if (next.kind === 'lineValue') {
         // "Kansas City Chiefs" / "-3.5", or "Josh Allen" / "Over 1.5 Passing TDs"
-        if (j === i + 1 && line.kind === 'text') {
+        if (line.kind === 'text' && straightAfter && !lined) {
           selection = `${selection} ${next.text}`;
           attached = true;
+          lined = true;
         } else break;
       } else if (next.kind === 'market' && !market) market = next.text;
       else if (next.kind === 'matchup' && !matchup) matchup = next.text;
@@ -1026,9 +1146,10 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
       else if (prev.kind === 'matchup' && !matchup) matchup = prev.text;
     }
 
-    // No side to go on, so the line and the stat, for the user to finish.
+    // A line with no side of its own: the side if one was printed apart
+    // ("More"), or else the line and the stat for the user to finish.
     if (bareLine && market && !stat && !MONEYLINE_MARKET_RE.test(market)) {
-      pushLeg({ team: selection, betType: `${bareLine} ${titleCaseMarket(market)}` });
+      pushLeg({ team: selection, betType: [side, bareLine, titleCaseMarket(market)].filter(Boolean).join(' ') });
       continue;
     }
 
@@ -1175,9 +1296,25 @@ function joinWrapped(lines: string[]): string[] {
 /** A receipt's heading. Above it is the app behind: a market list, an event page. */
 const RECEIPT_HEAD_RE = /\b(?:bets?|wagers?|parlays?|straight(?:\s+bet)?|lineup|entry|picks?)\s+(?:placed|accepted|submitted|confirmed)\b|\bbet has been (?:placed|accepted)\b|^receipt$/i;
 
+/**
+ * A pick'em arrow read as a piece of its own, before its line: "T", then
+ * "11.5". Put together as the line it is.
+ */
+function mendArrows(lines: string[]): string[] {
+  const out: string[] = [];
+  lines.forEach(line => {
+    const prev = out[out.length - 1];
+    if (prev !== undefined && /^\d+\.\d+$/.test(line) && /^(?:T|\^|\u4E2A)$/.test(prev)) out[out.length - 1] = `Over ${line}`;
+    else if (prev !== undefined && /^\d+\.\d+$/.test(line) && /^(?:over|under)$/i.test(prev)) out[out.length - 1] = `${prev} ${line}`;
+    else if (prev !== undefined && /^\d+\.\d+$/.test(line) && /^[^\w\s$]$/.test(prev)) out[out.length - 1] = line;
+    else out.push(line);
+  });
+  return out;
+}
+
 export function parseSlip(rawLines: readonly string[], options: ParseOptions): ParsedSlip {
   const now = options.now ?? new Date();
-  const lines = joinWrapped(rawLines.map(cleanLine).filter(l => l.length > 0));
+  const lines = joinWrapped(mendArrows(rawLines.map(cleanLine).filter(l => l.length > 0)));
 
   const odds = collectOdds(lines);
   const { pairs, amountLines } = readAmounts(lines, odds, options.rowsKnown === true);
@@ -1216,7 +1353,8 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
 
   // Picks sit above their figures on the big books' slips; pick'em apps put
   // the entry up top and the picks below. Read above first, then below.
-  const classified = betLines.map((text, i) => ({ text, kind: classify(text, amountLines.has(i), options) }));
+  const kinds = lines.map((text, i) => classify(text, amountLines.has(i), options));
+  const classified = betLines.map((text, i) => ({ text, kind: kinds[i] }));
   const aboveEnd = block ? block.start : classified.length;
   let legs = extractLegs(classified.slice(head + 1, aboveEnd));
   if (legs.length === 0 && head >= 0) legs = extractLegs(classified.slice(0, aboveEnd));
@@ -1243,8 +1381,14 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     gameTeams: gameTeamsIn(pickLines),
     multipleBets: block?.multiple ?? false,
     lines,
+    read: [...rawLines],
+    rowsKnown: options.rowsKnown === true,
+    chrome: lines.filter((_, i) => CHROME_KINDS.has(kinds[i])),
   };
 }
+
+/** What a book's own wording is read as: see ParsedSlip.chrome. */
+const CHROME_KINDS = new Set<LineKind>(['meta', 'amount', 'text']);
 
 // ===========================================================================
 // Matching the slip to how the user writes things
@@ -1300,9 +1444,11 @@ export function alignLegsToHistory(
     // matching the whole thing would find "Chiefs" in "Bills @ Chiefs" and
     // quietly turn a total into a Chiefs bet.
     const sides = leg.team.split(' @ ');
+    const together = leg.team.split(' + ');
     const pair = leg.team.split(' & ');
     const team = sides.length === 2
       ? sides.map(alignName).join(gameSeparator)
+      : together.length > 1 ? together.map(alignName).join(' + ')
       : pair.length > 1 ? pair.map(alignName).join(' & ') : alignName(leg.team);
     let betType = leg.betType === 'ML' && moneylineWord ? moneylineWord : leg.betType;
     // The same market as one they've logged before, in their casing.

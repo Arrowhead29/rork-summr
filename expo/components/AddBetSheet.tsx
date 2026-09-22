@@ -22,7 +22,7 @@ import {
 } from '@/utils/suggestions';
 import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils/slipParser';
 import { canScanSlips, readSlipFromLibrary } from '@/utils/slipScanner';
-import { formatLine } from '@/utils/betFormat';
+import { chooseBook, loadLooks, lookOf, saveLook, SlipLook } from '@/utils/slipLooks';
 
 /** A figure as it would be typed: "15", "59.60". */
 function moneyInput(n: number): string {
@@ -35,7 +35,10 @@ interface ScanReport {
   empty: boolean;
   found: string[];
   notes: string[];
+  /** The text as the reader handed it over. */
   lines: string[];
+  /** Whether the app's own reader, which knows where each line sat, did the reading. */
+  rowsKnown: boolean;
 }
 
 interface AddBetSheetProps {
@@ -600,6 +603,9 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [scanning, setScanning] = useState(false);
   const [scanReport, setScanReport] = useState<ScanReport | null>(null);
   const [showScanText, setShowScanText] = useState(false);
+  // The look of the slip the form was filled from, and the book that look was
+  // taken for if it chose one. Saving keeps the look under the bet's book.
+  const scannedLook = useRef<{ look: SlipLook; byLook: string | null } | null>(null);
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
@@ -663,6 +669,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setFocusedField(null);
     setScanReport(null);
     setShowScanText(false);
+    scannedLook.current = null;
   }, [initialDate]);
 
   useEffect(() => {
@@ -749,6 +756,12 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       parlayLegs,
       date: placedDate.toISOString(),
     });
+    // Learned from: the next slip that looks like this one gets this book.
+    const scanned = scannedLook.current;
+    if (scanned && sportsbook) {
+      const misread = scanned.byLook !== sportsbook ? scanned.byLook : null;
+      saveLook(sportsbook, scanned.look, misread).catch(() => {});
+    }
     handleClose();
   }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose]);
 
@@ -771,12 +784,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     const leg = legs.find(l => l.id === id);
     if (!leg?.team && !leg?.betType) { Alert.alert('Required', 'Please enter player/team or bet type'); return; }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // Saved in the app's one format, so the leg reads the way it'll be stored.
-    setLegs(prev => prev.map(l => {
-      if (l.id !== id) return l;
-      const betType = formatLine(l.betType);
-      return { ...l, betType, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: betType };
-    }));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
     setFocusedField(null);
   }, [legs]);
@@ -855,16 +863,20 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
    * Puts what came off a slip into the form. Only what was found is written —
    * anything already typed that the slip didn't cover is left as it was — and
    * picks go in as saved legs, spelled the way the user spells them.
+   * `byLook` when the sportsbook came from the slip's look rather than its
+   * text (utils/slipLooks.ts).
    */
-  const applySlip = useCallback((slip: ParsedSlip) => {
+  const applySlip = useCallback((slip: ParsedSlip, look: SlipLook | null, byLook: boolean) => {
     // Every slip carries a figure or a price. Names alone — a scoreboard, a
     // schedule — aren't a bet, and filling legs from them would only need undoing.
     const usable = slip.stake !== null || slip.toWin !== null || slip.odds !== null;
     if (!usable) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setScanReport({ empty: true, found: [], notes: [], lines: slip.lines });
+      setScanReport({ empty: true, found: [], notes: [], lines: slip.read, rowsKnown: slip.rowsKnown });
+      scannedLook.current = null;
       return;
     }
+    scannedLook.current = look ? { look, byLook: byLook ? slip.sportsbook : null } : null;
 
     const found: string[] = [];
     const notes: string[] = [];
@@ -892,6 +904,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     if (slip.sportsbook) {
       setSportsbook(slip.sportsbook);
       found.push(slip.sportsbook);
+      if (byLook) notes.push(`Recognized as ${slip.sportsbook} from slips you've saved there before.`);
     }
 
     // Leagues only fill an empty picker: one already chosen was chosen on purpose.
@@ -932,7 +945,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     if (slip.multipleBets) notes.push("There's more than one bet in that screenshot — this is the first.");
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScanReport({ empty: false, found, notes, lines: slip.lines });
+    setScanReport({ empty: false, found, notes, lines: slip.read, rowsKnown: slip.rowsKnown });
   }, [teamPool, betTypePool, leagues, bets, enabledLeaguesList, settings.customLeagues]);
 
   const handleScan = useCallback(async () => {
@@ -943,11 +956,15 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       const read = await readSlipFromLibrary();
       if (!read) return; // backed out of the picker
       setShowScanText(false);
-      applySlip(parseSlip(read.lines, {
+      const slip = parseSlip(read.lines, {
         sportsbooks: enabledSportsbooksList,
         leagues: enabledLeaguesList,
         rowsKnown: read.rowsKnown,
-      }));
+      });
+      // The book, from the slip's text or else from its look.
+      const look = lookOf(slip, read.colors, teamPool.map(t => t.value));
+      const book = chooseBook(slip.sportsbook, look, await loadLooks(), enabledSportsbooksList);
+      applySlip({ ...slip, sportsbook: book.book }, look, book.byLook);
     } catch {
       Alert.alert(
         "Couldn't read that image",
@@ -956,7 +973,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     } finally {
       setScanning(false);
     }
-  }, [scanning, applySlip, enabledSportsbooksList, enabledLeaguesList]);
+  }, [scanning, applySlip, enabledSportsbooksList, enabledLeaguesList, teamPool]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -1154,6 +1171,11 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                   // Selectable, so a slip that reads badly can be copied out
                   // and the parser taught its layout.
                   <Text selectable style={styles.scanRawText}>{scanReport.lines.join('\n')}</Text>
+                )}
+                {showScanText && (
+                  <Text style={styles.scanCardNote}>
+                    {scanReport.rowsKnown ? 'Read in rows by the app\u2019s reader.' : 'Read by the fallback reader, without rows.'}
+                  </Text>
                 )}
               </View>
             )}

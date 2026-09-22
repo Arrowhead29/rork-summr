@@ -13,6 +13,9 @@ import Vision
  *   player and team names a slip is full of towards dictionary words
  *   (Skattebo into Skatebo), and a screenshot is sharp enough to read letter
  *   by letter without it.
+ *
+ * It also shrinks the screenshot down to a few thousand pixels, which is how
+ * the app knows a slip's sportsbook by its colours.
  */
 public class SlipOcrModule: Module {
   public func definition() -> ModuleDefinition {
@@ -51,6 +54,51 @@ public class SlipOcrModule: Module {
           ])
         }
         promise.resolve(pieces)
+      } catch {
+        promise.reject(error)
+      }
+    }
+
+    // The image shrunk to 48 pixels across, keeping its shape: red, green and
+    // blue for each pixel, row by row from the top. Drawing it small averages
+    // each block of the original into one pixel.
+    AsyncFunction("sample") { (url: URL, promise: Promise) in
+      do {
+        let data = try Data(contentsOf: url)
+        guard let image = UIImage(data: data)?.cgImage, image.width > 0, image.height > 0 else {
+          throw Exception(name: "ImageUnreadable", description: "That file isn't an image this phone can read.")
+        }
+        let width = 48
+        let height = max(1, min(160, Int((Double(image.height) * Double(width) / Double(image.width)).rounded())))
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+          guard let context = CGContext(
+            data: buffer.baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+          ) else {
+            return false
+          }
+          context.interpolationQuality = .high
+          context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+          return true
+        }
+        guard drawn else {
+          throw Exception(name: "ImageUnreadable", description: "That image couldn't be sampled.")
+        }
+
+        var rgb: [Int] = []
+        rgb.reserveCapacity(width * height * 3)
+        for pixel in 0..<(width * height) {
+          rgb.append(Int(bytes[pixel * 4]))
+          rgb.append(Int(bytes[pixel * 4 + 1]))
+          rgb.append(Int(bytes[pixel * 4 + 2]))
+        }
+        promise.resolve(["width": width, "height": height, "rgb": rgb])
       } catch {
         promise.reject(error)
       }
