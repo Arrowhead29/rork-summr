@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
-import SlipOcr from '@/modules/slip-ocr';
-import { readingOrder } from '@/utils/ocrLayout';
+import SlipOcr, { TextPiece } from '@/modules/slip-ocr';
+import { arrowIn, arrowSlots, readingOrder, settleArrows } from '@/utils/ocrLayout';
 import { colorProfile } from '@/utils/slipLooks';
 
 /**
@@ -75,10 +75,35 @@ async function sampleColors(path: string): Promise<number[] | null> {
   }
 }
 
+/** How big the crops an arrow is looked for in are: plenty for a glyph. */
+const ARROW_CROP = 24;
+
+/**
+ * Pick'em arrows Vision didn't read, read off the image instead (arrowSlots
+ * in utils/ocrLayout.ts). Without the crops — a build from before they were
+ * added — the lines are just left without them.
+ */
+async function withArrows(path: string, pieces: TextPiece[]): Promise<TextPiece[]> {
+  const slots = arrowSlots(pieces);
+  if (slots.length === 0) return pieces;
+  const unknown = slots.filter(s => s.known === null);
+  let crops: number[][] = [];
+  if (unknown.length > 0 && typeof SlipOcr?.crops === 'function') {
+    try {
+      crops = await SlipOcr.crops(path, unknown.flatMap(s => [s.rect.x, s.rect.y, s.rect.width, s.rect.height]), ARROW_CROP);
+    } catch {
+      crops = [];
+    }
+  }
+  let k = 0;
+  const ways = slots.map(s => s.known ?? arrowIn(crops[k++] ?? [], ARROW_CROP));
+  return settleArrows(pieces, slots, ways);
+}
+
 async function readText(uri: string): Promise<SlipText> {
   if (SlipOcr) {
     const path = uri.replace('file://', '');
-    const pieces = await SlipOcr.recognize(path, LANGUAGE_CORRECTION);
+    const pieces = await withArrows(path, await SlipOcr.recognize(path, LANGUAGE_CORRECTION));
     return { lines: readingOrder(pieces), rowsKnown: true, colors: await sampleColors(path) };
   }
   const extractor = textExtractor();

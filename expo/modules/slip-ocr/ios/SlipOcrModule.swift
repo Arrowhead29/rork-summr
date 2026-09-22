@@ -15,7 +15,9 @@ import Vision
  *   by letter without it.
  *
  * It also shrinks the screenshot down to a few thousand pixels, which is how
- * the app knows a slip's sportsbook by its colours.
+ * the app knows a slip's sportsbook by its colours, and cuts out the spots
+ * where a pick'em arrow should be, for the app to see which way it points
+ * when Vision doesn't read it.
  */
 public class SlipOcrModule: Module {
   public func definition() -> ModuleDefinition {
@@ -99,6 +101,53 @@ public class SlipOcrModule: Module {
           rgb.append(Int(bytes[pixel * 4 + 2]))
         }
         promise.resolve(["width": width, "height": height, "rgb": rgb])
+      } catch {
+        promise.reject(error)
+      }
+    }
+
+    // Small greyscale crops, `size` pixels square: one for each rect in
+    // `rects`, four numbers apiece (x, y, width, height, in pixels from the
+    // top-left). A rect off the image comes back empty.
+    AsyncFunction("crops") { (url: URL, rects: [Double], size: Int, promise: Promise) in
+      do {
+        let data = try Data(contentsOf: url)
+        guard let image = UIImage(data: data)?.cgImage else {
+          throw Exception(name: "ImageUnreadable", description: "That file isn't an image this phone can read.")
+        }
+        let side = max(8, min(64, size))
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        var crops: [[Int]] = []
+        var i = 0
+        while i + 3 < rects.count {
+          let rect = CGRect(x: rects[i], y: rects[i + 1], width: rects[i + 2], height: rects[i + 3])
+            .integral
+            .intersection(bounds)
+          i += 4
+          guard !rect.isNull, rect.width >= 1, rect.height >= 1, let piece = image.cropping(to: rect) else {
+            crops.append([])
+            continue
+          }
+          var gray = [UInt8](repeating: 0, count: side * side)
+          let drawn = gray.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+              data: buffer.baseAddress,
+              width: side,
+              height: side,
+              bitsPerComponent: 8,
+              bytesPerRow: side,
+              space: CGColorSpaceCreateDeviceGray(),
+              bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ) else {
+              return false
+            }
+            context.interpolationQuality = .high
+            context.draw(piece, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+          }
+          crops.append(drawn ? gray.map { Int($0) } : [])
+        }
+        promise.resolve(crops)
       } catch {
         promise.reject(error)
       }

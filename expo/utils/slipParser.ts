@@ -44,6 +44,11 @@ export interface ParsedSlip {
   gameTeams: string[];
   /** The screenshot held more than one bet; only the first was read. */
   multipleBets: boolean;
+  /**
+   * The promotions the bet is marked with, as the slip names them: "50%
+   * Profit Boost", "No Sweat", "King of the Endzone". For its notes.
+   */
+  badges: string[];
   /** The cleaned lines, as read here. */
   lines: string[];
   /** What the reader handed over, untouched, for "show what was read". */
@@ -803,6 +808,81 @@ function findLeagues(lines: string[], offered: readonly string[]): string[] {
   return found;
 }
 
+// ===========================================================================
+// Badges
+// ===========================================================================
+
+/**
+ * What a slip calls a promotion on the bet: a boost, some insurance, one of
+ * a book's named promos.
+ */
+const BADGE_RE = new RegExp([
+  String.raw`\b(?:odds|profit|parlay|sgp|same game parlay|super|flash|price|payout|win)\s+boost(?:ed)?\b`,
+  String.raw`\bboosted\b`,
+  String.raw`\bno sweat\b`,
+  String.raw`\bslate\s?breaker\b`,
+  String.raw`\bking of the end\s?zone\b`,
+  String.raw`\bearly (?:win|payout)\b`,
+  String.raw`\b(?:parlay|bet|sgp) (?:insurance|insured|protect(?:ion|ed)?)\b`,
+  String.raw`\bmoney back\b`,
+  String.raw`\bsecond chance\b`,
+  String.raw`\bguaranteed? pick\b`,
+  String.raw`\bbonus bets? back\b`,
+].join('|'), 'i');
+
+/** An ad about a promotion, not the bet's own: "Get a 50% profit boost!". */
+const PROMO_AD_RE = /[!?]$|\b(?:tap|check out|claim|refer|invite|download|opt in|learn more|get|earn|receive|up to|share of|today's)\b/i;
+
+const PERCENT_RE = /^\d{1,3}%$/;
+
+/** Short words that stay small in a title. */
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'vs']);
+/** Short forms that stay in capitals. */
+const SHOUTED = new Set(['sgp', 'nfl', 'nba', 'mlb', 'nhl', 'wnba', 'ncaaf', 'ncaab', 'ncaam', 'mls', 'ufc', 'pga', 'td', 'ml', 'mvp']);
+
+/** A badge printed in capitals, in title case: "KING OF THE ENDZONE" → "King of the Endzone". */
+function badgeCase(text: string): string {
+  if (text !== text.toUpperCase()) return text;
+  return text
+    .toLowerCase()
+    .split(' ')
+    .map((word, i) => {
+      if (SHOUTED.has(word)) return word.toUpperCase();
+      if (i > 0 && SMALL_WORDS.has(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+}
+
+/**
+ * The promotions a slip marks its bet with, each as it's named there, in
+ * title case if it's in capitals. A line that's only the badge is taken
+ * whole ("Monday Night Odds Boost"); in a line with figures, just the
+ * badge's own words are. A percentage printed apart from its boost is put
+ * back in front: "PROFIT BOOST" beside "50%" is "50% Profit Boost".
+ */
+function findBadges(lines: string[]): string[] {
+  const found: string[] = [];
+  lines.forEach((line, i) => {
+    const hit = BADGE_RE.exec(line);
+    if (!hit || PROMO_AD_RE.test(line) || line.split(/\s+/).length > 7) return;
+    let badge = moneyHits(line).length > 0 || oddsIn(line).length > 0 ? hit[0] : line;
+    if (!/%/.test(badge)) {
+      const percent = [lines[i + 1], lines[i - 1]].find(l => l !== undefined && PERCENT_RE.test(l));
+      const inLine = /(\d{1,3}%)/.exec(line);
+      if (inLine) badge = `${inLine[1]} ${badge}`;
+      else if (percent) badge = `${percent} ${badge}`;
+    }
+    badge = badgeCase(badge.replace(/\s+/g, ' ').trim());
+    const lower = badge.toLowerCase();
+    // A shorter mention of one already found, or the longer form of one.
+    const same = found.findIndex(b => b.toLowerCase().includes(lower) || lower.includes(b.toLowerCase()));
+    if (same < 0) found.push(badge);
+    else if (badge.length > found[same].length) found[same] = badge;
+  });
+  return found;
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_NAME = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
 
@@ -981,6 +1061,13 @@ interface ClassifiedLine {
 /** A proposition's answer, standing where a pick would. */
 const YES_NO_RE = /^(?:yes|no)$/i;
 
+/**
+ * Three characters or fewer in capitals, figures or marks: too short to be
+ * anyone's pick. It's an icon, or a struck-out price read as letters — a
+ * line through "+110" makes "HO" — sitting between a pick and its price.
+ */
+const SCRAP_RE = /^[A-Z0-9|+\-]{1,3}$/;
+
 /** Words that could describe a proposition: not a price, a time or the app's own. */
 function isDescription(line: ClassifiedLine): boolean {
   if (line.kind === 'text') return true;
@@ -1093,6 +1180,7 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
 
     const orphanTotal = line.kind === 'lineValue' && OU_LEAD_RE.test(line.text) && lines[i - 1]?.kind !== 'text';
     if (line.kind !== 'text' && !orphanTotal) continue;
+    if (SCRAP_RE.test(line.text)) continue;
 
     let selection = line.text;
     let market: string | undefined;
@@ -1111,6 +1199,7 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
       const next = lines[j];
       if (next.kind === 'text') {
         const named = market ? null : marketAfterName(next.text, selection);
+        if (!named && SCRAP_RE.test(next.text)) continue;
         if (!named) break;
         market = named;
         used.add(j);
@@ -1380,6 +1469,7 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     leagues: findLeagues(pickLines.map(l => l.text), options.leagues),
     gameTeams: gameTeamsIn(pickLines),
     multipleBets: block?.multiple ?? false,
+    badges: findBadges(betLines),
     lines,
     read: [...rawLines],
     rowsKnown: options.rowsKnown === true,

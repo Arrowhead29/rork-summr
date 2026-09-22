@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { DollarSign, Hash } from 'lucide-react-native';
+import { Camera, DollarSign, Hash, Import, Lock, Sparkles } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -21,6 +21,36 @@ const BUILT_IN_LEAGUE_SET = new Set(LEAGUES.filter(l => l !== 'Other') as string
 const BUILT_IN_BOOK_SET = new Set(SPORTSBOOKS.filter(s => s !== 'Other') as string[]);
 
 const { width: SCREEN_W } = Dimensions.get('window');
+
+/** The steps, in order. Unit size is only asked when tracking in units. */
+const STEP = {
+  welcome: 0,
+  leagues: 1,
+  books: 2,
+  tracking: 3,
+  unitSize: 4,
+  imports: 5,
+  ready: 6,
+} as const;
+
+/** How importing a slip works, a line or two apiece. */
+const IMPORT_POINTS = [
+  {
+    Icon: Camera,
+    title: 'Screenshot your slip',
+    body: "Right after you place a bet, or from My Bets in your sportsbook's app.",
+  },
+  {
+    Icon: Import,
+    title: 'Tap Import Bet Slip',
+    body: 'On Add Bet, pick the screenshot. The picks, odds, risk and to win are filled in for you to check.',
+  },
+  {
+    Icon: Sparkles,
+    title: 'It learns your books',
+    body: 'Save an imported bet with its sportsbook, and the next slip that looks like it gets that book filled in.',
+  },
+] as const;
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -226,6 +256,72 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 17,
       fontWeight: '700' as const,
     },
+    importScroll: {
+      flex: 1,
+      width: '100%',
+    },
+    importContent: {
+      flexGrow: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 16,
+      paddingVertical: 8,
+    },
+    importIcon: {
+      width: 72,
+      height: 72,
+      borderRadius: 22,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: C.chipActiveBg,
+      marginBottom: 4,
+    },
+    pointList: {
+      width: '100%',
+      gap: 14,
+      marginTop: 12,
+    },
+    pointRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 14,
+      backgroundColor: C.inputBg,
+      borderRadius: 16,
+      padding: 14,
+    },
+    pointIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: C.chipActiveBg,
+    },
+    pointText: {
+      flex: 1,
+      gap: 2,
+    },
+    pointTitle: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    pointBody: {
+      color: C.textSecondary,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    privacyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      marginTop: 4,
+    },
+    privacyText: {
+      color: C.textMuted,
+      fontSize: 13,
+    },
   });
 }
 
@@ -324,8 +420,8 @@ export default function OnboardingScreen() {
 
   const handleBack = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (step === 5 && trackingMode !== 'units') {
-      animateTransition(3);
+    if (step === STEP.imports && trackingMode !== 'units') {
+      animateTransition(STEP.tracking);
     } else {
       animateTransition(step - 1);
     }
@@ -333,20 +429,10 @@ export default function OnboardingScreen() {
 
   const handleNext = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (step === 0) {
-      animateTransition(1);
-    } else if (step === 1) {
-      animateTransition(2);
-    } else if (step === 2) {
-      animateTransition(3);
-    } else if (step === 3) {
-      if (trackingMode === 'units') {
-        animateTransition(4);
-      } else {
-        animateTransition(5);
-      }
-    } else if (step === 4) {
-      animateTransition(5);
+    if (step === STEP.tracking) {
+      animateTransition(trackingMode === 'units' ? STEP.unitSize : STEP.imports);
+    } else if (step < STEP.ready) {
+      animateTransition(step + 1);
     } else {
       commitSettings();
       leave();
@@ -354,15 +440,13 @@ export default function OnboardingScreen() {
   };
 
   const getVisibleDots = () => {
-    if (trackingMode === 'units') {
-      return [0, 1, 2, 3, 4, 5];
-    }
-    return [0, 1, 2, 3, 5];
+    const all = Object.values(STEP) as number[];
+    return trackingMode === 'units' ? all : all.filter(s => s !== STEP.unitSize);
   };
 
   const renderStep = () => {
     switch (step) {
-      case 0:
+      case STEP.welcome:
         return (
           <View style={styles.stepContent}>
             <Image
@@ -374,7 +458,7 @@ export default function OnboardingScreen() {
             <Text style={styles.subheading}>Track your bets. Analyze your edge. Win more.</Text>
           </View>
         );
-      case 1:
+      case STEP.leagues:
         return (
           <View style={styles.stepContent}>
             <Text style={styles.heading}>Your Leagues</Text>
@@ -406,7 +490,7 @@ export default function OnboardingScreen() {
             </ScrollView>
           </View>
         );
-      case 2:
+      case STEP.books:
         return (
           <View style={styles.stepContent}>
             <Text style={styles.heading}>Your Sportsbooks</Text>
@@ -427,7 +511,7 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 3:
+      case STEP.tracking:
         return (
           <View style={styles.stepContent}>
             <Text style={styles.heading}>How do you track?</Text>
@@ -450,7 +534,7 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 4:
+      case STEP.unitSize:
         return (
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.stepContent}>
             <Text style={styles.heading}>Set Unit Size</Text>
@@ -469,7 +553,35 @@ export default function OnboardingScreen() {
             </View>
           </KeyboardAvoidingView>
         );
-      case 5:
+      case STEP.imports:
+        return (
+          // Scrolls on a small phone rather than running under the button.
+          <ScrollView style={styles.importScroll} contentContainerStyle={styles.importContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.importIcon}>
+              <Import size={34} color={Colors.gradientTeal} />
+            </View>
+            <Text style={styles.heading}>Import Bet Slips</Text>
+            <Text style={styles.subheading}>Skip the typing: bring in a bet from a screenshot of its slip.</Text>
+            <View style={styles.pointList}>
+              {IMPORT_POINTS.map(({ Icon, title, body }) => (
+                <View key={title} style={styles.pointRow}>
+                  <View style={styles.pointIcon}>
+                    <Icon size={18} color={Colors.gradientTeal} />
+                  </View>
+                  <View style={styles.pointText}>
+                    <Text style={styles.pointTitle}>{title}</Text>
+                    <Text style={styles.pointBody}>{body}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+            <View style={styles.privacyRow}>
+              <Lock size={13} color={Colors.textMuted} />
+              <Text style={styles.privacyText}>Slips are read on your phone. Nothing is uploaded.</Text>
+            </View>
+          </ScrollView>
+        );
+      case STEP.ready:
         return (
           <View style={styles.stepContent}>
             <Image
@@ -487,9 +599,9 @@ export default function OnboardingScreen() {
   };
 
   const visibleDots = getVisibleDots();
-  const buttonLabel = step === 0
+  const buttonLabel = step === STEP.welcome
     ? (isReplay ? 'Start' : 'Get Started')
-    : step === 5
+    : step === STEP.ready
       ? (isReplay ? 'Done' : 'Add First Bet')
       : 'Continue';
 

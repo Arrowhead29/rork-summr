@@ -31,6 +31,13 @@ interface SlipOcrModule {
    * it was added.
    */
   sample?(path: string): Promise<ImageSample>;
+  /**
+   * Greyscale crops of the image at `path`, `size` pixels square, 0–255 row
+   * by row: one per rect, given as four numbers apiece (x, y, width, height
+   * in pixels). An empty array for a rect off the image. Missing from builds
+   * made before it was added.
+   */
+  crops?(path: string, rects: number[], size: number): Promise<number[][]>;
 }
 
 /**

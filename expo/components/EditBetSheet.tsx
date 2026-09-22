@@ -43,6 +43,29 @@ type PickerMode = 'sportsbook' | 'league' | null;
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
 
+/**
+ * The date wheels: every row the same height, and the same stretch of them
+ * showing, so the picked month, day and year can each be scrolled to the
+ * middle exactly.
+ */
+const WHEEL_ROW_H = 40;
+const WHEEL_H = 252;
+
+/** How far a wheel scrolls to put its `row`th row in the middle. */
+function wheelOffset(row: number): number {
+  return Math.max(0, row * WHEEL_ROW_H - (WHEEL_H - WHEEL_ROW_H) / 2);
+}
+
+// Each wheel repeats its rows five times over, so there's always room to
+// scroll either way; the picked one is shown in the middle copy.
+function monthRow(month: number): number {
+  return 2 * 12 + month;
+}
+
+function dayRow(daysInMonth: number, day: number): number {
+  return 2 * daysInMonth + day - 1;
+}
+
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
 }
@@ -248,7 +271,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     legArrowCol: {
       gap: 2,
-      paddingRight: 10,
+      paddingLeft: 4,
       justifyContent: 'center',
     },
     legArrowBtn: {
@@ -434,9 +457,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     dateColumnsRow: {
       flexDirection: 'row',
-      height: 260,
+      height: WHEEL_H,
       paddingHorizontal: 10,
-      paddingTop: 8,
+      marginTop: 8,
     },
     dateColumn: {
       flex: 2,
@@ -445,10 +468,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flex: 1,
     },
     dateCell: {
-      paddingVertical: 10,
+      height: WHEEL_ROW_H,
+      justifyContent: 'center',
       paddingHorizontal: 14,
       borderRadius: 8,
-      marginVertical: 1,
       marginHorizontal: 2,
     },
     dateCellActive: {
@@ -506,8 +529,8 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
   const prevDayCountRef = useRef(0);
-  const columnHeightRef = useRef<number>(252);
-  const cellHeightRef = useRef<number>(42);
+  // Where each wheel starts when the picker opens: on the date already set.
+  const [wheelStart, setWheelStart] = useState({ month: 0, day: 0, year: 0 });
 
   const populateFromBet = useCallback(() => {
     if (!bet) return;
@@ -770,40 +793,46 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     return Array.from({ length: count }, (_, i) => i + 1);
   }, [tempDate]);
 
+  const yearRow = useCallback((y: number) => {
+    const at = datePickerYears.indexOf(y);
+    return at >= 0 ? 2 * datePickerYears.length + at : -1;
+  }, [datePickerYears]);
+
   const openDatePicker = useCallback(() => {
     const date = new Date(placedDate);
-    setTempDate(date);
-    setShowDatePicker(true);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(date.getFullYear(), date.getMonth());
+    const year = yearRow(date.getFullYear());
+    const start = {
+      month: wheelOffset(monthRow(date.getMonth())),
+      day: wheelOffset(dayRow(count, date.getDate())),
+      year: year >= 0 ? wheelOffset(year) : 0,
+    };
     prevDayCountRef.current = count;
+    setTempDate(date);
+    setWheelStart(start);
+    setShowDatePicker(true);
+    // And once they're up, in case a wheel didn't start where it was told.
     setTimeout(() => {
-      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + date.getMonth()) * CELL_H - CENTER), animated: false });
-      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + date.getDate() - 1) * CELL_H - CENTER), animated: false });
-      const yIdx = datePickerYears.indexOf(date.getFullYear());
-      if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: false });
+      monthScrollRef.current?.scrollTo({ y: start.month, animated: false });
+      dayScrollRef.current?.scrollTo({ y: start.day, animated: false });
+      yearScrollRef.current?.scrollTo({ y: start.year, animated: false });
     }, 50);
-  }, [placedDate, datePickerYears]);
+  }, [placedDate, yearRow]);
   const confirmDate = useCallback(() => { setPlacedDate(new Date(tempDate)); setShowDatePicker(false); }, [tempDate]);
   const setTempMonth = useCallback((m: number) => {
     const next = new Date(tempDate); next.setMonth(m);
     const maxDay = getDaysInMonth(next.getFullYear(), m);
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     setTimeout(() => {
-      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + m) * CELL_H - CENTER), animated: true });
+      monthScrollRef.current?.scrollTo({ y: wheelOffset(monthRow(m)), animated: true });
     }, 10);
   }, [tempDate]);
   const setTempDay = useCallback((d: number) => {
     const next = new Date(tempDate); next.setDate(d); setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(next.getFullYear(), next.getMonth());
     setTimeout(() => {
-      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + d - 1) * CELL_H - CENTER), animated: true });
+      dayScrollRef.current?.scrollTo({ y: wheelOffset(dayRow(count, d)), animated: true });
     }, 10);
   }, [tempDate]);
   const setTempYear = useCallback((y: number) => {
@@ -811,26 +840,24 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     const maxDay = getDaysInMonth(y, next.getMonth());
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
-    const yIdx = datePickerYears.indexOf(y);
-    if (yIdx >= 0) {
+    const row = yearRow(y);
+    if (row >= 0) {
       setTimeout(() => {
-        yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: true });
+        yearScrollRef.current?.scrollTo({ y: wheelOffset(row), animated: true });
       }, 10);
     }
-  }, [tempDate, datePickerYears]);
+  }, [tempDate, yearRow]);
 
+  // A month with a different number of days reshuffles the day wheel's rows:
+  // put the picked day back in the middle.
   useEffect(() => {
     if (!showDatePicker) return;
     const count = datePickerDays.length;
     if (prevDayCountRef.current !== count) {
       prevDayCountRef.current = count;
-      const CELL_H = cellHeightRef.current;
-      const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
       const day = tempDate.getDate();
       setTimeout(() => {
-        dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + day - 1) * CELL_H - CENTER), animated: false });
+        dayScrollRef.current?.scrollTo({ y: wheelOffset(dayRow(count, day)), animated: false });
       }, 30);
     }
   }, [datePickerDays, showDatePicker, tempDate]);
@@ -939,28 +966,6 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                   return (
                     <View key={leg.id} style={{ marginBottom: 10 }}>
                       <View style={styles.savedLegRow}>
-                        {showReorder && (
-                          <View style={styles.legArrowCol}>
-                            <Pressable
-                              onPress={() => moveLeg(savedIdx, -1)}
-                              disabled={isFirstLeg}
-                              hitSlop={6}
-                              style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
-                              testID={`leg-up-${leg.id}`}
-                            >
-                              <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                            </Pressable>
-                            <Pressable
-                              onPress={() => moveLeg(savedIdx, 1)}
-                              disabled={isLastLeg}
-                              hitSlop={6}
-                              style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
-                              testID={`leg-down-${leg.id}`}
-                            >
-                              <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                            </Pressable>
-                          </View>
-                        )}
                         <View style={styles.savedLegInfo}>
                           <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
                           <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
@@ -972,6 +977,30 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                           <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
                             <Trash2 size={15} color={Colors.loss} />
                           </Pressable>
+                          {/* Reordering, with the other things done to a leg — at the
+                              start of the row the arrows read as over and under. */}
+                          {showReorder && (
+                            <View style={styles.legArrowCol}>
+                              <Pressable
+                                onPress={() => moveLeg(savedIdx, -1)}
+                                disabled={isFirstLeg}
+                                hitSlop={6}
+                                style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                                testID={`leg-up-${leg.id}`}
+                              >
+                                <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                              <Pressable
+                                onPress={() => moveLeg(savedIdx, 1)}
+                                disabled={isLastLeg}
+                                hitSlop={6}
+                                style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                                testID={`leg-down-${leg.id}`}
+                              >
+                                <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                            </View>
+                          )}
                         </View>
                       </View>
                     </View>
@@ -1095,17 +1124,17 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
               <Text style={styles.datePickerTitle}>Select Date</Text>
               <Pressable onPress={confirmDate}><Text style={styles.dateConfirmText}>Done</Text></Pressable>
             </View>
-            <View style={styles.dateColumnsRow} onLayout={(e) => { columnHeightRef.current = e.nativeEvent.layout.height; }}>
-              <ScrollView ref={monthScrollRef} style={styles.dateColumn} showsVerticalScrollIndicator={false}>
+            <View style={styles.dateColumnsRow}>
+              <ScrollView ref={monthScrollRef} style={styles.dateColumn} contentOffset={{ x: 0, y: wheelStart.month }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   MONTHS.map((m, idx) => (
-                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)} onLayout={rep === 0 && idx === 0 ? (e) => { cellHeightRef.current = e.nativeEvent.layout.height; } : undefined}>
+                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
                       <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
                     </Pressable>
                   ))
                 )}
               </ScrollView>
-              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.day }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   datePickerDays.map(d => (
                     <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
@@ -1114,7 +1143,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                   ))
                 )}
               </ScrollView>
-              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.year }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   datePickerYears.map(y => (
                     <Pressable key={`${rep}-${y}`} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>

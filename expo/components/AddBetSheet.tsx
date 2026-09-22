@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, ChevronUp, Calendar, Check, Pencil, ArrowUp, ArrowDown, ScanText } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
@@ -29,11 +29,11 @@ function moneyInput(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
-/** What a scan put into the form, for the card that reports on it. */
+/**
+ * What an import left to say, under the button: anything to check, and the
+ * text as it was read, out of the way until asked for.
+ */
 interface ScanReport {
-  /** Nothing usable came off the image, so the form was left alone. */
-  empty: boolean;
-  found: string[];
   notes: string[];
   /** The text as the reader handed it over. */
   lines: string[];
@@ -61,6 +61,29 @@ interface BetLeg {
 type PickerMode = 'sportsbook' | 'league' | null;
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const;
+
+/**
+ * The date wheels: every row the same height, and the same stretch of them
+ * showing, so the picked month, day and year can each be scrolled to the
+ * middle exactly.
+ */
+const WHEEL_ROW_H = 40;
+const WHEEL_H = 252;
+
+/** How far a wheel scrolls to put its `row`th row in the middle. */
+function wheelOffset(row: number): number {
+  return Math.max(0, row * WHEEL_ROW_H - (WHEEL_H - WHEEL_ROW_H) / 2);
+}
+
+// Each wheel repeats its rows five times over, so there's always room to
+// scroll either way; the picked one is shown in the middle copy.
+function monthRow(month: number): number {
+  return 2 * 12 + month;
+}
+
+function dayRow(daysInMonth: number, day: number): number {
+  return 2 * daysInMonth + day - 1;
+}
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
@@ -267,7 +290,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     legArrowCol: {
       gap: 2,
-      paddingRight: 10,
+      paddingLeft: 4,
       justifyContent: 'center',
     },
     legArrowBtn: {
@@ -343,46 +366,24 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 15,
       fontWeight: '700' as const,
     },
-    scanCard: {
-      backgroundColor: C.cardLight,
-      borderRadius: 12,
-      padding: 12,
+    scanNotes: {
+      marginTop: -4,
       marginBottom: 12,
-      gap: 6,
+      gap: 4,
     },
-    scanCardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-    },
-    scanCardTitle: {
-      flex: 1,
-      color: C.textPrimary,
-      fontSize: 14,
-      fontWeight: '700' as const,
-    },
-    scanCardBody: {
-      color: C.textSecondary,
-      fontSize: 13,
-      lineHeight: 18,
-    },
-    scanCardNote: {
-      color: C.gradientOrange,
+    scanNoteText: {
+      color: C.textMuted,
       fontSize: 12,
-      lineHeight: 17,
+      lineHeight: 16,
     },
     scanTextToggle: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      alignSelf: 'flex-start',
+      alignSelf: 'flex-end',
       paddingVertical: 2,
     },
     scanTextToggleText: {
-      color: C.gradientTeal,
+      color: C.textMuted,
       fontSize: 12,
-      fontWeight: '600' as const,
+      textDecorationLine: 'underline',
     },
     scanRawText: {
       color: C.textMuted,
@@ -528,9 +529,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     dateColumnsRow: {
       flexDirection: 'row',
-      height: 260,
+      height: WHEEL_H,
       paddingHorizontal: 10,
-      paddingTop: 8,
+      marginTop: 8,
     },
     dateColumn: {
       flex: 2,
@@ -539,10 +540,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flex: 1,
     },
     dateCell: {
-      paddingVertical: 10,
+      height: WHEEL_ROW_H,
+      justifyContent: 'center',
       paddingHorizontal: 4,
       borderRadius: 8,
-      marginVertical: 1,
       marginHorizontal: 2,
       alignItems: 'center' as const,
       alignSelf: 'stretch' as const,
@@ -606,14 +607,16 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   // The look of the slip the form was filled from, and the book that look was
   // taken for if it chose one. Saving keeps the look under the bet's book.
   const scannedLook = useRef<{ look: SlipLook; byLook: string | null } | null>(null);
+  // What the last import put in the notes, so another import can replace it.
+  const scanNote = useRef('');
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
   const prevDayCountRef = useRef(0);
-  const columnHeightRef = useRef<number>(252);
-  const cellHeightRef = useRef<number>(42);
+  // Where each wheel starts when the picker opens: on the date already set.
+  const [wheelStart, setWheelStart] = useState({ month: 0, day: 0, year: 0 });
   const legEnterAnimsMap = useRef<Map<string, Animated.Value>>(new Map());
 
   const getLegEnterAnim = useCallback((id: string, isNew: boolean): Animated.Value => {
@@ -670,6 +673,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setScanReport(null);
     setShowScanText(false);
     scannedLook.current = null;
+    scanNote.current = '';
   }, [initialDate]);
 
   useEffect(() => {
@@ -872,13 +876,16 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     const usable = slip.stake !== null || slip.toWin !== null || slip.odds !== null;
     if (!usable) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setScanReport({ empty: true, found: [], notes: [], lines: slip.read, rowsKnown: slip.rowsKnown });
+      setScanReport({ notes: [], lines: slip.read, rowsKnown: slip.rowsKnown });
       scannedLook.current = null;
+      Alert.alert(
+        'No bet found',
+        "Couldn't find a bet in that image. Try a screenshot of the slip itself, cropped to the bet if there's a lot else on screen."
+      );
       return;
     }
     scannedLook.current = look ? { look, byLook: byLook ? slip.sportsbook : null } : null;
 
-    const found: string[] = [];
     const notes: string[] = [];
 
     const picks = alignLegsToHistory(slip.legs, teamPool, betTypePool);
@@ -895,7 +902,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       })));
       setEditingLegId(null);
       setFocusedField(null);
-      found.push(picks.length === 1 ? '1 pick' : `${picks.length} picks`);
       if (picks.some(p => !p.betType)) notes.push('A pick is missing its line — tap the pencil to add it.');
     } else {
       notes.push("Couldn't make out the picks — add them below.");
@@ -903,9 +909,20 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
 
     if (slip.sportsbook) {
       setSportsbook(slip.sportsbook);
-      found.push(slip.sportsbook);
       if (byLook) notes.push(`Recognized as ${slip.sportsbook} from slips you've saved there before.`);
     }
+
+    // The slip's badges go in the notes. Whatever the user typed there stays,
+    // with them after it; what an earlier import put there is replaced.
+    const badges = slip.badges.join(', ');
+    const earlier = scanNote.current;
+    setNote(prev => {
+      const typed = prev.trim();
+      if (typed === '' || typed === earlier) return badges;
+      if (!badges || typed.toLowerCase().includes(badges.toLowerCase())) return prev;
+      return `${typed} · ${badges}`;
+    });
+    scanNote.current = badges;
 
     // Leagues only fill an empty picker: one already chosen was chosen on purpose.
     // A player prop names a player, so the game's two teams — spelled the
@@ -920,32 +937,23 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
         setSports(Array.from(new Set(
           inferred.map(l => sportForLeague(l, settings.customLeagues ?? [])).filter(Boolean)
         )));
-        found.push(inferred.join(', '));
       }
     }
 
-    if (slip.stake !== null) {
-      setStake(moneyInput(slip.stake));
-      found.push('risk');
-    }
+    if (slip.stake !== null) setStake(moneyInput(slip.stake));
     if (slip.toWin !== null) {
       setToWinInput(moneyInput(slip.toWin));
-      found.push('to win');
       if (slip.toWinSource === 'odds') notes.push('No payout on the slip, so To Win was worked out from the odds.');
     }
     if (slip.isFreeBet) {
       setIsFreeBet(true);
       setFreeAmount('');
-      found.push('free bet');
     }
-    if (slip.placedAt) {
-      setPlacedDate(slip.placedAt);
-      found.push('date placed');
-    }
+    if (slip.placedAt) setPlacedDate(slip.placedAt);
     if (slip.multipleBets) notes.push("There's more than one bet in that screenshot — this is the first.");
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScanReport({ empty: false, found, notes, lines: slip.read, rowsKnown: slip.rowsKnown });
+    setScanReport({ notes, lines: slip.read, rowsKnown: slip.rowsKnown });
   }, [teamPool, betTypePool, leagues, bets, enabledLeaguesList, settings.customLeagues]);
 
   const handleScan = useCallback(async () => {
@@ -1038,40 +1046,46 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     return Array.from({ length: count }, (_, i) => i + 1);
   }, [tempDate]);
 
+  const yearRow = useCallback((y: number) => {
+    const at = datePickerYears.indexOf(y);
+    return at >= 0 ? 2 * datePickerYears.length + at : -1;
+  }, [datePickerYears]);
+
   const openDatePicker = useCallback(() => {
     const date = new Date(placedDate);
-    setTempDate(date);
-    setShowDatePicker(true);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(date.getFullYear(), date.getMonth());
+    const year = yearRow(date.getFullYear());
+    const start = {
+      month: wheelOffset(monthRow(date.getMonth())),
+      day: wheelOffset(dayRow(count, date.getDate())),
+      year: year >= 0 ? wheelOffset(year) : 0,
+    };
     prevDayCountRef.current = count;
+    setTempDate(date);
+    setWheelStart(start);
+    setShowDatePicker(true);
+    // And once they're up, in case a wheel didn't start where it was told.
     setTimeout(() => {
-      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + date.getMonth()) * CELL_H - CENTER), animated: false });
-      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + date.getDate() - 1) * CELL_H - CENTER), animated: false });
-      const yIdx = datePickerYears.indexOf(date.getFullYear());
-      if (yIdx >= 0) yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: false });
+      monthScrollRef.current?.scrollTo({ y: start.month, animated: false });
+      dayScrollRef.current?.scrollTo({ y: start.day, animated: false });
+      yearScrollRef.current?.scrollTo({ y: start.year, animated: false });
     }, 50);
-  }, [placedDate, datePickerYears]);
+  }, [placedDate, yearRow]);
   const confirmDate = useCallback(() => { setPlacedDate(new Date(tempDate)); setShowDatePicker(false); }, [tempDate]);
   const setTempMonth = useCallback((m: number) => {
     const next = new Date(tempDate); next.setMonth(m);
     const maxDay = getDaysInMonth(next.getFullYear(), m);
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     setTimeout(() => {
-      monthScrollRef.current?.scrollTo({ y: Math.max(0, (24 + m) * CELL_H - CENTER), animated: true });
+      monthScrollRef.current?.scrollTo({ y: wheelOffset(monthRow(m)), animated: true });
     }, 10);
   }, [tempDate]);
   const setTempDay = useCallback((d: number) => {
     const next = new Date(tempDate); next.setDate(d); setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
     const count = getDaysInMonth(next.getFullYear(), next.getMonth());
     setTimeout(() => {
-      dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + d - 1) * CELL_H - CENTER), animated: true });
+      dayScrollRef.current?.scrollTo({ y: wheelOffset(dayRow(count, d)), animated: true });
     }, 10);
   }, [tempDate]);
   const setTempYear = useCallback((y: number) => {
@@ -1079,26 +1093,24 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     const maxDay = getDaysInMonth(y, next.getMonth());
     if (next.getDate() > maxDay) next.setDate(maxDay);
     setTempDate(next);
-    const CELL_H = cellHeightRef.current;
-    const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
-    const yIdx = datePickerYears.indexOf(y);
-    if (yIdx >= 0) {
+    const row = yearRow(y);
+    if (row >= 0) {
       setTimeout(() => {
-        yearScrollRef.current?.scrollTo({ y: Math.max(0, (2 * datePickerYears.length + yIdx) * CELL_H - CENTER), animated: true });
+        yearScrollRef.current?.scrollTo({ y: wheelOffset(row), animated: true });
       }, 10);
     }
-  }, [tempDate, datePickerYears]);
+  }, [tempDate, yearRow]);
 
+  // A month with a different number of days reshuffles the day wheel's rows:
+  // put the picked day back in the middle.
   useEffect(() => {
     if (!showDatePicker) return;
     const count = datePickerDays.length;
     if (prevDayCountRef.current !== count) {
       prevDayCountRef.current = count;
-      const CELL_H = cellHeightRef.current;
-      const CENTER = columnHeightRef.current / 2 - CELL_H / 2;
       const day = tempDate.getDate();
       setTimeout(() => {
-        dayScrollRef.current?.scrollTo({ y: Math.max(0, (2 * count + day - 1) * CELL_H - CENTER), animated: false });
+        dayScrollRef.current?.scrollTo({ y: wheelOffset(dayRow(count, day)), animated: false });
       }, 30);
     }
   }, [datePickerDays, showDatePicker, tempDate]);
@@ -1136,35 +1148,19 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
               <Pressable style={styles.scanBtn} onPress={() => void handleScan()} disabled={scanning} testID="scan-slip-btn">
                 {scanning
                   ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
-                  : <ScanText size={17} color={Colors.gradientTeal} />}
-                <Text style={styles.scanBtnText}>{scanning ? 'Reading slip…' : 'Scan a bet slip'}</Text>
+                  : <Import size={17} color={Colors.gradientTeal} />}
+                <Text style={styles.scanBtnText}>{scanning ? 'Reading slip…' : 'Import Bet Slip'}</Text>
               </Pressable>
             )}
 
             {scanReport && (
-              <View style={styles.scanCard} testID="scan-report">
-                <View style={styles.scanCardHeader}>
-                  <Text style={styles.scanCardTitle}>
-                    {scanReport.empty ? 'No bet found in that image' : 'Filled in from your slip'}
-                  </Text>
-                  <Pressable onPress={() => setScanReport(null)} hitSlop={10} testID="scan-report-close">
-                    <X size={15} color={Colors.textMuted} />
-                  </Pressable>
-                </View>
-                {!scanReport.empty && (
-                  <Text style={styles.scanCardBody}>
-                    Read {scanReport.found.join(', ')}. Check it all before saving.
-                  </Text>
-                )}
+              <View style={styles.scanNotes} testID="scan-report">
                 {scanReport.notes.map(n => (
-                  <Text key={n} style={styles.scanCardNote}>{n}</Text>
+                  <Text key={n} style={styles.scanNoteText}>{n}</Text>
                 ))}
                 {scanReport.lines.length > 0 && (
-                  <Pressable style={styles.scanTextToggle} onPress={() => setShowScanText(v => !v)} hitSlop={6}>
-                    <Text style={styles.scanTextToggleText}>{showScanText ? 'Hide' : 'Show'} what was read</Text>
-                    {showScanText
-                      ? <ChevronUp size={13} color={Colors.gradientTeal} />
-                      : <ChevronDown size={13} color={Colors.gradientTeal} />}
+                  <Pressable style={styles.scanTextToggle} onPress={() => setShowScanText(v => !v)} hitSlop={8} testID="scan-text-toggle">
+                    <Text style={styles.scanTextToggleText}>{showScanText ? 'Hide what was read' : 'What was read'}</Text>
                   </Pressable>
                 )}
                 {showScanText && (
@@ -1173,7 +1169,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                   <Text selectable style={styles.scanRawText}>{scanReport.lines.join('\n')}</Text>
                 )}
                 {showScanText && (
-                  <Text style={styles.scanCardNote}>
+                  <Text style={styles.scanNoteText}>
                     {scanReport.rowsKnown ? 'Read in rows by the app\u2019s reader.' : 'Read by the fallback reader, without rows.'}
                   </Text>
                 )}
@@ -1273,28 +1269,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                       collapsable={false}
                     >
                       <View style={styles.savedLegRow}>
-                        {showReorder && (
-                          <View style={styles.legArrowCol}>
-                            <Pressable
-                              onPress={() => moveLeg(savedIdx, -1)}
-                              disabled={isFirstLeg}
-                              hitSlop={6}
-                              style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
-                              testID={`leg-up-${leg.id}`}
-                            >
-                              <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                            </Pressable>
-                            <Pressable
-                              onPress={() => moveLeg(savedIdx, 1)}
-                              disabled={isLastLeg}
-                              hitSlop={6}
-                              style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
-                              testID={`leg-down-${leg.id}`}
-                            >
-                              <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                            </Pressable>
-                          </View>
-                        )}
                         <View style={styles.savedLegInfo}>
                           <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
                           <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
@@ -1306,6 +1280,30 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                           <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
                             <Trash2 size={15} color={Colors.loss} />
                           </Pressable>
+                          {/* Reordering, with the other things done to a leg — at the
+                              start of the row the arrows read as over and under. */}
+                          {showReorder && (
+                            <View style={styles.legArrowCol}>
+                              <Pressable
+                                onPress={() => moveLeg(savedIdx, -1)}
+                                disabled={isFirstLeg}
+                                hitSlop={6}
+                                style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                                testID={`leg-up-${leg.id}`}
+                              >
+                                <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                              <Pressable
+                                onPress={() => moveLeg(savedIdx, 1)}
+                                disabled={isLastLeg}
+                                hitSlop={6}
+                                style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                                testID={`leg-down-${leg.id}`}
+                              >
+                                <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                              </Pressable>
+                            </View>
+                          )}
                         </View>
                       </View>
                     </Animated.View>
@@ -1420,17 +1418,17 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
               <Text style={styles.datePickerTitle}>Select Date</Text>
               <Pressable onPress={confirmDate}><Text style={styles.dateConfirmText}>Done</Text></Pressable>
             </View>
-            <View style={styles.dateColumnsRow} onLayout={(e) => { columnHeightRef.current = e.nativeEvent.layout.height; }}>
-              <ScrollView ref={monthScrollRef} style={styles.dateColumn} showsVerticalScrollIndicator={false}>
+            <View style={styles.dateColumnsRow}>
+              <ScrollView ref={monthScrollRef} style={styles.dateColumn} contentOffset={{ x: 0, y: wheelStart.month }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   MONTHS.map((m, idx) => (
-                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)} onLayout={rep === 0 && idx === 0 ? (e) => { cellHeightRef.current = e.nativeEvent.layout.height; } : undefined}>
+                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
                       <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
                     </Pressable>
                   ))
                 )}
               </ScrollView>
-              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.day }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   datePickerDays.map(d => (
                     <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
@@ -1439,7 +1437,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                   ))
                 )}
               </ScrollView>
-              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.year }} showsVerticalScrollIndicator={false}>
                 {[0, 1, 2, 3, 4].flatMap(rep =>
                   datePickerYears.map(y => (
                     <Pressable key={`${rep}-${y}`} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
