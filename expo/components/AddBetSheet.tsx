@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, ActivityIndicator, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -21,12 +21,59 @@ import {
   filterEnabled,
 } from '@/utils/suggestions';
 import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils/slipParser';
-import { canScanSlips, readSlipFromLibrary } from '@/utils/slipScanner';
+import { canScanSlips, pickSlipImages, readSlip, SlipText } from '@/utils/slipScanner';
 import { chooseBook, loadLooks, lookOf, saveLook, SlipLook } from '@/utils/slipLooks';
 
 /** A figure as it would be typed: "15", "59.60". */
 function moneyInput(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+/** Whether a slip has a bet on it: every slip carries a figure or a price. */
+function slipHasBet(slip: ParsedSlip): boolean {
+  return slip.stake !== null || slip.toWin !== null || slip.odds !== null;
+}
+
+/** What's compared to tell a bet on a slip is one already added. */
+interface LoggedBet {
+  amount: number;
+  toWin: number;
+  team: string | null;
+  parlayLegs: { team: string }[] | null;
+  date: string;
+}
+
+/**
+ * The bet already added that a slip looks to be: the same risk, the same to
+ * win and the same picks. Two screenshots of one bet — its receipt, and its
+ * entry in My Bets — are easy to import twice.
+ */
+function alreadyLogged(
+  bets: readonly LoggedBet[],
+  stake: number | null,
+  toWin: number | null,
+  picks: readonly { team: string }[],
+): LoggedBet | null {
+  if (stake === null || toWin === null || picks.length === 0) return null;
+  const key = (teams: readonly (string | null)[]) =>
+    teams.map(t => (t ?? '').trim().toLowerCase()).sort().join('|');
+  const wanted = key(picks.map(p => p.team));
+  return bets.find(b =>
+    Math.abs(b.amount - stake) < 0.005 &&
+    Math.abs(b.toWin - toWin) < 0.015 &&
+    key(b.parlayLegs && b.parlayLegs.length > 0 ? b.parlayLegs.map(l => l.team) : [b.team]) === wanted
+  ) ?? null;
+}
+
+/**
+ * Several slips imported at once. Each is put into the form in turn, to be
+ * checked and saved — or skipped — before the next. `empty` counts the
+ * images that had no bet in them, which were left out.
+ */
+interface SlipBatch {
+  items: SlipText[];
+  at: number;
+  empty: number;
 }
 
 /**
@@ -87,6 +134,12 @@ function dayRow(daysInMonth: number, day: number): number {
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
+}
+
+/** "Sep 21" */
+function shortDate(iso: string): string {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 }
 
 function formatDateDisplay(date: Date): string {
@@ -366,6 +419,57 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 15,
       fontWeight: '700' as const,
     },
+    batchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: C.gradientTeal + '14',
+      borderRadius: 12,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      marginBottom: 12,
+    },
+    batchThumb: {
+      width: 30,
+      height: 52,
+      borderRadius: 5,
+      backgroundColor: C.cardLight,
+    },
+    batchInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    batchTitle: {
+      color: C.textPrimary,
+      fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    batchSub: {
+      color: C.textMuted,
+      fontSize: 12,
+    },
+    batchSkip: {
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      backgroundColor: C.cardLight,
+    },
+    batchSkipText: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    slipViewer: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.92)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 16,
+    },
+    slipViewerImage: {
+      width: '100%',
+      height: '90%',
+    },
     scanNotes: {
       marginTop: -4,
       marginBottom: 12,
@@ -609,6 +713,14 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const scannedLook = useRef<{ look: SlipLook; byLook: string | null } | null>(null);
   // What the last import put in the notes, so another import can replace it.
   const scanNote = useRef('');
+  const [batch, setBatch] = useState<SlipBatch | null>(null);
+  // How far reading several screenshots has got.
+  const [readProgress, setReadProgress] = useState<{ done: number; total: number } | null>(null);
+  // Bets saved from the batch so far, which the next slip could be another
+  // screenshot of before they reach the bet list.
+  const batchSaved = useRef<LoggedBet[]>([]);
+  // A slip's screenshot, shown full size to check the bet against.
+  const [viewingSlip, setViewingSlip] = useState<string | null>(null);
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
@@ -655,7 +767,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, []);
 
-  const resetForm = useCallback(() => {
+  /** Every field back to empty, ready for a bet — typed, or the next slip. */
+  const clearForm = useCallback(() => {
     const seeded = initialDate ? new Date(initialDate) : null;
     setPlacedDate(seeded && !isNaN(seeded.getTime()) ? seeded : new Date());
     setSportsbook('');
@@ -675,6 +788,14 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     scannedLook.current = null;
     scanNote.current = '';
   }, [initialDate]);
+
+  const resetForm = useCallback(() => {
+    clearForm();
+    setBatch(null);
+    setReadProgress(null);
+    setViewingSlip(null);
+    batchSaved.current = [];
+  }, [clearForm]);
 
   useEffect(() => {
     if (visible) {
@@ -725,49 +846,6 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     if (s > 0 && tw > 0) return calculateOddsFromStakeAndToWin(s, tw);
     return '';
   }, [stake, toWinInput]);
-
-  const handleSave = useCallback(() => {
-    if (sports.length === 0) { Alert.alert('Required', 'Please select at least one league'); return; }
-    const primaryLeg = legs[0];
-    if (!primaryLeg?.betType) { Alert.alert('Required', 'Please enter a bet type'); return; }
-    if (!calculatedOdds) { Alert.alert('Required', 'Please enter stake and to win amounts'); return; }
-    if (!stake || parseFloat(stake) <= 0) { Alert.alert('Required', 'Please enter a valid stake'); return; }
-    if (!canAddBet) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setShowPremium(true);
-      return;
-    }
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const isParlay = legs.length > 1;
-    const parlayLegs: ParlayLeg[] | null = isParlay
-      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: 'pending' as const }))
-      : null;
-    addBet({
-      sport: sports.join(', '),
-      betType: primaryLeg.betType,
-      odds: calculatedOdds,
-      amount: parseFloat(stake),
-      toWin: parseFloat(toWinInput),
-      status: 'pending',
-      team: primaryLeg.team || null,
-      player: null,
-      league: leagues.length > 0 ? leagues.join(', ') : null,
-      sportsbook: sportsbook || null,
-      note: note || null,
-      isFreeBet: freeBetAmount >= stakeNum && stakeNum > 0,
-      freeBetAmount,
-      isParlay,
-      parlayLegs,
-      date: placedDate.toISOString(),
-    });
-    // Learned from: the next slip that looks like this one gets this book.
-    const scanned = scannedLook.current;
-    if (scanned && sportsbook) {
-      const misread = scanned.byLook !== sportsbook ? scanned.byLook : null;
-      saveLook(sportsbook, scanned.look, misread).catch(() => {});
-    }
-    handleClose();
-  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose]);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -868,13 +946,13 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
    * anything already typed that the slip didn't cover is left as it was — and
    * picks go in as saved legs, spelled the way the user spells them.
    * `byLook` when the sportsbook came from the slip's look rather than its
-   * text (utils/slipLooks.ts).
+   * text (utils/slipLooks.ts). `fresh` when the form was just cleared for it
+   * — the next of several — so nothing in it was chosen on purpose.
    */
-  const applySlip = useCallback((slip: ParsedSlip, look: SlipLook | null, byLook: boolean) => {
-    // Every slip carries a figure or a price. Names alone — a scoreboard, a
-    // schedule — aren't a bet, and filling legs from them would only need undoing.
-    const usable = slip.stake !== null || slip.toWin !== null || slip.odds !== null;
-    if (!usable) {
+  const applySlip = useCallback((slip: ParsedSlip, look: SlipLook | null, byLook: boolean, fresh = false) => {
+    // Names alone — a scoreboard, a schedule — aren't a bet, and filling legs
+    // from them would only need undoing.
+    if (!slipHasBet(slip)) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setScanReport({ notes: [], lines: slip.read, rowsKnown: slip.rowsKnown });
       scannedLook.current = null;
@@ -907,6 +985,9 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       notes.push("Couldn't make out the picks — add them below.");
     }
 
+    const logged = alreadyLogged([...bets, ...batchSaved.current], slip.stake, slip.toWin, picks);
+    if (logged) notes.push(`This looks like a bet you've already added (${shortDate(logged.date)}).`);
+
     if (slip.sportsbook) {
       setSportsbook(slip.sportsbook);
       if (byLook) notes.push(`Recognized as ${slip.sportsbook} from slips you've saved there before.`);
@@ -927,7 +1008,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     // Leagues only fill an empty picker: one already chosen was chosen on purpose.
     // A player prop names a player, so the game's two teams — spelled the
     // user's way — are asked too.
-    if (leagues.length === 0) {
+    if (fresh || leagues.length === 0) {
       const gameTeams = alignLegsToHistory(
         slip.gameTeams.map(t => ({ team: t, betType: '' })), teamPool, betTypePool,
       ).map(t => t.team);
@@ -956,32 +1037,156 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setScanReport({ notes, lines: slip.read, rowsKnown: slip.rowsKnown });
   }, [teamPool, betTypePool, leagues, bets, enabledLeaguesList, settings.customLeagues]);
 
+  const parseRead = useCallback((read: SlipText) => parseSlip(read.lines, {
+    sportsbooks: enabledSportsbooksList,
+    leagues: enabledLeaguesList,
+    rowsKnown: read.rowsKnown,
+  }), [enabledSportsbooksList, enabledLeaguesList]);
+
+  /**
+   * Puts a slip that was read into the form, with its book from its text or
+   * else its look. `fresh` clears the form for it first.
+   */
+  const fillFromSlip = useCallback(async (read: SlipText, fresh: boolean) => {
+    const slip = parseRead(read);
+    const look = lookOf(slip, read.colors, teamPool.map(t => t.value));
+    const book = chooseBook(slip.sportsbook, look, await loadLooks(), enabledSportsbooksList);
+    if (fresh) clearForm();
+    applySlip({ ...slip, sportsbook: book.book }, look, book.byLook, fresh);
+  }, [parseRead, teamPool, enabledSportsbooksList, clearForm, applySlip]);
+
+  /** Moves a batch on to its `at`th slip. */
+  const goToSlip = useCallback(async (at: number) => {
+    if (!batch) return;
+    setBatch({ ...batch, at });
+    addBetScrollRef.current?.scrollTo({ y: 0, animated: true });
+    await fillFromSlip(batch.items[at], true);
+  }, [batch, fillFromSlip]);
+
+  const skipSlip = useCallback(() => {
+    if (!batch) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (batch.at + 1 < batch.items.length) {
+      void goToSlip(batch.at + 1);
+    } else {
+      setBatch(null);
+      handleClose();
+    }
+  }, [batch, goToSlip, handleClose]);
+
+  /** Closing partway through a batch leaves slips unadded, so it asks first. */
+  const requestClose = useCallback(() => {
+    if (!batch) {
+      handleClose();
+      return;
+    }
+    const left = batch.items.length - batch.at;
+    Alert.alert(
+      'Stop importing?',
+      left === 1 ? "This slip hasn't been added yet." : `${left} slips haven't been added yet.`,
+      [
+        { text: 'Keep Going', style: 'cancel' },
+        { text: 'Stop', style: 'destructive', onPress: () => { setBatch(null); handleClose(); } },
+      ],
+    );
+  }, [batch, handleClose]);
+
   const handleScan = useCallback(async () => {
     if (scanning) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setScanning(true);
     try {
-      const read = await readSlipFromLibrary();
-      if (!read) return; // backed out of the picker
+      const uris = await pickSlipImages();
+      if (!uris) return; // backed out of the picker
       setShowScanText(false);
-      const slip = parseSlip(read.lines, {
-        sportsbooks: enabledSportsbooksList,
-        leagues: enabledLeaguesList,
-        rowsKnown: read.rowsKnown,
-      });
-      // The book, from the slip's text or else from its look.
-      const look = lookOf(slip, read.colors, teamPool.map(t => t.value));
-      const book = chooseBook(slip.sportsbook, look, await loadLooks(), enabledSportsbooksList);
-      applySlip({ ...slip, sportsbook: book.book }, look, book.byLook);
+      if (uris.length === 1) {
+        await fillFromSlip(await readSlip(uris[0]), false);
+        return;
+      }
+
+      // Several: read them all, and go through the ones with a bet in them.
+      const reads: SlipText[] = [];
+      for (let k = 0; k < uris.length; k++) {
+        setReadProgress({ done: k, total: uris.length });
+        try {
+          const read = await readSlip(uris[k]);
+          if (slipHasBet(parseRead(read))) reads.push(read);
+        } catch {
+          // Counted with the images that had no bet in them.
+        }
+      }
+      if (reads.length === 0) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        Alert.alert('No bets found', "Couldn't find a bet in any of those images. Try screenshots of the slips themselves.");
+        return;
+      }
+      batchSaved.current = [];
+      setBatch({ items: reads, at: 0, empty: uris.length - reads.length });
+      await fillFromSlip(reads[0], true);
     } catch {
       Alert.alert(
         "Couldn't read that image",
         'Try a screenshot of the slip itself — cropped to the bet if there is a lot else on screen.'
       );
     } finally {
+      setReadProgress(null);
       setScanning(false);
     }
-  }, [scanning, applySlip, enabledSportsbooksList, enabledLeaguesList, teamPool]);
+  }, [scanning, fillFromSlip, parseRead]);
+
+  const handleSave = useCallback(() => {
+    if (sports.length === 0) { Alert.alert('Required', 'Please select at least one league'); return; }
+    const primaryLeg = legs[0];
+    if (!primaryLeg?.betType) { Alert.alert('Required', 'Please enter a bet type'); return; }
+    if (!calculatedOdds) { Alert.alert('Required', 'Please enter stake and to win amounts'); return; }
+    if (!stake || parseFloat(stake) <= 0) { Alert.alert('Required', 'Please enter a valid stake'); return; }
+    if (!canAddBet) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setShowPremium(true);
+      return;
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const isParlay = legs.length > 1;
+    const parlayLegs: ParlayLeg[] | null = isParlay
+      ? legs.map(l => ({ id: l.id, team: l.team, betType: l.betType, status: 'pending' as const }))
+      : null;
+    const amount = parseFloat(stake);
+    const toWin = parseFloat(toWinInput);
+    addBet({
+      sport: sports.join(', '),
+      betType: primaryLeg.betType,
+      odds: calculatedOdds,
+      amount,
+      toWin,
+      status: 'pending',
+      team: primaryLeg.team || null,
+      player: null,
+      league: leagues.length > 0 ? leagues.join(', ') : null,
+      sportsbook: sportsbook || null,
+      note: note || null,
+      isFreeBet: freeBetAmount >= stakeNum && stakeNum > 0,
+      freeBetAmount,
+      isParlay,
+      parlayLegs,
+      date: placedDate.toISOString(),
+    });
+    // Learned from: the next slip that looks like this one gets this book.
+    const scanned = scannedLook.current;
+    if (scanned && sportsbook) {
+      const misread = scanned.byLook !== sportsbook ? scanned.byLook : null;
+      saveLook(sportsbook, scanned.look, misread).catch(() => {});
+    }
+    // Several slips: on to the next, or done after the last.
+    if (batch) {
+      batchSaved.current.push({ amount, toWin, team: primaryLeg.team || null, parlayLegs, date: placedDate.toISOString() });
+      if (batch.at + 1 < batch.items.length) {
+        void goToSlip(batch.at + 1);
+        return;
+      }
+      setBatch(null);
+    }
+    handleClose();
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -1118,9 +1323,9 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
-        <Pressable style={styles.backdropPress} onPress={handleClose} />
+        <Pressable style={styles.backdropPress} onPress={requestClose} />
       </Animated.View>
 
       <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
@@ -1132,7 +1337,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
 
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Add Bet</Text>
-            <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-add-bet">
+            <Pressable onPress={requestClose} style={styles.closeBtn} testID="close-add-bet">
               <X size={20} color={Colors.textMuted} />
             </Pressable>
           </View>
@@ -1144,12 +1349,32 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             keyboardShouldPersistTaps="handled"
           >
 
-            {scanAvailable && (
+            {batch ? (
+              // Going through several slips: which one this is, and its screenshot.
+              <View style={styles.batchBar} testID="batch-bar">
+                <Pressable onPress={() => setViewingSlip(batch.items[batch.at].uri)} hitSlop={6} testID="batch-thumb">
+                  <Image source={{ uri: batch.items[batch.at].uri }} style={styles.batchThumb} />
+                </Pressable>
+                <View style={styles.batchInfo}>
+                  <Text style={styles.batchTitle}>Slip {batch.at + 1} of {batch.items.length}</Text>
+                  {batch.empty > 0 && (
+                    <Text style={styles.batchSub}>
+                      {batch.empty === 1 ? '1 image had no bet in it' : `${batch.empty} images had no bet in them`}
+                    </Text>
+                  )}
+                </View>
+                <Pressable onPress={skipSlip} hitSlop={10} style={styles.batchSkip} testID="batch-skip">
+                  <Text style={styles.batchSkipText}>Skip</Text>
+                </Pressable>
+              </View>
+            ) : scanAvailable && (
               <Pressable style={styles.scanBtn} onPress={() => void handleScan()} disabled={scanning} testID="scan-slip-btn">
                 {scanning
                   ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
                   : <Import size={17} color={Colors.gradientTeal} />}
-                <Text style={styles.scanBtnText}>{scanning ? 'Reading slip…' : 'Import Bet Slip'}</Text>
+                <Text style={styles.scanBtnText}>
+                  {!scanning ? 'Import Bet Slip' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
+                </Text>
               </Pressable>
             )}
 
@@ -1369,7 +1594,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave} testID="save-bet">
                 <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                  <Text style={styles.saveBtnText}>Save Bet</Text>
+                  <Text style={styles.saveBtnText}>{batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'}</Text>
                 </LinearGradient>
               </Pressable>
             </View>
@@ -1448,6 +1673,12 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
               </ScrollView>
             </View>
           </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={viewingSlip !== null} transparent animationType="fade" onRequestClose={() => setViewingSlip(null)}>
+        <Pressable style={styles.slipViewer} onPress={() => setViewingSlip(null)} testID="slip-viewer">
+          {viewingSlip && <Image source={{ uri: viewingSlip }} style={styles.slipViewerImage} resizeMode="contain" />}
         </Pressable>
       </Modal>
 

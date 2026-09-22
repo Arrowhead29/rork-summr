@@ -585,7 +585,7 @@ const MARKET_WORDS = new Set([
   'combo', 'blocks', 'steals', 'turnovers', 'double-double', 'triple-double', 'earned',
   'allowed', 'pitcher', 'outs', 'singles', 'doubles', 'rbis', 'rbi', 'hitter', 'goalie',
   'powerplay', 'aces', 'kills', 'strokes', 'birdies', 'top', 'finish', 'make', 'cut', '1st',
-  '2nd', '3rd', '4th', 'batter', 'bet',
+  '2nd', '3rd', '4th', 'batter', 'bet', 'team', 'kicking', 'kicker',
 ]);
 
 const MONEYLINE_MARKET_RE = /\b(?:money ?line|ml|to win|winner|match result)\b/i;
@@ -638,9 +638,12 @@ const STAT_RE = /^(\d+(?:\.\d+)?\+?)\s+(.+)$/;
 const SIDE_RE = /^(?:more|less|higher|lower|over|under)$/i;
 
 function isMarketText(text: string): boolean {
-  const words = text.toLowerCase().replace(/[():,.]/g, ' ').split(/\s+/).filter(Boolean);
+  // "Points + Rebounds", "Pts+Reb+Ast": the joins between stats aren't words.
+  const words = text.toLowerCase().replace(/[():,.+&]/g, ' ').split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > 6) return false;
-  return words.every(w => MARKET_WORDS.has(w) || /^\d+(?:st|nd|rd|th)?\+?$/.test(w));
+  return words.every(w => MARKET_WORDS.has(w) || /^\d+(?:st|nd|rd|th)?\+?$/.test(w))
+    // Figures alone ("4110 +150") aren't a market.
+    && words.some(w => /[a-z]/.test(w));
 }
 
 const FREE_BET_RE = /\b(?:bonus bet|free bet|freebet|bonus wager|bonus stake|bonus cash|site credit|free play|freeplay|free entry)s?\b/i;
@@ -1024,9 +1027,13 @@ export function parseSelection(selection: string, market?: string, matchup?: str
     // Pure market words in front ("Game Total Over 47.5") name the market, not
     // a player, so the pick belongs to the game.
     const prefixIsMarket = prefix !== '' && isMarketText(prefix);
-    const team = prefix && !prefixIsMarket ? prefix : matchupLabel(matchup);
-    const described = suffix
-      || (market && !isMoneyline && !/^(?:game\s+)?totals?\b/i.test(market) ? marketText : '');
+    const onGame = !prefix || prefixIsMarket;
+    const team = onGame ? matchupLabel(matchup) : prefix;
+    // A game total's market names nothing the number doesn't. A team's and a
+    // player's stay for now: whether it's a team is worked out from the whole
+    // slip (scoreLine).
+    const fromMarket = market && !isMoneyline ? marketText : '';
+    const described = suffix || (onGame ? withoutScoreTotal(fromMarket) : fromMarket);
     return { team, betType: [`${side} ${ou[3]}`, described ? titleCaseMarket(described) : ''].filter(Boolean).join(' ') };
   }
 
@@ -1043,6 +1050,19 @@ export function parseSelection(selection: string, market?: string, matchup?: str
   if (inlineMl) return { team: inlineMl[1].trim(), betType: 'ML' };
 
   return { team: s, betType: isMoneyline ? 'ML' : marketText };
+}
+
+/**
+ * A total of the score, as a market is named after its over/under: "Total
+ * Points", "Team Total", "Alt Total Runs", "Total Goals O/U". The number says
+ * it already. A total of anything else — "Total Receiving Yards", "Total
+ * Bases" — is a stat, and stays.
+ */
+const SCORE_TOTAL_RE = /(?:^|\s+)(?:(?:game|team|match|alt|alternate)\s+)*totals?(?:\s+(?:points?|pts|runs?|goals?|score))?(?:\s+o\/u)?$/i;
+
+/** `market` without a total of the score at its end: "1st Half Total Points" → "1st Half". */
+function withoutScoreTotal(market: string): string {
+  return market.replace(SCORE_TOTAL_RE, '').trim();
 }
 
 /** The pick carries its own line: "Chiefs -3.5", "Mahomes Over 250.5", "Kelce 2+ TDs". */
@@ -1062,11 +1082,21 @@ interface ClassifiedLine {
 const YES_NO_RE = /^(?:yes|no)$/i;
 
 /**
- * Three characters or fewer in capitals, figures or marks: too short to be
- * anyone's pick. It's an icon, or a struck-out price read as letters — a
- * line through "+110" makes "HO" — sitting between a pick and its price.
+ * What's left of a struck-out price once it's been read: a line through
+ * "+110" makes "HO", "+HIO" or "H0". The reader can hand it over on its own,
+ * or together with the price that replaced it, printed right beside it:
+ * "HO +150". Group 1 is what's left; group 2 the price, if it came with it.
+ * Never anyone's pick — though a team's abbreviation looks the same, so
+ * where it sits says which it is (extractLegs).
  */
-const SCRAP_RE = /^[A-Z0-9|+\-]{1,3}$/;
+const STRUCK_RE = /^([+\-]?[A-Za-z0-9|]{1,4})(?:\s*([+\-]?\d{3,5}))?$/;
+
+function struckPrice(text: string): { priced: boolean } | null {
+  const m = STRUCK_RE.exec(text);
+  // Two small letters in a row make it a word: "Jets", "Ian".
+  if (!m || /[a-z]{2}/.test(m[1])) return null;
+  return { priced: m[2] !== undefined };
+}
 
 /** Words that could describe a proposition: not a price, a time or the app's own. */
 function isDescription(line: ClassifiedLine): boolean {
@@ -1180,7 +1210,8 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
 
     const orphanTotal = line.kind === 'lineValue' && OU_LEAD_RE.test(line.text) && lines[i - 1]?.kind !== 'text';
     if (line.kind !== 'text' && !orphanTotal) continue;
-    if (SCRAP_RE.test(line.text)) continue;
+    // A struck price on a line of its own: too short to be anyone's pick.
+    if (struckPrice(line.text)?.priced === false) continue;
 
     let selection = line.text;
     let market: string | undefined;
@@ -1199,7 +1230,17 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
       const next = lines[j];
       if (next.kind === 'text') {
         const named = market ? null : marketAfterName(next.text, selection);
-        if (!named && SCRAP_RE.test(next.text)) continue;
+        const struck = named ? null : struckPrice(next.text);
+        if (struck && !struck.priced) continue;
+        // The rest of this pick's own row: its price, with the one it
+        // replaced struck out and read as letters, "HO +150". Only for a
+        // pick without a price of its own — after one that has, "KC +150" is
+        // the next pick.
+        if (struck && oddsIn(selection).length === 0) {
+          used.add(j);
+          attached = true;
+          continue;
+        }
         if (!named) break;
         market = named;
         used.add(j);
@@ -1331,11 +1372,83 @@ function resolveToWin(
 
 function gameTeamsIn(lines: ClassifiedLine[]): string[] {
   const out: string[] = [];
+  const add = (team: string) => {
+    if (!out.some(t => t.toLowerCase() === team.toLowerCase())) out.push(team);
+  };
   lines.forEach(l => {
     if (l.kind !== 'matchup') return;
-    matchupSides(l.text)?.forEach(side => { if (!out.includes(side)) out.push(side); });
+    matchupSides(l.text)?.forEach(add);
   });
+  gameCardTeams(lines).forEach(add);
   return out;
+}
+
+/** A time or a day: "Today at 7:15 PM", "Mon Sep 21", "7:15 PM". */
+const WHEN_RE = /\b\d{1,2}:\d{2}\b|\b(?:today|tomorrow|tonight|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+/** A word that's part of a date, not a name. */
+const DATE_WORD_RE = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|today|tomorrow|tonight)\.?,?$/i;
+
+/** A team's name on a line of its own: a few capitalized words, and no market. */
+function isTeamName(line: ClassifiedLine | undefined): boolean {
+  if (!line || line.kind !== 'text') return false;
+  const words = line.text.split(/\s+/);
+  return words.length <= 4
+    && words.every(w => /^[A-Z0-9][A-Za-z0-9.'&]*$/.test(w) && /[A-Za-z]/.test(w) && !DATE_WORD_RE.test(w))
+    && !isMarketText(line.text)
+    && subjectAndMarket(line.text) === null;
+}
+
+/**
+ * The teams of a game printed one above the other, the way a game card lists
+ * them, with the kickoff under them or beside each: "NY Giants" / "LA Rams" /
+ * "Today at 7:15 PM", or read across the card, "NY Giants" / "Mon Sep 21" /
+ * "LA Rams" / "7:15 PM".
+ */
+function gameCardTeams(lines: ClassifiedLine[]): string[] {
+  const out: string[] = [];
+  const when = (l: ClassifiedLine | undefined) => !!l && WHEN_RE.test(l.text);
+  for (let i = 0; i + 2 < lines.length; i++) {
+    const [a, b, c, d] = [lines[i], lines[i + 1], lines[i + 2], lines[i + 3]];
+    if (isTeamName(a) && isTeamName(b) && when(c)) out.push(a.text, b.text);
+    else if (isTeamName(a) && when(b) && isTeamName(c) && when(d)) out.push(a.text, c.text);
+  }
+  return out;
+}
+
+/** A pick on the game itself, or on one of its teams. */
+function onTeamOrGame(team: string, teams: readonly string[]): boolean {
+  if (MATCHUP_RE.test(team)) return true;
+  const name = team.trim().toLowerCase();
+  return name !== '' && teams.some(t => t.toLowerCase() === name);
+}
+
+/** A market that's points and nothing else: "Points", "Player Points", "Total Points", "Pts". */
+const POINTS_ONLY_RE = /^(?:(?:player|total|alt|alternate)\s+)*(?:points?|pts)(?:\s+o\/u)?$/i;
+
+/**
+ * An over/under that says no more than it needs to:
+ * - a team's or a game's, without the name of the total: "Over 20.5 Total
+ *   Points" on the Giants is "Over 20.5". A "Team Total" or "Game Total" says
+ *   which it is itself.
+ * - a player's points, the same: "Over 23.5 Total Points" on LeBron James is
+ *   "Over 23.5". Not a line under 2, though — a hockey player's 0.5 or 1.5
+ *   points is one of several small counts, and keeps its name. Points and
+ *   something else ("Points + Rebounds") or a kind of points ("Kicking
+ *   Points") keep theirs too.
+ */
+function scoreLine(leg: ParsedLeg, teams: readonly string[]): ParsedLeg {
+  const m = /^((?:over|under|o|u|more|less|higher|lower)\s*(\d+(?:\.\d+)?)|(\d+)\+)\s+(.+)$/i.exec(leg.betType);
+  if (!m) return leg;
+  const [, side, number, milestone, market] = m;
+  const named = /\b(?:team|game|match)\s+totals?\b/i.test(market);
+  if (named || onTeamOrGame(leg.team, teams)) {
+    const rest = withoutScoreTotal(market);
+    return { team: leg.team, betType: rest ? `${side} ${rest}` : side };
+  }
+  const line = number !== undefined ? parseFloat(number) : parseInt(milestone, 10) - 0.5;
+  if (POINTS_ONLY_RE.test(market) && line >= 2) return { team: leg.team, betType: side };
+  return leg;
 }
 
 /**
@@ -1455,10 +1568,12 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     if (legs.length > 0) pickLines = [...pickLines, ...below];
   }
 
+  const gameTeams = gameTeamsIn(pickLines);
+
   return {
     sportsbook: findSportsbook(lines.join('\n'), options.sportsbooks),
     // In the app's one format for a line: "O250.5 Passing Yards", "O29.5 …".
-    legs: legs.map(l => ({ team: l.team, betType: formatLine(l.betType) })),
+    legs: legs.map(l => scoreLine(l, gameTeams)).map(l => ({ team: l.team, betType: formatLine(l.betType) })),
     stake,
     toWin: resolved.toWin,
     toWinSource: resolved.source,
@@ -1467,7 +1582,7 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     // The timestamp can sit a way under the figures, past the buttons.
     placedAt: findPlacedAt(betLines, now),
     leagues: findLeagues(pickLines.map(l => l.text), options.leagues),
-    gameTeams: gameTeamsIn(pickLines),
+    gameTeams,
     multipleBets: block?.multiple ?? false,
     badges: findBadges(betLines),
     lines,

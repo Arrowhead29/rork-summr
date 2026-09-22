@@ -43,7 +43,7 @@ const IMPORT_POINTS = [
   {
     Icon: Import,
     title: 'Tap Import Bet Slip',
-    body: 'On Add Bet, pick the screenshot. The picks, odds, risk and to win are filled in for you to check.',
+    body: 'On Add Bet, pick a screenshot, or several at once. The picks, odds, risk and to win are filled in for you to check, one slip at a time.',
   },
   {
     Icon: Sparkles,

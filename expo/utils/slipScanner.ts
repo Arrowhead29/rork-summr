@@ -60,6 +60,8 @@ export function canScanSlips(): boolean {
  * reader, which can't sample the image.
  */
 export interface SlipText {
+  /** The screenshot it was read off, to show while the bet is checked. */
+  uri: string;
   lines: string[];
   rowsKnown: boolean;
   colors: number[] | null;
@@ -100,35 +102,39 @@ async function withArrows(path: string, pieces: TextPiece[]): Promise<TextPiece[
   return settleArrows(pieces, slots, ways);
 }
 
-async function readText(uri: string): Promise<SlipText> {
+/** Reads the text off the screenshot at `uri`, as picked (pickSlipImages). */
+export async function readSlip(uri: string): Promise<SlipText> {
   if (SlipOcr) {
     const path = uri.replace('file://', '');
     const pieces = await withArrows(path, await SlipOcr.recognize(path, LANGUAGE_CORRECTION));
-    return { lines: readingOrder(pieces), rowsKnown: true, colors: await sampleColors(path) };
+    return { uri, lines: readingOrder(pieces), rowsKnown: true, colors: await sampleColors(path) };
   }
   const extractor = textExtractor();
   if (!extractor) throw new Error('Text recognition is not available in this build.');
-  return { lines: await extractor.extractTextFromImage(uri), rowsKnown: false, colors: null };
+  return { uri, lines: await extractor.extractTextFromImage(uri), rowsKnown: false, colors: null };
 }
 
 /**
- * Opens the photo library for a screenshot and reads the text off it.
- * Resolves to null if the picker is backed out of. The system photo picker
- * needs no photo-library permission — it only ever hands over the one image
- * chosen.
+ * Opens the photo library for screenshots of slips: one, or several at once,
+ * in the order they're picked. Resolves to where each is, or null if the
+ * picker is backed out of. The system photo picker needs no photo-library
+ * permission — it only ever hands over the images chosen.
  */
-export async function readSlipFromLibrary(): Promise<SlipText | null> {
+export async function pickSlipImages(): Promise<string[] | null> {
   if (!canScanSlips()) throw new Error('Text recognition is not available in this build.');
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsMultipleSelection: false,
+    allowsMultipleSelection: true,
+    // As many as the system allows, numbered in the order they're picked.
+    selectionLimit: 0,
+    orderedSelection: true,
     // Full quality: recompressing a screenshot blurs exactly the small print
     // the reader needs.
     quality: 1,
     exif: false,
   });
-  if (result.canceled || !result.assets?.[0]?.uri) return null;
-
-  return readText(result.assets[0].uri);
+  if (result.canceled) return null;
+  const uris = (result.assets ?? []).map(a => a.uri).filter((u): u is string => !!u);
+  return uris.length > 0 ? uris : null;
 }

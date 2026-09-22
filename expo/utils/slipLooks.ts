@@ -383,8 +383,8 @@ function readLooks(raw: string | null): KnownLooks {
   return out;
 }
 
-/** The looks kept so far. Nothing kept, or nothing readable, is none. */
-export async function loadLooks(): Promise<KnownLooks> {
+/** What's stored. Nothing kept, or nothing readable, is none. */
+async function readStored(): Promise<KnownLooks> {
   try {
     return readLooks(await AsyncStorage.getItem(LOOKS_KEY));
   } catch {
@@ -396,12 +396,21 @@ export async function loadLooks(): Promise<KnownLooks> {
 // what was there before either.
 let saving: Promise<void> = Promise.resolve();
 
+/**
+ * The looks kept so far, once any being saved are in — so the next of
+ * several slips imported together knows the book the last was saved with.
+ */
+export async function loadLooks(): Promise<KnownLooks> {
+  await saving.catch(() => undefined);
+  return readStored();
+}
+
 /** Keeps `look` under `book` (see rememberLook). */
 export function saveLook(book: string, look: SlipLook, misread: string | null = null): Promise<void> {
   saving = saving
     .catch(() => undefined)
     .then(async () => {
-      const next = rememberLook(await loadLooks(), book, look, misread);
+      const next = rememberLook(await readStored(), book, look, misread);
       await AsyncStorage.setItem(LOOKS_KEY, JSON.stringify({ version: 1, books: next }));
     });
   return saving;
