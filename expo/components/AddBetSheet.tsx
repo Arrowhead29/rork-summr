@@ -1373,7 +1373,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
                   ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
                   : <Import size={17} color={Colors.gradientTeal} />}
                 <Text style={styles.scanBtnText}>
-                  {!scanning ? 'Import Bet Slip' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
+                  {!scanning ? 'Import Bet Slip(s)' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
                 </Text>
               </Pressable>
             )}

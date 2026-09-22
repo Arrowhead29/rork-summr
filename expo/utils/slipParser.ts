@@ -838,6 +838,75 @@ const PROMO_AD_RE = /[!?]$|\b(?:tap|check out|claim|refer|invite|download|opt in
 
 const PERCENT_RE = /^\d{1,3}%$/;
 
+/** A boost, however the book words it: "Odds Boost", "PROFIT BOOST", "Boosted". */
+const BOOST_RE = /\bboost(?:ed)?\b/i;
+
+/** The percentage in a line, "50% 4 PROFIT BOOST" and "V 30% Profit Boost" alike. */
+const PERCENT_IN_RE = /(\d{1,3})\s?%/;
+
+/** The price a boost replaced, printed beside it: "(Was +190)". */
+const WAS_RE = /\bwas\b\s*:?\s*([+-]\d{3,5})(?![\d.,])/i;
+
+/** What $1 at these odds wins. */
+function profitFor(odds: string): number {
+  return calculateToWin(odds, 1);
+}
+
+/**
+ * The boosted price and the one it replaced, printed side by side or one
+ * under the other, the boosted one being the bet's own price: "+110 +150",
+ * "+725" over "+964". How much bigger the payout got is the boost.
+ */
+function boostedPair(lines: readonly string[], odds: string): number | null {
+  const now = profitFor(odds);
+  if (!(now > 0)) return null;
+  let above: string[] = [];
+  for (const line of lines) {
+    const found = oddsIn(line);
+    if (found.length === 0) {
+      above = [];
+      continue;
+    }
+    const together = [...above, ...found];
+    const was = together.filter(o => o !== odds).map(profitFor).filter(p => p > 0 && p < now);
+    // The nearest price under this one: the most careful reading of the boost.
+    if (together.includes(odds) && was.length > 0) return Math.round((now / Math.max(...was) - 1) * 100);
+    above = found;
+  }
+  return null;
+}
+
+/**
+ * How much a boost added, as a percentage, for a slip that names one without
+ * saying by how much. Worked out from what it does show: the struck-out price
+ * beside the boosted one, the price it says the bet "was", or the share of the
+ * winnings it puts down to the boost ("incl $8.40 Boost").
+ */
+function boostPercent(lines: readonly string[], odds: string | null, toWin: number | null): number | null {
+  const pair = odds ? boostedPair(lines, odds) : null;
+  if (pair !== null && pair > 0) return pair;
+
+  const now = odds ? profitFor(odds) : 0;
+  for (const line of lines) {
+    const was = WAS_RE.exec(line);
+    const before = was ? profitFor(was[1]) : 0;
+    if (before > 0 && now > before) return Math.round((now / before - 1) * 100);
+  }
+
+  if (toWin !== null) {
+    const line = lines.find(l => /\bincl/i.test(l) && BOOST_RE.test(l));
+    const added = line ? moneyHits(line)[0]?.value : undefined;
+    // What it would have won without the boost is the rest of the winnings.
+    if (added !== undefined && added > 0 && toWin > added) return Math.round((added / (toWin - added)) * 100);
+  }
+  return null;
+}
+
+/** Without a mark the reader made a stray letter of: "V 30% Profit Boost". */
+function withoutJunk(text: string): string {
+  return text.replace(/^(?:[^\w%$]+|\w\s+)*/, '').trim() || text.trim();
+}
+
 /** Short words that stay small in a title. */
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'vs']);
 /** Short forms that stay in capitals. */
@@ -858,25 +927,33 @@ function badgeCase(text: string): string {
 }
 
 /**
- * The promotions a slip marks its bet with, each as it's named there, in
- * title case if it's in capitals. A line that's only the badge is taken
- * whole ("Monday Night Odds Boost"); in a line with figures, just the
- * badge's own words are. A percentage printed apart from its boost is put
- * back in front: "PROFIT BOOST" beside "50%" is "50% Profit Boost".
+ * The promotions a slip marks its bet with. Every book words a boost its own
+ * way and prints the percentage somewhere of its own — in the line, above it,
+ * below it, or nowhere — so they are all written the one way, "50% Profit
+ * Boost", with the percentage worked out from the prices when the slip
+ * doesn't say it. Any other promotion is kept as it's named, in title case if
+ * it's in capitals ("KING OF THE ENDZONE"); in a line with figures, just the
+ * badge's own words are.
  */
-function findBadges(lines: string[]): string[] {
+function findBadges(lines: string[], boost: number | null): string[] {
   const found: string[] = [];
+  const percentOf = (line: string | undefined) => {
+    const m = line !== undefined && PERCENT_RE.test(line) ? PERCENT_IN_RE.exec(line) : null;
+    return m ? parseInt(m[1], 10) : null;
+  };
   lines.forEach((line, i) => {
     const hit = BADGE_RE.exec(line);
     if (!hit || PROMO_AD_RE.test(line) || line.split(/\s+/).length > 7) return;
-    let badge = moneyHits(line).length > 0 || oddsIn(line).length > 0 ? hit[0] : line;
-    if (!/%/.test(badge)) {
-      const percent = [lines[i + 1], lines[i - 1]].find(l => l !== undefined && PERCENT_RE.test(l));
-      const inLine = /(\d{1,3}%)/.exec(line);
-      if (inLine) badge = `${inLine[1]} ${badge}`;
-      else if (percent) badge = `${percent} ${badge}`;
+    let badge: string;
+    if (BOOST_RE.test(hit[0])) {
+      const inLine = PERCENT_IN_RE.exec(line);
+      const percent = inLine ? parseInt(inLine[1], 10)
+        : percentOf(lines[i + 1]) ?? percentOf(lines[i - 1]) ?? boost;
+      badge = percent !== null && percent > 0 ? `${percent}% Profit Boost` : 'Profit Boost';
+    } else {
+      const named = moneyHits(line).length > 0 || oddsIn(line).length > 0 ? hit[0] : withoutJunk(line);
+      badge = badgeCase(named.replace(/\s+/g, ' ').trim());
     }
-    badge = badgeCase(badge.replace(/\s+/g, ' ').trim());
     const lower = badge.toLowerCase();
     // A shorter mention of one already found, or the longer form of one.
     const same = found.findIndex(b => b.toLowerCase().includes(lower) || lower.includes(b.toLowerCase()));
@@ -1584,7 +1661,7 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     leagues: findLeagues(pickLines.map(l => l.text), options.leagues),
     gameTeams,
     multipleBets: block?.multiple ?? false,
-    badges: findBadges(betLines),
+    badges: findBadges(betLines, boostPercent(betLines, resolved.odds, resolved.toWin)),
     lines,
     read: [...rawLines],
     rowsKnown: options.rowsKnown === true,
