@@ -1,5 +1,6 @@
 import type { Bet } from '@/types/bet';
 import { calculateToWin } from '@/utils/calculations';
+import { formatLine } from '@/utils/betFormat';
 
 /**
  * Turns the text read off a bet-slip screenshot into Add Bet fields.
@@ -54,6 +55,14 @@ export interface ParseOptions {
   leagues: readonly string[];
   /** For working out the year of a date printed without one. */
   now?: Date;
+  /**
+   * The lines are in true reading order, with anything printed side by side
+   * on one row — a struck-out figure and the boosted one — joined into one
+   * line (utils/ocrLayout.ts). A figure on a line of its own is then never
+   * the other half of a boosted pair, so it can't replace a figure it wasn't
+   * printed beside: the balance in a tab bar under the payout, say.
+   */
+  rowsKnown?: boolean;
 }
 
 // ===========================================================================
@@ -63,12 +72,22 @@ export interface ParseOptions {
 /** Every dash a slip might print a minus sign as, including U+2212 itself. */
 const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 
+/** Pick'em's up and down arrows, for More and Less. */
+const UP_ARROW = /[\u2191\u21E7\u2B06]/g;
+const DOWN_ARROW = /[\u2193\u21E9\u2B07]/g;
+
 export function cleanLine(raw: string): string {
   return raw
     .replace(DASHES, '-')
     .replace(/[\u00A0\u2007\u202F]/g, ' ')
+    .replace(UP_ARROW, ' Over ')
+    .replace(DOWN_ARROW, ' Under ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    // A line a promo lowered is printed struck out, then the new one:
+    // "Over 238.5 0.5". The new one is the line.
+    .replace(/^(over|under)\s+\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)$/i, '$1 $2')
+    .replace(/^\d+\.\d+\s+(\d+\.\d+)$/, '$1');
 }
 
 /** Every match of a regex, without relying on String.prototype.matchAll. */
@@ -126,13 +145,16 @@ const EVEN_RE = /(^|\s)(?:even|ev)(?=\s|$)/i;
 /**
  * Every price on the slip, most likely first. Where two sit together — on one
  * line, or on lines one after the other — they're the struck-out price and
- * the boosted one, so the second leads.
+ * the boosted one, in whichever order the OCR happened to read them. A boost
+ * only ever lengthens a price, so the longer leads.
  */
 function collectOdds(lines: string[]): string[] {
   const out: string[] = [];
   let group: string[] = [];
   const flush = () => {
-    [...group].reverse().forEach(o => { if (!out.includes(o)) out.push(o); });
+    [...group]
+      .sort((a, b) => calculateToWin(b, 100) - calculateToWin(a, 100))
+      .forEach(o => { if (!out.includes(o)) out.push(o); });
     group = [];
   };
   lines.forEach(line => {
@@ -141,7 +163,8 @@ function collectOdds(lines: string[]): string[] {
       flush();
       return;
     }
-    const found = oddsIn(line);
+    const multiplier = multiplierOdds(line);
+    const found = multiplier ? [multiplier] : oddsIn(line);
     if (found.length === 0) {
       flush();
       return;
@@ -165,6 +188,14 @@ export function oddsIn(line: string): string[] {
   return out;
 }
 
+/** A pick'em multiplier standing alone — "7x", "3.5x" — as American odds. */
+function multiplierOdds(line: string): string | null {
+  const m = /^(\d{1,4}(?:\.\d{1,2})?)\s?x$/i.exec(line);
+  const decimal = m ? parseFloat(m[1]) : NaN;
+  if (!(decimal > 1)) return null;
+  return decimal >= 2 ? `+${Math.round((decimal - 1) * 100)}` : `-${Math.round(100 / (decimal - 1))}`;
+}
+
 // ===========================================================================
 // Money labels
 // ===========================================================================
@@ -176,15 +207,19 @@ export function oddsIn(line: string): string[] {
  * - payout:   stake plus profit ("To Pay", "To Return", "Payout")
  * - winnings: books disagree on whether this includes the stake, so it is
  *             settled against the odds when there are any
+ * - charged:  what the account was charged, fees and all — a figure of its
+ *             own, never the stake
  */
-type AmountKind = 'stake' | 'profit' | 'payout' | 'winnings';
+type AmountKind = 'stake' | 'profit' | 'payout' | 'winnings' | 'charged';
 
 // Most specific first: "potential payout" must never be read as a bare
 // "payout", nor "to win" as "win". A profit boost is a promotion, not a figure.
+// "Bet" is a caption only standing alone ("$5.00" over "BET").
 const LABELS: { kind: AmountKind; re: RegExp }[] = [
+  { kind: 'charged', re: /\b(?:total\s+)?charged\b/i },
   { kind: 'profit', re: /\bto win\b|\bpotential win\b(?!n)|\bwin amount\b|\bnet (?:win|profit)\b|\bprofit\b(?!\s*boost)/i },
   { kind: 'payout', re: /\bto (?:return|pay)\b|\b(?:total|potential|possible|est(?:imated)?\.?|max(?:imum)?)\s+(?:payout|return)s?(?:\s+amount)?\b|\bpayout(?:\s+amount)?\b|\breturn(?:s|ed)?\b|\bpaid(?: out)?\b/i },
-  { kind: 'stake', re: /\b(?:total\s+)?(?:wager|stake|risk)(?:ed)?(?:\s+amount)?\b|\bbet amount\b|\bamount wagered\b|\bentry(?: fee| amount)?\b/i },
+  { kind: 'stake', re: /\b(?:total\s+)?(?:wager|stake|risk)(?:ed)?(?:\s+amount)?\b|\bbet amount\b|\bamount wagered\b|\bentry(?: fee| amount)?\b|^bet:?$/i },
   { kind: 'winnings', re: /\b(?:potential\s+|possible\s+)?winnings\b|\bwon\b/i },
 ];
 
@@ -212,7 +247,7 @@ function leftoverWords(line: string, spans: Span[]): number {
   [...spans].sort((a, b) => b.index - a.index).forEach(s => {
     rest = `${rest.slice(0, s.index)} ${rest.slice(s.end)}`;
   });
-  return rest.split(/[^A-Za-z]+/).filter(w => w.length > 0 && !/^(?:usd|of|in|incl)$/i.test(w)).length;
+  return rest.split(/[^A-Za-z]+/).filter(w => w.length > 0 && !/^(?:usd|of|in|incl|including|fees?)$/i.test(w)).length;
 }
 
 /**
@@ -222,8 +257,12 @@ function leftoverWords(line: string, spans: Span[]): number {
  */
 const STATUS_ONLY_RE = /^(?:won|win|lost|loss|push|paid|paid out|returned|open|pending|settled|void|cashed out)$/i;
 
-/** Lines the money reader steps over without losing its place. */
-const TRANSPARENT_RE = /^(?:odds:?|[+-]\d{3,5}|even|ev)$/i;
+/**
+ * Lines the money reader steps over without losing its place: prices, and the
+ * boost tags and pick'em multipliers printed between a caption and its figure
+ * ("To win", "PROFIT BOOST", "50%", "$33.25").
+ */
+const TRANSPARENT_RE = /^(?:odds:?|(?:(?:[+-]\d{3,5}|even|ev)\s*)+|\d{1,4}(?:\.\d{1,2})?\s?x|multiplier|\d{1,3}%|(?:\d{1,3}%\s*)?(?:odds|profit|parlay|sgp|super)\s+boost(?:ed)?(?:\s*\d{1,3}%)?)$/i;
 
 interface AmountPair {
   kind: AmountKind;
@@ -233,12 +272,26 @@ interface AmountPair {
 }
 
 /**
+ * A second figure for a caption that already has one: a boosted amount and
+ * the struck-out original beside it, read in whichever order the OCR happened
+ * to take them. A boost only ever raises what a bet pays, so the larger
+ * stands — even where the slip prints no boosted price for it to agree with,
+ * as a profit boost doesn't. A stake is never boosted, so it keeps the figure
+ * it was given.
+ */
+function restate(pair: AmountPair, value: number, line: number): void {
+  if (pair.kind === 'stake' || value <= pair.value) return;
+  pair.value = value;
+  pair.line = line;
+}
+
+/**
  * Pairs the labels and amounts that share a line. "$10 to pay $30" names both
  * ends of the bet around one label. Otherwise a line that opens with an amount
  * ("$10.00 TOTAL WAGER") reads amount-then-label and anything else reads
  * label-then-amount ("Wager $10.00 To Win $9.09"). When one label owns several
- * amounts — a boosted payout printed after the struck-out original — the last
- * one is the one that counts.
+ * amounts — a boosted payout printed beside the struck-out original — the
+ * larger is the one that counts.
  */
 function pairWithinLine(lineNo: number, labels: LabelHit[], money: MoneyHit[]): AmountPair[] {
   if (
@@ -253,16 +306,17 @@ function pairWithinLine(lineNo: number, labels: LabelHit[], money: MoneyHit[]): 
   }
 
   const amountFirst = money[0].index < labels[0].index;
-  const owned = new Map<LabelHit, number>();
+  const owned = new Map<LabelHit, AmountPair>();
   money.forEach(m => {
     const owner = amountFirst
       ? labels.find(l => l.index > m.index)
       : [...labels].reverse().find(l => l.index < m.index);
-    if (owner) owned.set(owner, m.value);
+    if (!owner) return;
+    const pair = owned.get(owner);
+    if (pair) restate(pair, m.value, lineNo);
+    else owned.set(owner, { kind: owner.kind, value: m.value, label: owner.text, line: lineNo });
   });
-  return labels
-    .filter(l => owned.has(l))
-    .map(l => ({ kind: l.kind, value: owned.get(l)!, label: l.text, line: lineNo }));
+  return labels.filter(l => owned.has(l)).map(l => owned.get(l)!);
 }
 
 type Token =
@@ -283,17 +337,19 @@ type Token =
  * and the one that makes the most sense wins — above all, the one whose stake
  * and payout agree with the odds printed on the slip.
  *
- * In all three, a second figure straight after one already placed replaces
- * it: that's a boosted payout printed after the struck-out original.
+ * In all three, a second figure straight after one already placed is the
+ * other half of a boosted pair (see restate) — unless `crossLine` is off, when
+ * such a pair always shares a line. A stake read before this run still counts
+ * toward agreeing with the odds.
  */
-function pairRun(run: Token[], odds: string[]): AmountPair[] {
-  const readings = [pairForward(run), pairBackward(run), pairNeighbours(run)];
+function pairRun(run: Token[], odds: string[], knownStake: number | null, crossLine: boolean): AmountPair[] {
+  const readings = [pairForward(run, crossLine), pairBackward(run), pairNeighbours(run, crossLine)];
   const shapeFavours = run[0]?.type === 'money' ? 1 : 0;
   let best = readings[0];
   let bestScore = -Infinity;
   readings.forEach((pairs, i) => {
     const score =
-      consistency(pairs, odds) * 100 +
+      consistency(pairs, odds, knownStake) * 100 +
       pairs.length * 10 +
       plausibility(pairs) * 5 +
       (i === shapeFavours ? 1 : 0);
@@ -312,7 +368,7 @@ function pairOf(label: LabelToken, money: MoneyToken): AmountPair {
   return { kind: label.label.kind, value: money.value, label: label.label.text, line: money.line };
 }
 
-function pairForward(run: Token[]): AmountPair[] {
+function pairForward(run: Token[], crossLine: boolean): AmountPair[] {
   const out: AmountPair[] = [];
   const waiting: LabelToken[] = [];
   let last: AmountPair | null = null;
@@ -326,9 +382,8 @@ function pairForward(run: Token[]): AmountPair[] {
     if (label) {
       last = pairOf(label, t);
       out.push(last);
-    } else if (last) {
-      last.value = t.value;
-      last.line = t.line;
+    } else if (last && crossLine) {
+      restate(last, t.value, t.line);
     }
   });
   return out;
@@ -348,7 +403,7 @@ function pairBackward(run: Token[]): AmountPair[] {
   return out;
 }
 
-function pairNeighbours(run: Token[]): AmountPair[] {
+function pairNeighbours(run: Token[], crossLine: boolean): AmountPair[] {
   const out: AmountPair[] = [];
   const used = new Set<number>();
   let last: AmountPair | null = null;
@@ -365,8 +420,7 @@ function pairNeighbours(run: Token[]): AmountPair[] {
       used.add(i + 1);
       i++;
     } else if (t.type === 'money' && last && run[i - 1]?.type === 'money') {
-      last.value = t.value;
-      last.line = t.line;
+      if (crossLine) restate(last, t.value, t.line);
     } else {
       last = null;
     }
@@ -374,11 +428,14 @@ function pairNeighbours(run: Token[]): AmountPair[] {
   return out;
 }
 
-/** 1 when this reading's stake and payout (or profit) agree with some odds. */
-function consistency(pairs: AmountPair[], odds: string[]): number {
-  const stake = pairs.find(p => p.kind === 'stake')?.value;
+/**
+ * 1 when this reading's stake and payout (or profit) agree with some odds.
+ * The stake can be one already read, above this run of figures.
+ */
+function consistency(pairs: AmountPair[], odds: string[], knownStake: number | null): number {
+  const stake = pairs.find(p => p.kind === 'stake')?.value ?? knownStake ?? undefined;
   if (stake === undefined || stake <= 0) return 0;
-  const others = pairs.filter(p => p.kind !== 'stake');
+  const others = pairs.filter(p => p.kind !== 'stake' && p.kind !== 'charged');
   for (const o of odds) {
     const expected = calculateToWin(o, stake);
     if (expected <= 0) continue;
@@ -403,12 +460,20 @@ interface AmountReading {
   amountLines: Set<number>;
 }
 
-function readAmounts(lines: string[], odds: string[]): AmountReading {
+function readAmounts(lines: string[], odds: string[], rowsKnown: boolean): AmountReading {
   const pairs: AmountPair[] = [];
   const amountLines = new Set<number>();
+  // Figures with no caption anywhere around them. Alone they say nothing; on
+  // the line next to a caption that already has its figure, they're the other
+  // half of a boosted pair the OCR split off ("Total Payout: $52.50", then
+  // "$71.25" by itself — or the other way round). Not when rows are known:
+  // then a pair like that shares a line.
+  const loose: MoneyToken[] = [];
+  const paySideByLine = new Map<number, AmountPair>();
   let run: Token[] = [];
   const flush = () => {
-    if (run.length > 0) pairs.push(...pairRun(run, odds));
+    if (run.every(t => t.type === 'money')) loose.push(...(run as MoneyToken[]));
+    else pairs.push(...pairRun(run, odds, pairs.find(p => p.kind === 'stake')?.value ?? null, !rowsKnown));
     run = [];
   };
 
@@ -420,7 +485,10 @@ function readAmounts(lines: string[], odds: string[]): AmountReading {
 
     if (labels.length > 0 && money.length > 0) {
       flush();
-      pairs.push(...pairWithinLine(i, labels, money));
+      const found = pairWithinLine(i, labels, money);
+      pairs.push(...found);
+      const paySide = found.filter(p => p.kind !== 'stake');
+      if (paySide.length === 1) paySideByLine.set(i, paySide[0]);
       amountLines.add(i);
       return;
     }
@@ -430,15 +498,24 @@ function readAmounts(lines: string[], odds: string[]): AmountReading {
       return;
     }
     if (money.length > 0 && leftoverWords(line, money) === 0) {
-      // Two figures read as one run of text are the struck-out original and
-      // the boosted amount beside it; the last is the one that stands.
-      run.push({ type: 'money', value: money[money.length - 1].value, line: i });
+      // Two figures read as one run of text are a struck-out original and the
+      // boosted amount beside it; the larger is the one that stands.
+      run.push({ type: 'money', value: Math.max(...money.map(m => m.value)), line: i });
       amountLines.add(i);
       return;
     }
     flush();
   });
   flush();
+
+  if (!rowsKnown) loose.forEach(t => {
+    const above = paySideByLine.get(t.line - 1);
+    const below = paySideByLine.get(t.line + 1);
+    // Squeezed between two such lines it could be either's, so neither's.
+    if (above && below) return;
+    const pair = above ?? below;
+    if (pair) restate(pair, t.value, t.line);
+  });
   return { pairs, amountLines };
 }
 
@@ -495,7 +572,7 @@ const META_RE = new RegExp([
   String.raw`\bplaced\b|\breceipt\b|\bconfirm`,
   // app chrome
   String.raw`^(?:my bets|active|all|upcoming|results|cash ?out.*|share.*|bet ?id.*|bet ?ref.*|ref(?:erence)?\b.*|ticket\b.*|id\b.*|details|view (?:details|more|less|all)|show (?:more|less|all)|hide.*|done|close|edit|remove|clear.*|reuse.*|keep picks?|bet ?slip|home|sports|casino|account|search|featured|promos?|trending|live now|a-z)$`,
-  String.raw`^(?:straight|single|singles|parlay|parlays|sgp|sgpx|sgp\+|parlay\+|same game parlay\+?.*|teaser|round robin.*|power play|flex play|flex|power|pick'?em|pickem)$`,
+  String.raw`^(?:(?:straights?|singles?|parlays?)(?:\s*\(\d+\))?|sgp|sgpx|sgp\+|parlay\+|same game (?:parlay|total|multi)\+?.*|teaser|round robin.*|power play|flex play|flex|power|pick'?em|pickem)$`,
   String.raw`\b(?:odds|profit|parlay|sgp) boost\b|\bboosted\b|\bno sweat\b|\bbonus bets? back\b|\bpromo\b`,
   String.raw`^(?:\d{1,3}%|\d+g|lte|wi-?fi)$`,
   String.raw`^(?:placed|potential|odds|legs?|picks?|selections?)$`,
@@ -517,11 +594,14 @@ function gameHead(line: string): string {
   return line.split(BULLET_SPLIT_RE)[0].trim();
 }
 
-/** "KC - QB", "LAL · SF": a team abbreviation and a position, not a pick. */
-const TEAM_POSITION_RE = /^[A-Z]{2,4}\s*[-\u00B7\u2022|]\s*[A-Z0-9]{1,4}$/;
+/**
+ * "KC - QB", "LAL · SF", "NYG • RB • #44": a team abbreviation, a position and
+ * perhaps a number — who a pick'em player is, not a pick.
+ */
+const TEAM_POSITION_RE = /^[A-Z]{2,4}\s*[-\u00B7\u2022|]\s*[A-Z0-9]{1,4}(?:\s*[-\u00B7\u2022|]\s*#?\d{1,3})?$/;
 
 const MATCHUP_RE = /^(.*[a-z].*?)\s+(?:@|at|vs\.?|v\.?)\s+(.*[a-z].*)$/i;
-const LINE_VALUE_RE = /^(?:[+-]\d{1,2}(?:\.5)?|(?:over|under|o|u|more|less|higher|lower)\s*\d+(?:\.\d+)?(?:\s+[a-z].*)?)$/i;
+const LINE_VALUE_RE = /^(?:[+-]\d{1,2}(?:\.5)?|\d+\+|(?:over|under|o|u|more|less|higher|lower)\s*\d+(?:\.\d+)?(?:\s+[a-z].*)?)$/i;
 /** An over/under that can stand as a pick on its own — a game total. */
 const OU_LEAD_RE = /^(?:over|under|o|u|more|less|higher|lower)\s*\d/i;
 const STAT_RE = /^(\d+(?:\.\d+)?\+?)\s+(.+)$/;
@@ -540,7 +620,7 @@ const PROMO_COPY_RE = /\b(?:back|refund(?:ed)?|if|get|earn|receive|up to|no swea
 
 function classify(line: string, isAmount: boolean, options: ParseOptions): LineKind {
   if (isAmount) return 'amount';
-  if (/^(?:[+-]\d{3,5}|even|ev)$/i.test(line)) return 'odds';
+  if (/^(?:(?:[+-]\d{3,5}|even|ev)\s*)+$/i.test(line)) return 'odds';
   if (LINE_VALUE_RE.test(line)) return 'lineValue';
   if (SIDE_RE.test(line)) return 'side';
   const stat = STAT_RE.exec(line);
@@ -734,8 +814,14 @@ function matchupLabel(line: string | undefined): string {
  * it, when there are any.
  */
 export function parseSelection(selection: string, market?: string, matchup?: string): ParsedLeg | null {
-  // Odds printed on the same line belong to the price, not the pick.
-  const s = selection.replace(/\s+(?:[+-]\d{3,5}|even|ev)$/i, '').trim();
+  const s = selection
+    // Odds printed on the same line belong to the price, not the pick.
+    .replace(/(?:\s+(?:[+-]\d{3,5}|even|ev))+$/i, '')
+    // A league tag in front: "NFL: …"
+    .replace(/^[A-Z]{2,5}:\s+/, '')
+    // "Blake Corum: 30+ Rush Yards" — the name, then what's on them.
+    .replace(/^([^:]*[a-z][^:]*):\s+/i, '$1 ')
+    .trim();
   // Needs some words to be a pick — though "U 215.5" is one with a single letter.
   if (!/[a-z]{2}/i.test(s) && !OU_LEAD_RE.test(s)) return null;
 
@@ -767,6 +853,10 @@ export function parseSelection(selection: string, market?: string, matchup?: str
   const milestone = /^(.*[a-z].*?)\s+(\d+\+\s*.+)$/i.exec(s);
   if (milestone) return { team: milestone[1].trim(), betType: titleCaseMarket(milestone[2].trim()) };
 
+  // "Kyren Williams 30+", its stat on the line under it: "Rush Yds"
+  const trailing = /^(.*[a-z].*?)\s+(\d+\+)$/i.exec(s);
+  if (trailing) return { team: trailing[1].trim(), betType: [trailing[2], marketText].filter(Boolean).join(' ') };
+
   // "Chiefs ML", "Chiefs Moneyline"
   const inlineMl = /^(.*[a-z].*?)\s+(?:ml|money ?line)$/i.exec(s);
   if (inlineMl) return { team: inlineMl[1].trim(), betType: 'ML' };
@@ -787,6 +877,59 @@ interface ClassifiedLine {
   kind: LineKind;
 }
 
+/** A proposition's answer, standing where a pick would. */
+const YES_NO_RE = /^(?:yes|no)$/i;
+
+/** Words that could describe a proposition: not a price, a time or the app's own. */
+function isDescription(line: ClassifiedLine): boolean {
+  if (line.kind === 'text') return true;
+  return line.kind === 'meta' && /[a-z]{2}/i.test(line.text) &&
+    !META_RE.test(line.text) && !CHROME_ANYWHERE_RE.test(line.text) && !FREE_BET_RE.test(line.text);
+}
+
+/**
+ * A yes/no proposition, from the description under its answer: "NFL: Jaxson
+ * Dart & Matthew Stafford Each To Record 225+ Passing Yards (Was +190)" is
+ * "Jaxson Dart & Matthew Stafford" on "225+ Passing Yards".
+ */
+function parseProposition(description: string, answer: string): ParsedLeg {
+  const text = description
+    .replace(/^[A-Z]{2,5}:\s+/, '')
+    // The price before a boost: "(Was +190)"
+    .replace(/\s*\((?:was|prev(?:iously)?|orig(?:inally)?)\b[^)]*\)\s*$/i, '')
+    .trim();
+  const m = /^(.+?)\s+(?:(?:each|both|all)\s+)?to\s+(record|have|get|throw|catch|hit|score)\s+(.+)$/i.exec(text);
+  const leg: ParsedLeg = m
+    ? { team: m[1].trim(), betType: /^score$/i.test(m[2]) ? `To Score ${m[3].trim()}` : m[3].trim() }
+    : { team: text, betType: '' };
+  if (/^no$/i.test(answer)) leg.betType = ['No', leg.betType].filter(Boolean).join(' ');
+  return leg;
+}
+
+/**
+ * Who a line is on and its stat, run together: "Isaiah Likely Total
+ * Receiving Yards" is "Isaiah Likely" and "Total Receiving Yards".
+ */
+function subjectAndMarket(text: string): { subject: string; market: string } | null {
+  const words = text.split(/\s+/);
+  let cut = words.length;
+  while (cut > 0 && isMarketText(words[cut - 1])) cut--;
+  if (cut === 0 || cut === words.length) return null;
+  const market = words.slice(cut).join(' ');
+  if (/^total$/i.test(market)) return null;
+  return { subject: words.slice(0, cut).join(' '), market };
+}
+
+/**
+ * A subtitle naming the pick again, then its market — "KONATA MUMPFIELD -
+ * RECEIVING YDS" under "Konata Mumpfield Over 14.5". The market, or null.
+ */
+function marketAfterName(line: string, selection: string): string | null {
+  const m = /^(.+?)\s+[-\u2013\u2014]\s+(.+)$/.exec(line);
+  if (!m || !isMarketText(m[2])) return null;
+  return selection.toLowerCase().startsWith(m[1].trim().toLowerCase()) ? m[2] : null;
+}
+
 /**
  * Picks, in order. A pick starts at a line of plain text — a team or a player
  * — or at an over/under standing alone, which is a game total. The lines after
@@ -803,8 +946,35 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
     legs.push(leg);
   };
 
+  const used = new Set<number>();
   for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
     const line = lines[i];
+
+    // "Yes" or "No" on a proposition: the pick is the description under it,
+    // however long — a description can run past what a pick's line would.
+    if (line.kind === 'text' && YES_NO_RE.test(line.text)) {
+      for (let j = i + 1; j < lines.length && j <= i + 3; j++) {
+        if (lines[j].kind === 'amount') break;
+        if (!isDescription(lines[j])) continue;
+        used.add(j);
+        pushLeg(parseProposition(lines[j].text, line.text));
+        break;
+      }
+      continue;
+    }
+
+    // The line first, then who and what it's on: "40+" over "Isaiah Likely
+    // Total Receiving Yards", "Over 20.5" over "NY Giants Total Points".
+    if (line.kind === 'lineValue' && lines[i + 1]?.kind === 'text') {
+      const split = subjectAndMarket(lines[i + 1].text);
+      if (split) {
+        used.add(i + 1);
+        pushLeg(parseSelection(`${split.subject} ${line.text} ${split.market}`));
+        continue;
+      }
+    }
+
     const orphanTotal = line.kind === 'lineValue' && OU_LEAD_RE.test(line.text) && lines[i - 1]?.kind !== 'text';
     if (line.kind !== 'text' && !orphanTotal) continue;
 
@@ -813,6 +983,8 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
     let matchup: string | undefined;
     let stat: string | undefined;
     let side: string | undefined;
+    // A pick'em line whose arrow didn't read: "11.5", with no More or Less.
+    let bareLine: string | undefined;
     // Whether anything marks this as a bet rather than stray text: a line, a
     // market, a stat, or a price right under it. An icon read as "QZ", half a
     // word, an ad's headline — none of those come with any of that.
@@ -820,8 +992,16 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
 
     for (let j = i + 1; j < lines.length && j <= i + 4; j++) {
       const next = lines[j];
-      if (next.kind === 'text' || next.kind === 'amount') break;
+      if (next.kind === 'text') {
+        const named = market ? null : marketAfterName(next.text, selection);
+        if (!named) break;
+        market = named;
+        used.add(j);
+        continue;
+      }
+      if (next.kind === 'amount') break;
       if (next.kind === 'odds' && j === i + 1) attached = true;
+      if (next.kind === 'meta' && j === i + 1 && /^\d+\.\d+$/.test(next.text)) bareLine = next.text;
       if (next.kind === 'lineValue') {
         // "Kansas City Chiefs" / "-3.5", or "Josh Allen" / "Over 1.5 Passing TDs"
         if (j === i + 1 && line.kind === 'text') {
@@ -844,6 +1024,12 @@ function extractLegs(lines: ClassifiedLine[]): ParsedLeg[] {
       if (prev.kind === 'text' || prev.kind === 'amount' || prev.kind === 'lineValue') break;
       if (prev.kind === 'market' && !market) market = prev.text;
       else if (prev.kind === 'matchup' && !matchup) matchup = prev.text;
+    }
+
+    // No side to go on, so the line and the stat, for the user to finish.
+    if (bareLine && market && !stat && !MONEYLINE_MARKET_RE.test(market)) {
+      pushLeg({ team: selection, betType: `${bareLine} ${titleCaseMarket(market)}` });
+      continue;
     }
 
     // Pick'em layouts print the player, then "250.5 Pass Yds", then "More".
@@ -873,8 +1059,11 @@ function round2(n: number): number {
  * The profit on a win. A printed "To Win" is taken as read. A payout is tried
  * both ways — with the stake inside it (a cash bet) and without (a bonus bet,
  * whose stake never comes back) — against every set of odds on the slip, and
- * whichever lines up wins. With no odds to settle it, a bonus bet's payout is
- * all profit and anyone else's includes the stake.
+ * whichever lines up wins, the bet's own kind first. Should a struck-out
+ * payout survive as a figure of its own, it lines up with the struck-out
+ * price, so of the payouts that line up the largest counts: a boost only ever
+ * raises one. With no odds to settle it, a bonus bet's payout is all profit
+ * and anyone else's includes the stake.
  */
 function resolveToWin(
   stake: number | null,
@@ -887,6 +1076,9 @@ function resolveToWin(
   const profit = pairs.find(p => p.kind === 'profit' && p.value > 0);
   if (profit) {
     const matched = stake ? odds.find(o => near(profit.value, calculateToWin(o, stake))) : undefined;
+    // Pick'em apps caption the whole payout "To win": $5 at 7x, "$35 To win".
+    const asPayout = stake && !matched ? odds.find(o => near(profit.value - stake, calculateToWin(o, stake))) : undefined;
+    if (stake && asPayout) return { toWin: round2(profit.value - stake), source: 'payout', odds: asPayout };
     return { toWin: profit.value, source: 'label', odds: matched ?? headline };
   }
   if (stake === null) return { toWin: null, source: null, odds: headline };
@@ -896,15 +1088,23 @@ function resolveToWin(
     ...pairs.filter(p => p.kind === 'winnings' && p.value > 0),
   ];
 
-  for (const p of payouts) {
+  let asCash: { toWin: number; odds: string } | null = null;
+  let asBonus: { toWin: number; odds: string } | null = null;
+  for (const figure of payouts.map(p => p.value)) {
     for (const o of odds) {
       const expected = calculateToWin(o, stake);
       if (expected <= 0) continue;
-      const withStake = round2(p.value - stake);
-      if (withStake > 0 && near(withStake, expected)) return { toWin: withStake, source: 'payout', odds: o };
-      if (near(p.value, expected)) return { toWin: round2(p.value), source: 'payout', odds: o };
+      const withStake = round2(figure - stake);
+      if (withStake > 0 && near(withStake, expected) && (!asCash || withStake > asCash.toWin)) {
+        asCash = { toWin: withStake, odds: o };
+      }
+      if (near(figure, expected) && (!asBonus || figure > asBonus.toWin)) {
+        asBonus = { toWin: round2(figure), odds: o };
+      }
     }
   }
+  const agreed = isFreeBet ? asBonus ?? asCash : asCash ?? asBonus;
+  if (agreed) return { toWin: agreed.toWin, source: 'payout', odds: agreed.odds };
 
   const payout = payouts[0];
   if (payout) {
@@ -949,12 +1149,38 @@ function firstMoneyBlock(pairs: AmountPair[], amountLines: Set<number>): { start
   return { start, end, multiple };
 }
 
+/** A line a slip wrapped ends on a word that can't end a phrase: "… Each To". */
+const DANGLING_END_RE = /(?:^|\s)(?:and|&|or|to|of|the|a|an|each|for|at|vs\.?|@|with|by)$/i;
+/** …or its next line carries straight on: "and RBIs". */
+const CARRIES_ON_RE = /^(?:and|or|&)\s+\S/;
+
+/**
+ * Puts back together a line the slip wrapped — "George Springer: 1+ Hits,
+ * Runs" / "and RBIs", "New York Giants @" / "Los Angeles Rams" — and a game
+ * read in pieces ("TOR Blue Jays", "@", "BAL Orioles"). Figures are never
+ * joined.
+ */
+function joinWrapped(lines: string[]): string[] {
+  const out: string[] = [];
+  lines.forEach(line => {
+    const prev = out[out.length - 1];
+    const joins = prev !== undefined && !MONEY_RE.test(prev) && !MONEY_RE.test(line) &&
+      (DANGLING_END_RE.test(prev) || CARRIES_ON_RE.test(line) || /^(?:@|vs\.?|at)$/i.test(line));
+    if (joins) out[out.length - 1] = `${prev} ${line}`;
+    else out.push(line);
+  });
+  return out;
+}
+
+/** A receipt's heading. Above it is the app behind: a market list, an event page. */
+const RECEIPT_HEAD_RE = /\b(?:bets?|wagers?|parlays?|straight(?:\s+bet)?|lineup|entry|picks?)\s+(?:placed|accepted|submitted|confirmed)\b|\bbet has been (?:placed|accepted)\b|^receipt$/i;
+
 export function parseSlip(rawLines: readonly string[], options: ParseOptions): ParsedSlip {
   const now = options.now ?? new Date();
-  const lines = rawLines.map(cleanLine).filter(l => l.length > 0);
+  const lines = joinWrapped(rawLines.map(cleanLine).filter(l => l.length > 0));
 
   const odds = collectOdds(lines);
-  const { pairs, amountLines } = readAmounts(lines, odds);
+  const { pairs, amountLines } = readAmounts(lines, odds, options.rowsKnown === true);
   const block = firstMoneyBlock(pairs, amountLines);
   const betEnd = block?.multiple ? block.end + 1 : lines.length;
   const betLines = lines.slice(0, betEnd);
@@ -980,26 +1206,41 @@ export function parseSlip(rawLines: readonly string[], options: ParseOptions): P
     (l.split(/\s+/).length <= 5 || labelHits(l).some(h => h.kind === 'stake'))
   );
 
-  const betOdds = collectOdds(betLines);
+  // A receipt shown over the app starts at its heading; the prices and picks
+  // above it are the app's.
+  let head = -1;
+  for (let i = 0; i < (block ? block.start : betEnd); i++) if (RECEIPT_HEAD_RE.test(lines[i])) head = i;
+
+  const betOdds = collectOdds(betLines.slice(head + 1));
   const resolved = resolveToWin(stake, betPairs, betOdds, isFreeBet);
 
   // Picks sit above their figures on the big books' slips; pick'em apps put
   // the entry up top and the picks below. Read above first, then below.
   const classified = betLines.map((text, i) => ({ text, kind: classify(text, amountLines.has(i), options) }));
-  let legs = extractLegs(block ? classified.slice(0, block.start) : classified);
-  if (legs.length === 0 && block) legs = extractLegs(classified.slice(block.end + 1));
+  const aboveEnd = block ? block.start : classified.length;
+  let legs = extractLegs(classified.slice(head + 1, aboveEnd));
+  if (legs.length === 0 && head >= 0) legs = extractLegs(classified.slice(0, aboveEnd));
+  // Where the picks are, so are their league and game.
+  let pickLines = classified.slice(0, spanEnd);
+  if (legs.length === 0 && block) {
+    const below = classified.slice(block.end + 1);
+    legs = extractLegs(below);
+    if (legs.length > 0) pickLines = [...pickLines, ...below];
+  }
 
   return {
     sportsbook: findSportsbook(lines.join('\n'), options.sportsbooks),
-    legs,
+    // In the app's one format for a line: "O250.5 Passing Yards", "O29.5 …".
+    legs: legs.map(l => ({ team: l.team, betType: formatLine(l.betType) })),
     stake,
     toWin: resolved.toWin,
     toWinSource: resolved.source,
     odds: resolved.odds,
     isFreeBet,
-    placedAt: findPlacedAt(spanLines, now),
-    leagues: findLeagues(spanLines, options.leagues),
-    gameTeams: gameTeamsIn(classified.slice(0, spanEnd)),
+    // The timestamp can sit a way under the figures, past the buttons.
+    placedAt: findPlacedAt(betLines, now),
+    leagues: findLeagues(pickLines.map(l => l.text), options.leagues),
+    gameTeams: gameTeamsIn(pickLines),
     multipleBets: block?.multiple ?? false,
     lines,
   };
@@ -1043,6 +1284,10 @@ export function alignLegsToHistory(
       return v.length >= 3 && (full === v || full.endsWith(` ${v}`));
     });
     if (ending) return ending.value;
+    // A first name cut short, either way round: "Cam Skattebo" off the slip,
+    // "Cameron Skattebo" in their history.
+    const shortened = teams.filter(t => sameButShortFirstName(t.value, name));
+    if (shortened.length === 1) return shortened[0].value;
     // Or theirs contains the slip's name, if exactly one does ("Chiefs" off
     // the slip, "Kansas City Chiefs" in their history).
     const around = teams.filter(t => containsWord(t.value, name));
@@ -1050,19 +1295,31 @@ export function alignLegsToHistory(
   };
 
   return legs.map(leg => {
-    // A game total's "team" is both sides. Each side is matched on its own —
+    // A game total's "team" is both sides, and a proposition's can be two
+    // players ("Jaxson Dart & Matthew Stafford"). Each is matched on its own —
     // matching the whole thing would find "Chiefs" in "Bills @ Chiefs" and
     // quietly turn a total into a Chiefs bet.
     const sides = leg.team.split(' @ ');
+    const pair = leg.team.split(' & ');
     const team = sides.length === 2
       ? sides.map(alignName).join(gameSeparator)
-      : alignName(leg.team);
+      : pair.length > 1 ? pair.map(alignName).join(' & ') : alignName(leg.team);
     let betType = leg.betType === 'ML' && moneylineWord ? moneylineWord : leg.betType;
     // The same market as one they've logged before, in their casing.
     const same = betTypes.find(b => b.value.trim().toLowerCase() === betType.trim().toLowerCase());
     if (same) betType = same.value;
     return { team, betType };
   });
+}
+
+/** The same name with the first one cut short: "Cam Skattebo", "Cameron Skattebo". */
+function sameButShortFirstName(a: string, b: string): boolean {
+  const wa = a.trim().toLowerCase().replace(/\./g, '').split(/\s+/);
+  const wb = b.trim().toLowerCase().replace(/\./g, '').split(/\s+/);
+  if (wa.length < 2 || wa.length !== wb.length || wa[0] === wb[0]) return false;
+  if (wa.slice(1).join(' ') !== wb.slice(1).join(' ')) return false;
+  const [shorter, longer] = wa[0].length <= wb[0].length ? [wa[0], wb[0]] : [wb[0], wa[0]];
+  return shorter.length >= 3 && longer.startsWith(shorter);
 }
 
 /** How the user writes a game — "Bills @ Chiefs", "Bills/Chiefs", "Bills vs Chiefs". */

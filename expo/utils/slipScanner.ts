@@ -1,10 +1,15 @@
 import * as ImagePicker from 'expo-image-picker';
+import SlipOcr from '@/modules/slip-ocr';
+import { readingOrder } from '@/utils/ocrLayout';
 
 /**
  * The on-device half of scanning a slip: pick a screenshot, read its text.
- * Apple Vision does the reading on iOS (ML Kit on Android), entirely on the
- * phone — the image never leaves it. Making sense of the text is
- * utils/slipParser.ts.
+ * Apple Vision does the reading, entirely on the phone — the image never
+ * leaves it. Making sense of the text is utils/slipParser.ts.
+ *
+ * The reading is done by the app's own native module (modules/slip-ocr),
+ * which hands back where each piece of text sits and reads names letter by
+ * letter. expo-text-extractor stays as a fallback for a build without it.
  */
 
 type TextExtractor = typeof import('expo-text-extractor');
@@ -31,19 +36,47 @@ function textExtractor(): TextExtractor | null {
   return cached;
 }
 
+/**
+ * Vision's language correction nudges what it reads towards dictionary words,
+ * which is how "Skattebo" came back as "Skatebo". A slip is mostly names and
+ * figures, and a screenshot is sharp enough to read letter by letter, so it
+ * stays off.
+ */
+const LANGUAGE_CORRECTION = false;
+
 export function canScanSlips(): boolean {
-  return textExtractor() !== null;
+  return SlipOcr !== null || textExtractor() !== null;
 }
 
 /**
- * Opens the photo library for a screenshot and reads the text off it, one
- * string per line. Resolves to null if the picker is backed out of. The
- * system photo picker needs no photo-library permission — it only ever hands
- * over the one image chosen.
+ * What was read off a slip: one string per run of text. `rowsKnown` when they
+ * were put in reading order from where each sat, with figures printed side by
+ * side joined up (utils/ocrLayout.ts) — the fallback reader can't say where
+ * anything was, so its lines come in whatever order it read them.
  */
-export async function readSlipFromLibrary(): Promise<string[] | null> {
+export interface SlipText {
+  lines: string[];
+  rowsKnown: boolean;
+}
+
+async function readText(uri: string): Promise<SlipText> {
+  if (SlipOcr) {
+    const pieces = await SlipOcr.recognize(uri.replace('file://', ''), LANGUAGE_CORRECTION);
+    return { lines: readingOrder(pieces), rowsKnown: true };
+  }
   const extractor = textExtractor();
   if (!extractor) throw new Error('Text recognition is not available in this build.');
+  return { lines: await extractor.extractTextFromImage(uri), rowsKnown: false };
+}
+
+/**
+ * Opens the photo library for a screenshot and reads the text off it.
+ * Resolves to null if the picker is backed out of. The system photo picker
+ * needs no photo-library permission — it only ever hands over the one image
+ * chosen.
+ */
+export async function readSlipFromLibrary(): Promise<SlipText | null> {
+  if (!canScanSlips()) throw new Error('Text recognition is not available in this build.');
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -55,5 +88,5 @@ export async function readSlipFromLibrary(): Promise<string[] | null> {
   });
   if (result.canceled || !result.assets?.[0]?.uri) return null;
 
-  return extractor.extractTextFromImage(result.assets[0].uri);
+  return readText(result.assets[0].uri);
 }

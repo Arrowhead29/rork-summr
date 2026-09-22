@@ -22,6 +22,7 @@ import {
 } from '@/utils/suggestions';
 import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils/slipParser';
 import { canScanSlips, readSlipFromLibrary } from '@/utils/slipScanner';
+import { formatLine } from '@/utils/betFormat';
 
 /** A figure as it would be typed: "15", "59.60". */
 function moneyInput(n: number): string {
@@ -770,7 +771,12 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     const leg = legs.find(l => l.id === id);
     if (!leg?.team && !leg?.betType) { Alert.alert('Required', 'Please enter player/team or bet type'); return; }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
+    // Saved in the app's one format, so the leg reads the way it'll be stored.
+    setLegs(prev => prev.map(l => {
+      if (l.id !== id) return l;
+      const betType = formatLine(l.betType);
+      return { ...l, betType, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: betType };
+    }));
     setEditingLegId(null);
     setFocusedField(null);
   }, [legs]);
@@ -934,10 +940,14 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setScanning(true);
     try {
-      const lines = await readSlipFromLibrary();
-      if (!lines) return; // backed out of the picker
+      const read = await readSlipFromLibrary();
+      if (!read) return; // backed out of the picker
       setShowScanText(false);
-      applySlip(parseSlip(lines, { sportsbooks: enabledSportsbooksList, leagues: enabledLeaguesList }));
+      applySlip(parseSlip(read.lines, {
+        sportsbooks: enabledSportsbooksList,
+        leagues: enabledLeaguesList,
+        rowsKnown: read.rowsKnown,
+      }));
     } catch {
       Alert.alert(
         "Couldn't read that image",

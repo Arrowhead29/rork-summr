@@ -9,9 +9,10 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
-ios/
-android/
+# Native (only the generated project folders at the top: the app's own
+# native module keeps its source in modules/slip-ocr/ios)
+/ios/
+/android/
 *.orig.*
 *.jks
 *.p8
