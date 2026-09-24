@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, Modal, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, WandSparkles } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -770,6 +770,26 @@ export default function SettingsScreen() {
               <View>
                 <Text style={styles.menuText}>Reformat Old Bets</Text>
                 <Text style={styles.menuSub}>Put saved bets in the new format</Text>
+              </View>
+            </View>
+            <ChevronRight size={16} color={Colors.textMuted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/settings/tag' as never);
+            }}
+            testID="tag-bets-btn"
+          >
+            <View style={styles.menuLeft}>
+              <Tags size={18} color={Colors.gradientTeal} />
+              <View>
+                <Text style={styles.menuText}>Tag Bets</Text>
+                <Text style={styles.menuSub}>Find bets and add a note to them</Text>
               </View>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />

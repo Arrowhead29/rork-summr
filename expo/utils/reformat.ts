@@ -19,7 +19,8 @@ import { formatLineTraced, FormatRule } from '@/utils/betFormat';
 import { findProTeam, standardTeamNameTraced } from '@/utils/teams';
 import { withoutTotalName } from '@/utils/slipParser';
 
-export type ReformatRule = FormatRule | 'total' | 'proTeam' | 'college' | 'boostNote';
+/** The rules, and 'tag': a note added by Tag Bets (utils/tagging.ts), which undoes the same way. */
+export type ReformatRule = FormatRule | 'total' | 'proTeam' | 'college' | 'boostNote' | 'tag';
 
 /** One field of one bet — or of one of its parlay's legs — put in the format. */
 export interface FieldChange {
@@ -72,6 +73,7 @@ export const RULES: Record<ReformatRule, { title: string; example: string }> = {
   proTeam: { title: 'Teams by nickname', example: 'Kansas City Chiefs → Chiefs' },
   college: { title: 'Colleges by school', example: 'Ohio State Buckeyes → Ohio State' },
   boostNote: { title: 'Boost notes shortened', example: '30% Profit Boost → 30% Boost' },
+  tag: { title: 'Note added', example: 'The Conglomerate' },
 };
 
 /**
@@ -200,7 +202,8 @@ function withField(bet: Bet, c: FieldChange, from: string, to: string): Bet | nu
   if (c.legId === null) {
     const current = c.field === 'betType' ? bet.betType : c.field === 'team' ? bet.team ?? '' : bet.note ?? '';
     if (current !== from) return null;
-    return { ...bet, [c.field]: to };
+    // A team or note put back to nothing is none, as a bet without one has it.
+    return { ...bet, [c.field]: c.field !== 'betType' && to === '' ? null : to };
   }
   const legs = bet.parlayLegs;
   const at = legs ? legs.findIndex(l => l.id === c.legId) : -1;

@@ -317,9 +317,11 @@ export default function ReformatScreen() {
       const changes = batches.flatMap(b => b.changes);
       const { reverted } = revertChanges(bets, changes);
       await editBets(current => revertChanges(current, changes).bets);
+      // The bets are back. The log only records them: a failure to write it
+      // down leaves an entry whose Undo finds nothing left to do.
       const nextLog = log.filter(b => !batches.includes(b));
-      await saveLog(nextLog);
       setLog(nextLog);
+      await saveLog(nextLog).catch(e => console.error('[Reformat] log not saved', e));
       // Taken back, they can be asked about again.
       setPassed(new Set());
       setAnswered(0);
