@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -104,6 +104,14 @@ export const [AppProvider, useApp] = createContextHook(() => {
    */
   const [settingsHydrated, setSettingsHydrated] = useState(false);
   const [bets, setBets] = useState<Bet[]>([]);
+  // The list as last set, for edits that come faster than a render (editBets).
+  const betsRef = useRef<Bet[]>(bets);
+  betsRef.current = bets;
+  // Whether the saved bets have been read. Until they have, the list is empty
+  // and nothing may be written over them (editBets).
+  const betsLoadedRef = useRef(false);
+  // editBets' edits, one after another.
+  const editChain = useRef<Promise<void>>(Promise.resolve());
   const [promos, setPromos] = useState<Promo[]>([]);
   // A pending "open the add-bet sheet, dated this day" request. The sheet lives
   // in the tab layout while the calendar that triggers this lives inside a tab,
@@ -177,6 +185,8 @@ export const [AppProvider, useApp] = createContextHook(() => {
   useEffect(() => {
     if (betsQuery.data) {
       setBets(betsQuery.data);
+      betsRef.current = betsQuery.data;
+      betsLoadedRef.current = true;
     }
   }, [betsQuery.data]);
 
@@ -314,6 +324,32 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Many bets edited in one write: `edit` gets the list as it stands and
+   * returns it changed. Reformat Old Bets' — only how things are written
+   * changes, so profit and dates are left as they were.
+   *
+   * Edits run one at a time. Each is saved before it's shown, so one that
+   * fails to save has changed nothing, anywhere. It never writes over bets
+   * that weren't read — an empty list saved would lose them all — nor adds or
+   * drops a bet, and an edit that changes nothing isn't written at all.
+   */
+  const editBets = useCallback((edit: (current: Bet[]) => Bet[]): Promise<void> => {
+    const run = editChain.current.then(async () => {
+      if (!betsLoadedRef.current) throw new Error('Bets have not been read');
+      const current = betsRef.current;
+      const updated = edit(current);
+      if (updated.length !== current.length) throw new Error('An edit may not add or remove bets');
+      if (updated.every((b, i) => b === current[i])) return;
+      await AsyncStorage.setItem(BETS_KEY, JSON.stringify(updated));
+      betsRef.current = updated;
+      setBets(updated);
+      void queryClient.invalidateQueries({ queryKey: ['bets'] });
+    });
+    editChain.current = run.catch(() => undefined);
+    return run;
+  }, [queryClient]);
+
   const reorderBets = useCallback((newBets: Bet[]) => {
     setBets(newBets);
     saveBetsMutation.mutate(newBets);
@@ -402,6 +438,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     updateBet,
     deleteBet,
     deleteAllBets,
+    editBets,
     isPro,
     canAddBet,
     betCount: bets.length,

@@ -313,15 +313,19 @@ export function getPotentialPayout(bets: Bet[]): number {
     .reduce((sum, b) => sum + b.toWin, 0);
 }
 
+/**
+ * The American odds a stake and its To Win come to. Worked in whole cents, so
+ * a price that lands on a half is exactly a half — $40.30 on $20.00 is +201.5,
+ * which floating point makes 201.4999… — and a half always rounds up: +202,
+ * as $35.10 on $20.00 is +176.
+ */
 export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): string {
-  if (stake <= 0 || toWin <= 0) return '';
-  if (toWin >= stake) {
-    const odds = Math.round((toWin / stake) * 100);
-    return '+' + odds;
-  } else {
-    const odds = Math.round((stake / toWin) * 100);
-    return '-' + odds;
-  }
+  const s = Math.round(stake * 100);
+  const w = Math.round(toWin * 100);
+  if (!(s > 0) || !(w > 0)) return '';
+  // num / den to the nearest whole number, a half going up.
+  const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
+  return w >= s ? `+${halfUp(w * 100, s)}` : `-${halfUp(s * 100, w)}`;
 }
 
 export function generateId(): string {
