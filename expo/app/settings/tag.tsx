@@ -15,6 +15,7 @@ import {
 import {
   loadTagLog, saveTagLog, loadTagSearch, saveTagSearch, loadTagSkipped, saveTagSkipped, skipKey, TagBatch,
 } from '@/utils/tagStore';
+import { createBackup } from '@/utils/backups';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   const card = {
@@ -214,6 +215,9 @@ export default function TagScreen() {
     update({ mentions: next });
   }, [mentionsText, update]);
 
+  // A backup before the first tagging of a visit, to go back to from Settings → Backups.
+  const backedUp = useRef(false);
+
   const apply = useCallback(async () => {
     if (!found || !log || busy || !ready) return;
     // The bets shown and ticked, with the notes shown on them.
@@ -222,6 +226,10 @@ export default function TagScreen() {
     setBusy(true);
     const logBefore = log;
     try {
+      if (!backedUp.current) {
+        backedUp.current = true;
+        await createBackup('tag');
+      }
       // Written down before any bet is touched: whatever happens next, it can be taken back.
       const { applied } = applyChanges(bets, changes);
       if (applied.length > 0) {

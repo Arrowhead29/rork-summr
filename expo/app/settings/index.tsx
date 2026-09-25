@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, Modal, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -20,6 +20,8 @@ const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof Layo
 ];
 import PremiumModal from '@/components/PremiumModal';
 import { betsToCSV } from '@/utils/csvImport';
+import { createBackup, exportBackup } from '@/utils/backups';
+import { BackupData, backupWhen, readBackupData } from '@/utils/backupRules';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -306,7 +308,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { settings, updateSettings, isPro, bets, exportData, importJSON, importCSV, betCount, freeBetLimit, deleteAllBets } = useApp();
+  const { settings, updateSettings, isPro, bets, exportData, importJSON, importCSV, betCount, freeBetLimit, deleteAllBets, restoreData } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -403,29 +405,66 @@ export default function SettingsScreen() {
 
     Alert.alert(
       'Export Bets',
-      'JSON keeps everything, including parlay legs and your settings — use it for backups. CSV opens in a spreadsheet.',
+      'JSON keeps everything — bets with their legs, promos and settings — and Import brings it back, so use it for backups. CSV opens in a spreadsheet.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'CSV', onPress: () => { void shareExportFile(betsToCSV(bets), 'csv'); } },
-        { text: 'JSON', onPress: () => { void shareExportFile(exportData(), 'json'); } },
+        {
+          text: 'JSON',
+          onPress: () => {
+            // The same file as a backup, so Import can restore all of it.
+            exportBackup().then(opened => {
+              if (!opened) Alert.alert('Export Failed', 'Sharing is not available on this device.');
+            }).catch(err => {
+              console.error('[Export] Failed:', err);
+              Alert.alert('Export Failed', 'Could not write the export file.');
+            });
+          },
+        },
       ]
     );
   }, [exportData, shareExportFile, bets]);
 
-  const handleImport = useCallback(() => {
-    if (!importText.trim()) {
-      Alert.alert('No File', 'Please select a file first');
-      return;
-    }
+  const closeImport = useCallback(() => {
+    setShowImportModal(false);
+    setImportText('');
+    setSelectedFileName(null);
+  }, []);
 
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  /** A Summr backup, brought back whole: what's here now is backed up first, so it can be undone. */
+  const restoreImported = useCallback(async (data: BackupData, withoutSafetyCopy = false) => {
+    try {
+      if (!withoutSafetyCopy && !(await createBackup('restore'))) {
+        Alert.alert(
+          'Couldn’t back up what you have now',
+          'Restore anyway? What you have now would be replaced with no copy kept.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Restore Anyway', style: 'destructive', onPress: () => { void restoreImported(data, true); } },
+          ],
+        );
+        return;
+      }
+      await restoreData(data);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      closeImport();
+      Alert.alert('Restored', `${data.bets.length.toLocaleString('en-US')} bet${data.bets.length === 1 ? '' : 's'} restored from your backup.`);
+    } catch (err) {
+      console.error('[Import] Restore failed:', err);
+      Alert.alert('Couldn’t restore', 'Nothing was changed. Try again.');
+    }
+  }, [restoreData, closeImport]);
+
+  const runImport = useCallback(async (text: string) => {
+    // Kept first: an import adds a lot at once, and this puts it back.
+    await createBackup('import');
 
     // Pick the parser from the content, not the file extension — a .txt export
     // from a spreadsheet is still CSV, and a .csv that actually holds JSON
     // should still import. JSON always starts with a brace or bracket.
-    const firstChar = importText.trim()[0];
+    const firstChar = text.trim()[0];
     const looksLikeJSON = firstChar === '{' || firstChar === '[';
-    const result = looksLikeJSON ? importJSON(importText) : importCSV(importText);
+    const result = looksLikeJSON ? importJSON(text) : importCSV(text);
 
     if (result.imported > 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -436,14 +475,40 @@ export default function SettingsScreen() {
         'Import Complete',
         `Successfully imported ${result.imported} bet(s).${errorMsg}`
       );
-      setShowImportModal(false);
-      setImportText('');
-      setSelectedFileName(null);
+      closeImport();
     } else {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Alert.alert('Import Failed', result.errors.join('\n'));
     }
-  }, [importText, importJSON, importCSV]);
+  }, [importJSON, importCSV, closeImport]);
+
+  const handleImport = useCallback(() => {
+    if (!importText.trim()) {
+      Alert.alert('No File', 'Please select a file first');
+      return;
+    }
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    // A Summr backup — saved with Export, or from Backups — can come back
+    // whole, or just its bets can be added to these.
+    const backup = readBackupData(importText);
+    if (backup) {
+      const when = backup.createdAt ? backupWhen(backup.createdAt) : '';
+      Alert.alert(
+        'Restore this backup?',
+        `It’s a Summr backup${when ? ` from ${when}` : ''} with ${backup.bets.length.toLocaleString('en-US')} bet${backup.bets.length === 1 ? '' : 's'}. `
+          + 'Restore replaces your bets, promos and settings with it — what you have now is backed up first. Or just add its bets to yours.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Add Its Bets', onPress: () => { void runImport(importText); } },
+          { text: 'Restore', style: 'destructive', onPress: () => { void restoreImported(backup); } },
+        ],
+      );
+      return;
+    }
+    void runImport(importText);
+  }, [importText, runImport, restoreImported]);
 
   const handlePickFile = useCallback(async () => {
     try {
@@ -761,16 +826,30 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/settings/backups' as never);
+            }}
+            testID="backups-btn"
+          >
+            <View style={styles.menuLeft}>
+              <DatabaseBackup size={18} color={Colors.gradientTeal} />
+              <Text style={styles.menuText}>Backups</Text>
+            </View>
+            <ChevronRight size={16} color={Colors.textMuted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            style={styles.menuRow}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               router.push('/settings/reformat' as never);
             }}
             testID="reformat-bets-btn"
           >
             <View style={styles.menuLeft}>
               <WandSparkles size={18} color={Colors.gradientTeal} />
-              <View>
-                <Text style={styles.menuText}>Reformat Old Bets</Text>
-                <Text style={styles.menuSub}>Put saved bets in the new format</Text>
-              </View>
+              <Text style={styles.menuText}>Reformat Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
@@ -787,10 +866,7 @@ export default function SettingsScreen() {
           >
             <View style={styles.menuLeft}>
               <Tags size={18} color={Colors.gradientTeal} />
-              <View>
-                <Text style={styles.menuText}>Tag Bets</Text>
-                <Text style={styles.menuSub}>Find bets and add a note to them</Text>
-              </View>
+              <Text style={styles.menuText}>Tag Bets</Text>
             </View>
             <ChevronRight size={16} color={Colors.textMuted} />
           </Pressable>
@@ -807,15 +883,27 @@ export default function SettingsScreen() {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
               Alert.alert(
                 'Delete All Bets',
-                'This will permanently delete all your bets. This action cannot be undone.',
+                'This deletes all your bets. A backup is saved first — restore it from Settings → Backups if you change your mind.',
                 [
                   { text: 'Cancel', style: 'cancel' },
                   {
                     text: 'Delete All',
                     style: 'destructive',
                     onPress: () => {
-                      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                      deleteAllBets();
+                      void (async () => {
+                        const deleteNow = () => {
+                          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                          deleteAllBets();
+                        };
+                        if (await createBackup('deleteAll')) {
+                          deleteNow();
+                          return;
+                        }
+                        Alert.alert('Couldn’t back them up first', 'Delete all your bets anyway? They couldn’t be brought back.', [
+                          { text: 'Cancel', style: 'cancel' },
+                          { text: 'Delete Anyway', style: 'destructive', onPress: deleteNow },
+                        ]);
+                      })();
                     },
                   },
                 ]

@@ -6,6 +6,7 @@ import { AppSettings, DEFAULT_SETTINGS, Bet, BetResult, ParlayLeg, Promo } from 
 import { normalizeCustomLeagues } from '@/constants/sports';
 import { calculateProfit, calculateToWin, generateId } from '@/utils/calculations';
 import { parseCSV, convertParsedBetsToFull } from '@/utils/csvImport';
+import { restoredSettings } from '@/utils/backupRules';
 
 const SETTINGS_KEY = '@summr_settings';
 const BETS_KEY = '@summr_bets';
@@ -113,6 +114,9 @@ export const [AppProvider, useApp] = createContextHook(() => {
   // editBets' edits, one after another.
   const editChain = useRef<Promise<void>>(Promise.resolve());
   const [promos, setPromos] = useState<Promo[]>([]);
+  // The settings as last set, for a restore that keeps a purchase as it is.
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
   // A pending "open the add-bet sheet, dated this day" request. The sheet lives
   // in the tab layout while the calendar that triggers this lives inside a tab,
   // so the request travels through here rather than through props.
@@ -350,6 +354,45 @@ export const [AppProvider, useApp] = createContextHook(() => {
     return run;
   }, [queryClient]);
 
+  /**
+   * Everything replaced with a backup's: its bets, promos and settings. A
+   * purchase, and having been set up, stay as they are on this phone — a
+   * backup brings back data, not a purchase. Runs in turn with editBets'
+   * edits, and like them is saved before it's shown.
+   */
+  const restoreData = useCallback((data: { bets: unknown[]; promos: unknown[]; settings: Record<string, unknown> | null }): Promise<void> => {
+    const run = editChain.current.then(async () => {
+      const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+      const restoredBets = data.bets.filter(isObject).map(raw => migrateBet(raw));
+      const restoredPromos = data.promos.filter(isObject) as unknown as Promo[];
+      // What's kept (a purchase, having been set up) is read from storage, not
+      // the screen: settings still loading would read as the defaults.
+      let current = settingsRef.current as unknown as Record<string, unknown>;
+      try {
+        const saved: unknown = JSON.parse((await AsyncStorage.getItem(SETTINGS_KEY)) ?? 'null');
+        if (isObject(saved)) current = { ...DEFAULT_SETTINGS, ...saved };
+      } catch {
+        // Unreadable: the settings as they are on screen.
+      }
+      const nextSettings = restoredSettings(data.settings, current);
+      await AsyncStorage.multiSet([
+        [BETS_KEY, JSON.stringify(restoredBets)],
+        [PROMOS_KEY, JSON.stringify(restoredPromos)],
+        [SETTINGS_KEY, JSON.stringify(nextSettings)],
+      ]);
+      betsRef.current = restoredBets;
+      betsLoadedRef.current = true;
+      setBets(restoredBets);
+      setPromos(restoredPromos);
+      // Settings are read back through their query, which tidies old shapes.
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['bets'] });
+      void queryClient.invalidateQueries({ queryKey: ['promos'] });
+    });
+    editChain.current = run.catch(() => undefined);
+    return run;
+  }, [queryClient]);
+
   const reorderBets = useCallback((newBets: Bet[]) => {
     setBets(newBets);
     saveBetsMutation.mutate(newBets);
@@ -439,6 +482,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     deleteBet,
     deleteAllBets,
     editBets,
+    restoreData,
     isPro,
     canAddBet,
     betCount: bets.length,

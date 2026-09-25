@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2, X, Pencil, Copy } from 'lucide-react-native';
+import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme } from '@/constants/colors';
@@ -10,6 +10,7 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds, generateId } from '@/utils/calculations';
 import EditBetSheet from '@/components/EditBetSheet';
+import ShareBetsSheet from '@/components/ShareBetsSheet';
 import AnimatedNumber from '@/components/AnimatedNumber';
 
 function makeDetailStyles(C: ColorScheme) {
@@ -252,6 +253,9 @@ export default function BetDetailScreen() {
   const backdropAnim = useRef(new Animated.Value(0)).current;
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
+  // Shared as a picture, the same way as bets picked from the list.
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareBets = useMemo(() => (bet ? [bet] : []), [bet]);
 
   useEffect(() => {
     Animated.parallel([
@@ -346,6 +350,17 @@ export default function BetDetailScreen() {
             </Pressable>
             <Pressable onPress={handleDuplicate} style={styles.copyIconBtn} testID="duplicate-bet" hitSlop={4}>
               <Copy size={20} color={Colors.gradientTeal} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShareOpen(true);
+              }}
+              style={styles.copyIconBtn}
+              testID="share-bet"
+              hitSlop={4}
+            >
+              <Share2 size={20} color={Colors.textSecondary} />
             </Pressable>
           </View>
           <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
@@ -462,6 +477,14 @@ export default function BetDetailScreen() {
       </Animated.View>
 
       <EditBetSheet betId={editSheetBetId} onClose={() => setEditSheetBetId(null)} />
+      <ShareBetsSheet
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        bets={shareBets}
+        trackingMode={settings.trackingMode}
+        unitSize={settings.unitSize ?? 25}
+        initialPrivacyMode={settings.privacyMode}
+      />
     </View>
   );
 }

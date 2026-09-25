@@ -460,7 +460,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
       });
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share Bets' });
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: bets.length === 1 ? 'Share Bet' : 'Share Bets' });
       } else {
         await Share.share({ url: uri });
       }
@@ -480,7 +480,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.root}>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Share Bets</Text>
+          <Text style={styles.headerTitle}>{bets.length === 1 ? 'Share Bet' : 'Share Bets'}</Text>
           <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
             <X size={20} color={Colors.textSecondary} />
           </Pressable>

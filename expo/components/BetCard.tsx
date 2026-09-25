@@ -227,7 +227,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const handleLongPress = () => {
     if (onLongPress) {
       onLongPress();
-    } else {
+    } else if (!reorderMode) {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       onPress();
     }
@@ -336,11 +336,13 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
         ],
       }}
     >
+      {/* In reorder mode a tap does nothing, but pressing and holding still
+          works: it's how reorder mode is left, the same way it was entered. */}
       <Pressable
         onPress={reorderMode ? undefined : handlePress}
-        onLongPress={reorderMode ? undefined : handleLongPress}
-        onPressIn={reorderMode ? undefined : handlePressIn}
-        onPressOut={reorderMode ? undefined : handlePressOut}
+        onLongPress={handleLongPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         delayLongPress={500}
         testID={`bet-card-${bet.id}`}
       >

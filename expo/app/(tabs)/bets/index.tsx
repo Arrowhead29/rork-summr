@@ -1,17 +1,20 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Search, Share2, Ticket, X } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
-import { Bet, BetResult } from '@/types/bet';
+import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard from '@/components/BetCard';
+import SettleSwipe, { SwipeResult } from '@/components/SettleSwipe';
+import { exportBackup, loadReminder, snoozeReminder, ReminderState } from '@/utils/backups';
+import { exportReminderDue } from '@/utils/backupRules';
 import AnimatedNumber from '@/components/AnimatedNumber';
-import { formatCurrency, formatCurrencyAbs, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
@@ -192,6 +195,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       color: C.gradientTeal,
       fontSize: 13,
       fontWeight: '700' as const,
+    },
+    backupBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: C.chipActiveBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginBottom: 8,
     },
     shareBar: {
       position: 'absolute' as const,
@@ -401,11 +414,172 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 14,
       textAlign: 'center' as const,
     },
+    loadMore: {
+      paddingVertical: 20,
+      alignItems: 'center' as const,
+    },
+    undoToastWrap: {
+      position: 'absolute' as const,
+      left: 16,
+      right: 16,
+      bottom: 16,
+    },
+    undoToast: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 10,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+      ...(isDark ? DarkShadows.card : Shadows.card),
+    },
+    undoToastText: {
+      flex: 1,
+      color: C.textPrimary,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    undoToastAction: {
+      color: C.gradientTeal,
+      fontSize: 14,
+      fontWeight: '700' as const,
+    },
   });
 }
 
+type Styles = ReturnType<typeof makeStyles>;
+
+/** Bets drawn at first, and how many more each time the list nears its end. */
+const PAGE_SIZE = 40;
+/** How near the end, in screens, the next bets are drawn: before they're scrolled to. */
+const LOAD_AHEAD_SCREENS = 1.5;
+
+/** How long the Undo stays up after a bet's swiped. */
+const UNDO_MS = 5000;
+
+/** A bet as a few words, for the Undo: its pick, or how many legs. */
+function betLabel(bet: Bet): string {
+  const legs = bet.parlayLegs?.length ?? 0;
+  if (bet.isParlay && legs > 1) return `${legs}-leg parlay`;
+  return [bet.team ?? bet.sport, bet.betType].filter(Boolean).join(' ');
+}
+
+/** "Marked Won · Chiefs Moneyline   Undo", faded in over the bottom of the list. */
+function UndoToast({ result, label, onUndo, styles, Colors }: {
+  result: SwipeResult;
+  label: string;
+  onUndo: () => void;
+  styles: Styles;
+  Colors: ColorScheme;
+}) {
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
+  }, [fade]);
+  return (
+    <Animated.View style={[styles.undoToastWrap, { opacity: fade }]} pointerEvents="box-none">
+      <View style={styles.undoToast} testID="settle-undo-bar">
+        {result === 'win'
+          ? <Check size={16} color={Colors.win} strokeWidth={3} />
+          : <X size={16} color={Colors.loss} strokeWidth={3} />}
+        <Text style={styles.undoToastText} numberOfLines={1}>
+          Marked {result === 'win' ? 'Won' : 'Lost'} · {label}
+        </Text>
+        <Pressable onPress={onUndo} hitSlop={12} testID="settle-undo">
+          <Text style={styles.undoToastAction}>Undo</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * One bet in the list, with its reorder arrows. Memoized, so drawing more of
+ * the list — or ticking one bet to share — doesn't redraw every bet above it.
+ */
+const BetRow = React.memo(function BetRow({
+  bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, privacyMode, reorderMode, selectMode, isSelected, isNew,
+  onPressBet, onLongPressBet, onMove, onSettleBet, styles, Colors,
+}: {
+  bet: Bet;
+  dateKey: string;
+  index: number;
+  isFirst: boolean;
+  isLast: boolean;
+  trackingMode: TrackingMode;
+  unitSize: number;
+  privacyMode: boolean;
+  reorderMode: boolean;
+  selectMode: boolean;
+  isSelected: boolean;
+  isNew: boolean;
+  onPressBet: (bet: Bet) => void;
+  onLongPressBet: (bet: Bet) => void;
+  onMove: (dateKey: string, fromIdx: number, direction: -1 | 1) => void;
+  onSettleBet: (bet: Bet, result: SwipeResult) => void;
+  styles: Styles;
+  Colors: ColorScheme;
+}) {
+  const onPress = useCallback(() => onPressBet(bet), [onPressBet, bet]);
+  const onLongPress = useCallback(() => onLongPressBet(bet), [onLongPressBet, bet]);
+  const onSettle = useCallback((result: SwipeResult) => onSettleBet(bet, result), [onSettleBet, bet]);
+  return (
+    <View style={styles.betRow}>
+      <View style={styles.betRowInner}>
+        <View style={styles.betCardWrap}>
+          {/* Open bets swipe to settle: right for Won, left for Lost. */}
+          <SettleSwipe
+            enabled={bet.status === 'pending' && !reorderMode && !selectMode}
+            onSettle={onSettle}
+            testID={`settle-${bet.id}`}
+          >
+            <BetCard
+              bet={bet}
+              trackingMode={trackingMode}
+              unitSize={unitSize}
+              onPress={onPress}
+              onLongPress={onLongPress}
+              privacyMode={privacyMode}
+              reorderMode={reorderMode}
+              selectMode={selectMode}
+              isSelected={isSelected}
+              isNew={isNew}
+              staggerDelay={isNew ? 0 : Math.min(index * 40, 300)}
+            />
+          </SettleSwipe>
+        </View>
+        {reorderMode && (
+          <View style={styles.arrowCol}>
+            <Pressable
+              style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
+              onPress={() => onMove(dateKey, index, -1)}
+              disabled={isFirst}
+              hitSlop={4}
+              testID={`move-up-${bet.id}`}
+            >
+              <ArrowUp size={18} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+            </Pressable>
+            <Pressable
+              style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
+              onPress={() => onMove(dateKey, index, 1)}
+              disabled={isLast}
+              hitSlop={4}
+              testID={`move-down-${bet.id}`}
+            >
+              <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
+
 export default function BetsScreen() {
-  const { bets, settings, settingsLoading, updateSettings, reorderBets } = useApp();
+  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
   const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -650,6 +824,43 @@ export default function BetsScreen() {
     return groups;
   }, [filteredBets]);
 
+  // Drawn a page at a time, like a feed: the first PAGE_SIZE bets, then
+  // another page each time the list nears its end — so "All" doesn't draw
+  // every bet ever logged at once. Whole days only, so a day being reordered
+  // is always all there. A new filter or search starts again from the top.
+  const listKey = JSON.stringify([statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly, trimmedQuery]);
+  const [shown, setShown] = useState({ key: listKey, count: PAGE_SIZE });
+  // Read as a first page the moment the filters change; then made so, so that
+  // going back to an earlier filter starts from its top too.
+  const shownCount = shown.key === listKey ? shown.count : PAGE_SIZE;
+  useEffect(() => {
+    setShown(prev => (prev.key === listKey ? prev : { key: listKey, count: PAGE_SIZE }));
+  }, [listKey]);
+  const shownGroups = useMemo(() => {
+    const out: DateGroup[] = [];
+    let n = 0;
+    for (const group of groupedBets) {
+      if (n >= shownCount) break;
+      out.push(group);
+      n += group.bets.length;
+    }
+    return out;
+  }, [groupedBets, shownCount]);
+  const shownTotal = useMemo(() => shownGroups.reduce((n, g) => n + g.bets.length, 0), [shownGroups]);
+  const moreToShow = shownGroups.length < groupedBets.length;
+  // How tall the list was when the next page was asked for: not asked again
+  // until that page is drawn and the list has grown.
+  const askedAt = useRef({ key: '', height: 0 });
+  const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!moreToShow) return;
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const fromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    if (fromEnd > layoutMeasurement.height * LOAD_AHEAD_SCREENS) return;
+    if (askedAt.current.key === listKey && contentSize.height <= askedAt.current.height) return;
+    askedAt.current = { key: listKey, height: contentSize.height };
+    setShown({ key: listKey, count: shownTotal + PAGE_SIZE });
+  }, [moreToShow, listKey, shownTotal]);
+
   const cardStats = useMemo(() => {
     const allSettled = bets.filter(b => b.status !== 'pending');
     const allTimeProfit = allSettled.reduce((sum, b) => sum + b.profit, 0);
@@ -723,10 +934,73 @@ export default function BetsScreen() {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode, selectMode]);
 
+  // Swiping an open bet settles it: right for Won, left for Lost. Only its
+  // result changes — a parlay's legs are left as they are, since a promo can
+  // pay out with a leg lost.
+  // The last one swiped, for a few seconds, so a slip of the thumb can be taken back.
+  const [lastSwiped, setLastSwiped] = useState<{ before: Bet; result: SwipeResult; at: number } | null>(null);
+  const handleSettleBet = useCallback((bet: Bet, result: SwipeResult) => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const at = new Date().toISOString();
+    let before: Bet | null = null;
+    editBets(current => current.map(b => {
+      if (b.id !== bet.id || b.status !== 'pending') return b;
+      before = b;
+      const settled: Bet = { ...b, status: result, updatedAt: at };
+      return { ...settled, profit: calculateProfit(settled) };
+    }))
+      .then(() => {
+        const was: Bet | null = before;
+        if (was) setLastSwiped({ before: was, result, at: Date.now() });
+      })
+      .catch(e => console.error('[Bets] settle failed', e));
+  }, [editBets]);
+
+  useEffect(() => {
+    if (!lastSwiped) return;
+    const t = setTimeout(() => setLastSwiped(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [lastSwiped]);
+
+  // Back to how it was — only if it still reads as it was swiped, so an edit
+  // made since is left alone.
+  const undoSwipe = useCallback(() => {
+    if (!lastSwiped) return;
+    const { before, result } = lastSwiped;
+    setLastSwiped(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void editBets(current => current.map(b => (
+      b.id === before.id && b.status === result
+        ? { ...b, status: before.status, profit: before.profit, updatedAt: before.updatedAt }
+        : b
+    ))).catch(e => console.error('[Bets] undo failed', e));
+  }, [lastSwiped, editBets]);
+
+  // Every few weeks, a nudge to save a copy off the phone: the backups kept on
+  // it go if the app's deleted.
+  const [reminder, setReminder] = useState<ReminderState | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadReminder().then(r => { if (live) setReminder(r); });
+    return () => { live = false; };
+  }, []);
+  const exportDue = !!reminder && exportReminderDue(new Date(), bets.length, reminder.lastExport, reminder.snoozedAt);
+  const saveCopy = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    exportBackup()
+      .then(async () => setReminder(await loadReminder()))
+      .catch(e => console.error('[Bets] copy not saved', e));
+  }, []);
+  const notNow = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void snoozeReminder().then(async () => setReminder(await loadReminder()));
+  }, []);
+
+  // Pressing and holding a bet turns reorder mode on — and off again.
   const handleBetLongPress = useCallback((_bet: Bet) => {
     if (selectMode) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setReorderMode(true);
+    setReorderMode(on => !on);
   }, [selectMode]);
 
   const handleExitSelectMode = useCallback(() => {
@@ -960,6 +1234,9 @@ export default function BetsScreen() {
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            onScroll={handleScroll}
+            scrollEventThrottle={100}
+            testID="bets-scroll"
           >
             {profitCard}
 
@@ -982,14 +1259,15 @@ export default function BetsScreen() {
                 }
               </Pressable>
 
-              {privacyMode && !reorderMode && toolbarPrivacyToggle}
+              {privacyMode && toolbarPrivacyToggle}
 
-              {!reorderMode && !selectMode && (
+              {!selectMode && (
                 <>
                   <Pressable
                     style={styles.selectModeBtn}
                     onPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setReorderMode(false);
                       setSelectMode(true);
                     }}
                     testID="select-mode-btn"
@@ -1001,7 +1279,8 @@ export default function BetsScreen() {
                     onPress={toggleReorderMode}
                     testID="reorder-mode-btn"
                   >
-                    <ArrowUpDown size={16} color={Colors.textSecondary} />
+                    {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
+                    <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
                   </Pressable>
                   <Pressable
                     style={styles.selectModeBtn}
@@ -1014,18 +1293,10 @@ export default function BetsScreen() {
                     }}
                     testID="search-toggle"
                   >
-                    <Search size={16} color={trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
+                    {/* Teal while the search field is out, so it reads as on. */}
+                    <Search size={16} color={searchOpen || trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
                   </Pressable>
                 </>
-              )}
-              {reorderMode && (
-                <Pressable
-                  style={styles.reorderDoneBtn}
-                  onPress={toggleReorderMode}
-                  testID="reorder-done"
-                >
-                  <Text style={styles.reorderDoneText}>Done</Text>
-                </Pressable>
               )}
               {selectMode && (
                 <Pressable
@@ -1038,7 +1309,7 @@ export default function BetsScreen() {
               )}
             </View>
 
-            {searchOpen && !reorderMode && !selectMode && (
+            {searchOpen && !selectMode && (
               <View style={styles.searchRow}>
                 <Search size={15} color={Colors.textMuted} />
                 <TextInput
@@ -1079,6 +1350,21 @@ export default function BetsScreen() {
                   <Text style={styles.staleAction}>Review</Text>
                 </Pressable>
                 <Pressable onPress={() => setStaleDismissed(true)} hitSlop={8} testID="dismiss-stale-bets">
+                  <X size={14} color={Colors.textMuted} />
+                </Pressable>
+              </View>
+            )}
+
+            {exportDue && !reorderMode && !selectMode && (
+              <View style={styles.backupBanner} testID="export-reminder">
+                <ShieldCheck size={16} color={Colors.gradientTeal} />
+                <Text style={styles.staleText}>
+                  Save a copy of your bets to Files, so they’re safe if the app is ever deleted
+                </Text>
+                <Pressable onPress={saveCopy} hitSlop={6} testID="export-reminder-save">
+                  <Text style={styles.staleAction}>Save</Text>
+                </Pressable>
+                <Pressable onPress={notNow} hitSlop={8} testID="export-reminder-dismiss">
                   <X size={14} color={Colors.textMuted} />
                 </Pressable>
               </View>
@@ -1131,6 +1417,7 @@ export default function BetsScreen() {
                         key={f.value}
                         style={[styles.filterChip, active && styles.filterChipActive]}
                         onPress={() => handleDateFilter(f.value)}
+                        testID={`date-filter-${f.value}`}
                       >
                         <Text style={[styles.filterText, active && styles.filterTextActive]}>
                           {f.label}
@@ -1205,62 +1492,54 @@ export default function BetsScreen() {
                 <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
               </View>
             ) : (
-              groupedBets.map(group => (
-                <View key={group.dateKey} style={styles.dateGroup}>
-                  <Text style={styles.dateGroupLabel}>{group.label}</Text>
-                  {group.bets.map((bet, betIdx) => {
-                    const isFirst = betIdx === 0;
-                    const isLast = betIdx === group.bets.length - 1;
-                    const betCard = (
-                      <BetCard
+              <>
+                {shownGroups.map(group => (
+                  <View key={group.dateKey} style={styles.dateGroup}>
+                    <Text style={styles.dateGroupLabel}>{group.label}</Text>
+                    {group.bets.map((bet, betIdx) => (
+                      <BetRow
+                        key={bet.id}
                         bet={bet}
+                        dateKey={group.dateKey}
+                        index={betIdx}
+                        isFirst={betIdx === 0}
+                        isLast={betIdx === group.bets.length - 1}
                         trackingMode={settings.trackingMode}
                         unitSize={settings.unitSize}
-                        onPress={() => handleBetPress(bet)}
-                        onLongPress={() => handleBetLongPress(bet)}
                         privacyMode={privacyMode}
                         reorderMode={reorderMode}
                         selectMode={selectMode}
                         isSelected={selectedBetIds.has(bet.id)}
                         isNew={newBetId === bet.id}
-                        staggerDelay={newBetId === bet.id ? 0 : Math.min(betIdx * 40, 300)}
+                        onPressBet={handleBetPress}
+                        onLongPressBet={handleBetLongPress}
+                        onMove={moveBet}
+                        onSettleBet={handleSettleBet}
+                        styles={styles}
+                        Colors={Colors}
                       />
-                    );
-
-                    return (
-                      <View key={bet.id} style={styles.betRow}>
-                        <View style={styles.betRowInner}>
-                          <View style={styles.betCardWrap}>{betCard}</View>
-                          {reorderMode && (
-                            <View style={styles.arrowCol}>
-                              <Pressable
-                                style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
-                                onPress={() => moveBet(group.dateKey, betIdx, -1)}
-                                disabled={isFirst}
-                                hitSlop={4}
-                                testID={`move-up-${bet.id}`}
-                              >
-                                <ArrowUp size={18} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                              </Pressable>
-                              <Pressable
-                                style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
-                                onPress={() => moveBet(group.dateKey, betIdx, 1)}
-                                disabled={isLast}
-                                hitSlop={4}
-                                testID={`move-down-${bet.id}`}
-                              >
-                                <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                              </Pressable>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              ))
+                    ))}
+                  </View>
+                ))}
+                {moreToShow && (
+                  <View style={styles.loadMore} testID="bets-load-more">
+                    <ActivityIndicator color={Colors.gradientTeal} />
+                  </View>
+                )}
+              </>
             )}
           </ScrollView>
+
+          {lastSwiped && !selectMode && (
+            <UndoToast
+              key={lastSwiped.at}
+              result={lastSwiped.result}
+              label={betLabel(lastSwiped.before)}
+              onUndo={undoSwipe}
+              styles={styles}
+              Colors={Colors}
+            />
+          )}
 
           {selectMode && selectedBetIds.size > 0 && (
             <View style={styles.shareBar}>

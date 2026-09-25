@@ -1,8 +1,8 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions, Image } from 'react-native';
+import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions, Image, TextInput, Platform } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BarChart2, SlidersHorizontal, ChevronDown, ChevronUp, X } from 'lucide-react-native';
+import { BarChart2, SlidersHorizontal, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -147,6 +147,24 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 6,
       paddingHorizontal: 4,
     },
+    noteRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+      backgroundColor: C.inputBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: Platform.OS === 'ios' ? 9 : 2,
+      marginTop: 4,
+      borderWidth: 1,
+      borderColor: C.inputBorder,
+    },
+    noteInput: {
+      flex: 1,
+      color: C.inputText,
+      fontSize: 14,
+      padding: 0,
+    },
     heroCard: {
       borderRadius: 20,
       marginBottom: 12,
@@ -169,6 +187,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '800' as const,
       letterSpacing: -1,
       marginBottom: 4,
+    },
+    heroRecord: {
+      color: C.textSecondary,
+      fontSize: 14,
+      fontWeight: '600' as const,
     },
     heroDivider: {
       height: 1,
@@ -321,6 +344,10 @@ export default function StatsScreen() {
   const [sportFilter, setSportFilter] = useState<string | null>(null);
   const [bookFilter, setBookFilter] = useState<string | null>(null);
   const [oddsFilter, setOddsFilter] = useState<string | null>(null);
+  // Bets whose note has this in it: "Conglomerate", "Boost". Worked out a
+  // moment behind the keys, so typing stays quick with the charts redrawing.
+  const [noteQuery, setNoteQuery] = useState('');
+  const noteFilter = useDeferredValue(noteQuery).trim().toLowerCase();
 
   const dimension = DIMENSIONS.find(d => d.key === dimensionKey) ?? DIMENSIONS[0];
 
@@ -350,13 +377,14 @@ export default function StatsScreen() {
     if (sportFilter) list = list.filter(b => (b.sport || 'Other') === sportFilter);
     if (bookFilter) list = list.filter(b => (b.sportsbook || 'Other') === bookFilter);
     if (oddsFilter) list = list.filter(b => oddsBucketLabel(b.odds) === oddsFilter);
+    if (noteFilter) list = list.filter(b => (b.note ?? '').toLowerCase().includes(noteFilter));
     return list;
-  }, [bets, dateFilter, leagueFilter, sportFilter, bookFilter, oddsFilter]);
+  }, [bets, dateFilter, leagueFilter, sportFilter, bookFilter, oddsFilter, noteFilter]);
 
   const activeFilterCount =
     (dateFilter !== 'all' ? 1 : 0) +
     (leagueFilter ? 1 : 0) + (sportFilter ? 1 : 0) +
-    (bookFilter ? 1 : 0) + (oddsFilter ? 1 : 0);
+    (bookFilter ? 1 : 0) + (oddsFilter ? 1 : 0) + (noteFilter ? 1 : 0);
 
   const clearAll = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -365,12 +393,18 @@ export default function StatsScreen() {
     setSportFilter(null);
     setBookFilter(null);
     setOddsFilter(null);
+    setNoteQuery('');
   }, []);
 
   const summary = useMemo(() => {
     const settled = filteredBets.filter(b => b.status !== 'pending');
     const staked = settled.reduce((sum, b) => sum + realStake(b), 0);
+    const count = (status: Bet['status']) => filteredBets.filter(b => b.status === status).length;
     return {
+      wins: count('win'),
+      losses: count('loss'),
+      pushes: count('push'),
+      open: count('pending'),
       net: calculateTotalProfit(filteredBets),
       roi: calculateROI(filteredBets),
       winRate: calculateWinRate(filteredBets),
@@ -583,11 +617,17 @@ export default function StatsScreen() {
   if (sportFilter) activeChips.push({ key: 'sport', label: sportFilter, clear: () => setSportFilter(null) });
   if (bookFilter) activeChips.push({ key: 'book', label: bookFilter, clear: () => setBookFilter(null) });
   if (oddsFilter) activeChips.push({ key: 'odds', label: oddsFilter, clear: () => setOddsFilter(null) });
+  if (noteFilter) activeChips.push({ key: 'note', label: `Note: ${noteQuery.trim()}`, clear: () => setNoteQuery('') });
 
   return (
     <View style={styles.container}>
       {header}
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
 
         <Pressable
           style={styles.filtersToggle}
@@ -622,6 +662,22 @@ export default function StatsScreen() {
             {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport')}
             {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book')}
             {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds')}
+            <Text style={styles.filterGroupLabel}>Note</Text>
+            <View style={styles.noteRow}>
+              <Search size={14} color={Colors.textMuted} />
+              <TextInput
+                style={styles.noteInput}
+                value={noteQuery}
+                onChangeText={setNoteQuery}
+                placeholder="Note contains…"
+                placeholderTextColor={Colors.placeholder}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+                testID="stats-note-input"
+              />
+            </View>
           </View>
         )}
 
@@ -648,6 +704,11 @@ export default function StatsScreen() {
             </Text>
             <Text style={[styles.heroValue, { color: summary.net > 0 ? Colors.win : summary.net < 0 ? Colors.loss : Colors.textMuted }]}>
               {money(summary.net)}
+            </Text>
+            {/* Won-lost(-pushed), as a record reads: 12-30, or 12-30-1 with a push. */}
+            <Text style={styles.heroRecord} testID="stats-record">
+              Record {summary.wins}-{summary.losses}{summary.pushes > 0 ? `-${summary.pushes}` : ''}
+              {summary.open > 0 ? ` · ${summary.open.toLocaleString()} open` : ''}
             </Text>
 
             <View style={styles.heroDivider} />

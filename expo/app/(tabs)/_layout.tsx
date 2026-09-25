@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable, AppState } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, Ticket, Plus, Tag, BarChart2 } from 'lucide-react-native';
@@ -8,6 +8,7 @@ import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
+import { maybeDailyBackup } from '@/utils/backups';
 
 function AddButton() {
   return (
@@ -84,6 +85,20 @@ function TabLayoutInner() {
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading]);
+
+  // The daily backup: once the saved data's in, and each time the app comes
+  // back to the front. It saves at most one a day, and only if anything's changed.
+  useEffect(() => {
+    if (isLoading) return;
+    const first = setTimeout(() => { void maybeDailyBackup(); }, 1500);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void maybeDailyBackup();
+    });
+    return () => {
+      clearTimeout(first);
+      sub.remove();
+    };
   }, [isLoading]);
 
   const handleFabPress = () => {

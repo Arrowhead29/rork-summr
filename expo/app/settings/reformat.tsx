@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { Stack } from 'expo-router';
 import { ArrowRight, Check, Pencil, Undo2 } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import {
   ChangePair, FieldChange, ReformatRule,
 } from '@/utils/reformat';
 import { loadLog, saveLog, loadSkipped, saveSkipped, ReformatBatch } from '@/utils/reformatStore';
+import { createBackup } from '@/utils/backups';
 
 const FIELD_NAMES: Record<FieldChange['field'], string> = { betType: 'Line', team: 'Team', note: 'Note' };
 
@@ -250,11 +251,19 @@ export default function ReformatScreen() {
     await saveSkipped(next).catch(e => console.error('[Reformat] skipped not saved', e));
   }, [skipped]);
 
+  // A backup before the first change of a visit: everything as it was before
+  // any of it, to go back to from Settings → Backups.
+  const backedUp = useRef(false);
+
   const apply = useCallback(async () => {
     if (!group || !log || busy) return;
     setBusy(true);
     const logBefore = log;
     try {
+      if (!backedUp.current) {
+        backedUp.current = true;
+        await createBackup('reformat');
+      }
       // What will change, worked out first and written down before any bet
       // is touched: whatever happens next, it can be taken back.
       const { bets: after, applied } = applyChanges(bets, chosen);
@@ -351,7 +360,7 @@ export default function ReformatScreen() {
     );
   }, [log, undo]);
 
-  const screen = <Stack.Screen options={{ title: 'Reformat Old Bets', headerShown: true }} />;
+  const screen = <Stack.Screen options={{ title: 'Reformat Bets', headerShown: true }} />;
 
   if (!groups || !log) {
     return (
