@@ -8,7 +8,8 @@
  * - yardage spelled out: "Rush Yds" → "Rushing Yards", "pass yards" →
  *   "Passing Yards", "Rec Yds" → "Receiving Yards", "Rush + Rec Yds" →
  *   "Rushing + Receiving Yards", "Total Rushing Yards" → "Rushing Yards"
- * - "Ks" and "Pitcher Strikeouts" → "Strikeouts"; "Hits, Runs and RBIs" and
+ * - "Ks" and "Pitcher Strikeouts" → "Strikeouts"; "TBs", and "TB" after a
+ *   line ("O1.5 TB"), → "Total Bases"; "Hits, Runs and RBIs" and
  *   "H+R+RBIs" → "Hits + Runs + RBIs"; "Pts", "Reb", "Ast", "PRA", "SOG",
  *   "HR" spelled out the same way
  * - touchdowns: "Anytime Touchdown Scorer" → "1+ Touchdown", "First
@@ -33,6 +34,7 @@ export type FormatRule =
   | 'moneyline'
   | 'yards'
   | 'strikeouts'
+  | 'totalBases'
   | 'hrr'
   | 'touchdown'
   | 'spelled'
@@ -59,6 +61,14 @@ const MONEYLINE_RE = /\b(?:ml|money\s*line)\b/gi;
 const STRIKEOUTS_RE = /\b(?:pitcher\s+)?strike\s?outs?\b/gi;
 /** "Ks" and "K's" — but not "KS", which is Kansas State. */
 const KS_RE = /\b(?:(?:pitcher|Pitcher|PITCHER)\s+)?(?:Ks|ks|K's)\b/g;
+
+/** "TBs", "TB's". */
+const TBS_RE = /\btb'?s\b/gi;
+/**
+ * "TB" after a line — "O1.5 TB", "Over 1.5 tb", "2+ TB" — which is total
+ * bases. Anywhere else it's Tampa Bay: "TB ML", "TB -1.5", "O8.5 TB @ NYY".
+ */
+const TB_AFTER_LINE_RE = /((?:^|[^\w.])(?:[ou]\s?\d*\.?\d+|(?:over|under)\s*\d*\.?\d+|\d+\+)\s+)tb\b(?!\s*(?:[@/]|vs\b|v\b|at\b))/gi;
 
 /** "Hits, Runs and RBIs", "Hits + Runs + RBIs", "Total Hits, Runs & RBIs", "H+R+RBIs". */
 const HRR_RE = /\b(?:total\s+)?(?:hits?[\s,+&]*(?:and\s+)?runs?[\s,+&]*(?:and\s+)?rbis?|h\s*\+\s*r\s*\+\s*rbis?)\b/gi;
@@ -166,6 +176,7 @@ const STEPS: [FormatRule, (line: string) => string][] = [
     return `${stats.join(' + ')} Yards`;
   })],
   ['strikeouts', s => s.replace(STRIKEOUTS_RE, 'Strikeouts').replace(KS_RE, 'Strikeouts')],
+  ['totalBases', s => s.replace(TBS_RE, 'Total Bases').replace(TB_AFTER_LINE_RE, '$1Total Bases')],
   ['hrr', s => s.replace(HRR_RE, 'Hits + Runs + RBIs')],
   ['touchdown', s => TD_MARKETS.reduce((out, [re, name]) => out.replace(re, name), s)],
   ['spelled', s => SPELLED_OUT.reduce((out, [re, name]) => out.replace(re, name), s)],

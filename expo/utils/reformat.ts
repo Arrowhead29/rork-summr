@@ -61,6 +61,7 @@ export const RULES: Record<ReformatRule, { title: string; example: string }> = {
   moneyline: { title: 'Moneyline written out', example: 'ML → Moneyline' },
   touchdown: { title: 'Touchdowns written out', example: 'Anytime TD Scorer → 1+ Touchdown' },
   strikeouts: { title: 'Strikeouts written out', example: 'Ks → Strikeouts' },
+  totalBases: { title: 'Total bases written out', example: 'O1.5 TBs → O1.5 Total Bases' },
   hrr: { title: 'Hits + Runs + RBIs written out', example: 'H+R+RBIs → Hits + Runs + RBIs' },
   yards: { title: 'Yardage spelled out', example: 'Pass Yds → Passing Yards' },
   spelled: { title: 'Short forms spelled out', example: 'Pts, Reb, Ast, SOG → Points, Rebounds, Assists, Shots on Goal' },
@@ -82,7 +83,7 @@ export const RULES: Record<ReformatRule, { title: string; example: string }> = {
  * moves the O, and its question shows the whole of it.
  */
 const PRIORITY: ReformatRule[] = [
-  'moneyline', 'touchdown', 'strikeouts', 'hrr', 'yards', 'spelled', 'sentence', 'total',
+  'moneyline', 'touchdown', 'strikeouts', 'totalBases', 'hrr', 'yards', 'spelled', 'sentence', 'total',
   'milestone', 'onePlus', 'side', 'spacing',
 ];
 
