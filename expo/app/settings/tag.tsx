@@ -329,15 +329,15 @@ export default function TagScreen() {
               testID={replace ? 'tag-mode-replace' : 'tag-mode-add'}
             >
               <Text style={[styles.modeText, search.replace === replace && styles.modeTextOn]}>
-                {replace ? 'Replace note' : 'Add to note'}
+                {replace ? 'Replace notes' : 'Add to notes'}
               </Text>
             </Pressable>
           ))}
         </View>
         <Text style={styles.hint}>
           {search.replace
-            ? 'The note becomes just this. One that has it in already is left as it is.'
-            : `Goes in front of any note there: “${tag || 'Note'} · 30% Boost”.`}
+            ? 'Becomes the bet’s only note. A bet that has it already keeps its others.'
+            : 'Added as a note of its own, ahead of any notes already there.'}
         </Text>
       </View>
 

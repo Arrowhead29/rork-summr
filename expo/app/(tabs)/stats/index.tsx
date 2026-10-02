@@ -26,6 +26,7 @@ import {
   calculateWinRate,
   realStake,
   formatCurrency,
+  formatNumber,
   formatUnits,
 } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
@@ -187,11 +188,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '800' as const,
       letterSpacing: -1,
       marginBottom: 4,
-    },
-    heroRecord: {
-      color: C.textSecondary,
-      fontSize: 14,
-      fontWeight: '600' as const,
     },
     heroDivider: {
       height: 1,
@@ -705,10 +701,11 @@ export default function StatsScreen() {
             <Text style={[styles.heroValue, { color: summary.net > 0 ? Colors.win : summary.net < 0 ? Colors.loss : Colors.textMuted }]}>
               {money(summary.net)}
             </Text>
-            {/* Won-lost(-pushed), as a record reads: 12-30, or 12-30-1 with a push. */}
-            <Text style={styles.heroRecord} testID="stats-record">
-              Record {summary.wins}-{summary.losses}{summary.pushes > 0 ? `-${summary.pushes}` : ''}
-              {summary.open > 0 ? ` · ${summary.open.toLocaleString()} open` : ''}
+            {/* Won-lost(-pushed), as a record reads: 12-30, or 12-30-1 with a push —
+                in the look of the Win % and ROI labels below. */}
+            <Text style={styles.metricLabel} testID="stats-record">
+              Record {formatNumber(summary.wins)}-{formatNumber(summary.losses)}{summary.pushes > 0 ? `-${formatNumber(summary.pushes)}` : ''}
+              {summary.open > 0 ? ` · ${formatNumber(summary.open)} open` : ''}
             </Text>
 
             <View style={styles.heroDivider} />
@@ -717,21 +714,21 @@ export default function StatsScreen() {
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>Win %</Text>
                 <Text style={[styles.metricValue, { color: summary.winRate >= 50 ? Colors.win : Colors.loss }]}>
-                  {summary.winRate.toFixed(1)}%
+                  {formatNumber(summary.winRate, 1)}%
                 </Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>ROI</Text>
                 <Text style={[styles.metricValue, { color: summary.roi >= 0 ? Colors.win : Colors.loss }]}>
-                  {summary.roi.toFixed(1)}%
+                  {formatNumber(summary.roi, 1)}%
                 </Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>Bets</Text>
                 <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {summary.count.toLocaleString()}
+                  {formatNumber(summary.count)}
                 </Text>
               </View>
               <View style={styles.metricDivider} />
@@ -896,7 +893,7 @@ export default function StatsScreen() {
                       </Text>
                     </View>
                     <Text style={[styles.highlightValue, { color: Colors.textPrimary }]}>
-                      {highlights.busiestDay.count}
+                      {formatNumber(highlights.busiestDay.count)}
                     </Text>
                   </Pressable>
                 )}

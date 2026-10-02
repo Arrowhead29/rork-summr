@@ -332,6 +332,27 @@ export function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
 }
 
+/**
+ * A figure with a comma every three digits, the way every number in the app
+ * reads: 1234.5 to two places is "1,234.50". No sign on a positive one.
+ */
+export function formatNumber(n: number, decimals = 0): string {
+  if (!Number.isFinite(n)) return (0).toFixed(decimals);
+  const fixed = Math.abs(n).toFixed(decimals);
+  const dot = fixed.indexOf('.');
+  const whole = dot < 0 ? fixed : fixed.slice(0, dot);
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // A tiny negative rounds to "0.00", not "-0.00".
+  const minus = n < 0 && /[1-9]/.test(fixed) ? '-' : '';
+  return minus + grouped + (dot < 0 ? '' : fixed.slice(dot));
+}
+
+/** A figure to as many places as it has, up to `maxDecimals`: 33.5 → "33.5", 1000 → "1,000". */
+export function formatFigure(n: number, maxDecimals = 2): string {
+  const s = formatNumber(n, maxDecimals);
+  return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+}
+
 export function formatCurrency(amount: number): string {
   if (amount === 0) {
     return '$0.00';
@@ -355,11 +376,12 @@ export function formatUnits(amount: number, unitSize: number): string {
   const units = amount / unitSize;
   if (units === 0) return '0.00u';
   const sign = units > 0 ? '+' : '';
-  return sign + units.toFixed(2) + 'u';
+  return sign + formatNumber(units, 2) + 'u';
 }
 
 export function formatOdds(odds: string): string {
   const num = parseInt(odds, 10);
   if (isNaN(num)) return odds;
+  // Odds read the way the books write them: "+1500", no comma.
   return num > 0 ? '+' + num : '' + num;
 }

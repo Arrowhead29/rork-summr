@@ -9,9 +9,11 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
-import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
+import { generateId, calculateOddsFromStakeAndToWin, formatNumber, formatOdds } from '@/utils/calculations';
+import { joinNotes, knownNotes, notesToSave, sameNote, splitNotes } from '@/utils/notes';
 import PremiumModal from '@/components/PremiumModal';
 import SuggestionRow from '@/components/SuggestionRow';
+import NoteTags from '@/components/NoteTags';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -669,6 +671,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function AddBetSheet({ visible, onClose, initialDate = null }: AddBetSheetProps) {
   const { addBet, bets, canAddBet, settings } = useApp();
+  // Notes on bets already saved, to pick from rather than type again.
+  const noteChoices = useMemo(() => knownNotes(bets), [bets]);
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -694,6 +698,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
+  // A note typed and not added yet: Save adds it.
+  const [noteDraft, setNoteDraft] = useState('');
 
   /**
    * Which leg field the cursor is in, as `<legId>:<field>`, so only that one
@@ -711,8 +717,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   // The look of the slip the form was filled from, and the book that look was
   // taken for if it chose one. Saving keeps the look under the bet's book.
   const scannedLook = useRef<{ look: SlipLook; byLook: string | null } | null>(null);
-  // What the last import put in the notes, so another import can replace it.
-  const scanNote = useRef('');
+  // The notes the last import added, so another import can swap them for its own.
+  const scanNotes = useRef<string[]>([]);
   const [batch, setBatch] = useState<SlipBatch | null>(null);
   // How far reading several screenshots has got.
   const [readProgress, setReadProgress] = useState<{ done: number; total: number } | null>(null);
@@ -782,11 +788,12 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     setStake('');
     setToWinInput('');
     setNote('');
+    setNoteDraft('');
     setFocusedField(null);
     setScanReport(null);
     setShowScanText(false);
     scannedLook.current = null;
-    scanNote.current = '';
+    scanNotes.current = [];
   }, [initialDate]);
 
   const resetForm = useCallback(() => {
@@ -837,7 +844,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const freeAmountHint = useMemo(() => {
     if (stakeNum <= 0) return 'Enter your risk first';
     if (freeBetAmount >= stakeNum) return 'Whole stake is free';
-    return `$${(stakeNum - freeBetAmount).toFixed(2)} of your own at risk`;
+    return `$${formatNumber(stakeNum - freeBetAmount, 2)} of your own at risk`;
   }, [stakeNum, freeBetAmount]);
 
   const calculatedOdds = useMemo(() => {
@@ -993,17 +1000,15 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       if (byLook) notes.push(`Recognized as ${slip.sportsbook} from slips you've saved there before.`);
     }
 
-    // The slip's badges go in the notes. Whatever the user typed there stays,
-    // with them after it; what an earlier import put there is replaced.
-    const badges = slip.badges.join(', ');
-    const earlier = scanNote.current;
-    setNote(prev => {
-      const typed = prev.trim();
-      if (typed === '' || typed === earlier) return badges;
-      if (!badges || typed.toLowerCase().includes(badges.toLowerCase())) return prev;
-      return `${typed} · ${badges}`;
-    });
-    scanNote.current = badges;
+    // Each of the slip's badges is a note of its own. Notes the user added
+    // stay, ahead of them; what an earlier import added is swapped out.
+    const badges = slip.badges;
+    const earlier = scanNotes.current;
+    setNote(prev => joinNotes([
+      ...splitNotes(prev).filter(n => !earlier.some(e => sameNote(e, n))),
+      ...badges,
+    ]) ?? '');
+    scanNotes.current = badges;
 
     // Leagues only fill an empty picker: one already chosen was chosen on purpose.
     // A player prop names a player, so the game's two teams — spelled the
@@ -1163,7 +1168,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       player: null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
-      note: note || null,
+      note: notesToSave(note, noteDraft),
       isFreeBet: freeBetAmount >= stakeNum && stakeNum > 0,
       freeBetAmount,
       isParlay,
@@ -1186,7 +1191,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       setBatch(null);
     }
     handleClose();
-  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -1586,10 +1591,21 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
 
             <View style={[styles.oddsDisplay, styles.fieldGap]}>
               <Text style={styles.oddsPlaceholder}>Odds</Text>
-              <Text style={styles.oddsValue}>{calculatedOdds}</Text>
+              <Text style={styles.oddsValue}>{formatOdds(calculatedOdds)}</Text>
             </View>
 
-            <TextInput style={[styles.input, styles.fieldGap]} value={note} onChangeText={setNote} placeholder="Notes (Optional)" placeholderTextColor={Colors.placeholder} testID="note-input" />
+            <View style={styles.fieldGap}>
+              <NoteTags
+                value={note}
+                onChange={setNote}
+                draft={noteDraft}
+                onChangeDraft={setNoteDraft}
+                known={noteChoices}
+                inputStyle={styles.input}
+                placeholderTextColor={Colors.placeholder}
+                scrollRef={addBetScrollRef}
+              />
+            </View>
 
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave} testID="save-bet">

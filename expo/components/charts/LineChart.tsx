@@ -4,7 +4,7 @@ import Svg, { Path, Defs, LinearGradient, Stop, Circle, Line, ClipPath, Rect } f
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
-import { formatCurrency, formatUnits, parseLocalDayKey } from '@/utils/calculations';
+import { formatCurrency, formatNumber, formatUnits, parseLocalDayKey } from '@/utils/calculations';
 
 interface DataPoint {
   date: string;
@@ -53,17 +53,18 @@ function rangeCutoff(key: RangeKey): Date | null {
 function formatAxisValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
   if (trackingMode === 'units') {
     const units = unitSize && unitSize > 0 ? val / unitSize : 0;
-    if (Math.abs(units) >= 100) return `${units.toFixed(0)}u`;
-    return `${units.toFixed(1)}u`;
+    if (Math.abs(units) >= 100) return `${formatNumber(units)}u`;
+    return `${formatNumber(units, 1)}u`;
   }
-  if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}k`;
-  return `${val.toFixed(0)}`;
+  // Six figures and up don't fit the gutter: "123k".
+  if (Math.abs(val) >= 100000) return `${formatNumber(val / 1000)}k`;
+  return formatNumber(val);
 }
 
 /**
- * Axis labels are abbreviated to fit the gutter, so they drop the currency
- * symbol and the cents. The tooltip has room for the real figure, so it uses the
- * app's own money/unit formatters and matches every other total in the app.
+ * Axis labels drop the currency symbol and the cents to fit the gutter. The
+ * tooltip has room for the real figure, so it uses the app's own money/unit
+ * formatters and matches every other total in the app.
  */
 function formatTooltipValue(val: number, trackingMode?: 'dollars' | 'units', unitSize?: number): string {
   if (trackingMode === 'units') {
@@ -474,6 +475,8 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             key={i}
             style={[styles.yLabel, { top: y - 7, left: 0, width: Y_LABEL_W - 6 }]}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
           >
             {formatAxisValue(val, trackingMode, unitSize)}
           </Text>

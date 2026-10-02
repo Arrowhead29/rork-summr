@@ -19,6 +19,7 @@ import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
+import { splitNotes } from '@/utils/notes';
 
 interface Props {
   visible: boolean;
@@ -161,11 +162,19 @@ function makeShareCardStyles(C: ColorScheme) {
       fontSize: 9,
       fontWeight: '700' as const,
     },
+    notesBadges: {
+      flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
+      justifyContent: 'flex-end' as const,
+      gap: 4,
+      marginLeft: 4,
+      flexShrink: 1,
+      maxWidth: '55%',
+    },
     notesBadge: {
       paddingHorizontal: 5,
       paddingVertical: 1,
       borderRadius: 4,
-      marginLeft: 4,
       maxWidth: 120,
     },
     notesBadgeText: {
@@ -206,6 +215,7 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
 
   const isParlay = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0;
   const singleLegColor = getStatusColor(bet.status, Colors);
+  const notes = splitNotes(bet.note);
 
   return (
     <View style={[
@@ -244,9 +254,13 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
             </>
           )}
         </View>
-        {bet.note ? (
-          <View style={[shareCardStyles.notesBadge, { backgroundColor: Colors.gradientOrange }]}>
-            <Text style={[shareCardStyles.notesBadgeText, { color: Colors.background }]} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
+        {notes.length > 0 ? (
+          <View style={shareCardStyles.notesBadges}>
+            {notes.map(n => (
+              <View key={n} style={[shareCardStyles.notesBadge, { backgroundColor: Colors.gradientOrange }]}>
+                <Text style={[shareCardStyles.notesBadgeText, { color: Colors.background }]} numberOfLines={1}>{n.toUpperCase()}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
       </View>

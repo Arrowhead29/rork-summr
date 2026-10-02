@@ -9,6 +9,7 @@ import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
 import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds, generateId } from '@/utils/calculations';
+import { splitNotes } from '@/utils/notes';
 import EditBetSheet from '@/components/EditBetSheet';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import AnimatedNumber from '@/components/AnimatedNumber';
@@ -149,10 +150,23 @@ function makeStyles(C: ColorScheme) {
       fontWeight: '600' as const,
       marginBottom: 6,
     },
-    noteText: {
-      color: C.textSecondary,
+    noteChips: {
+      flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
+      gap: 6,
+    },
+    noteChip: {
+      maxWidth: '100%',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      backgroundColor: C.gradientOrange + '1F',
+    },
+    noteChipText: {
+      color: C.gradientOrange,
       fontSize: 14,
-      lineHeight: 20,
+      fontWeight: '600' as const,
+      lineHeight: 19,
     },
     legsCard: {
       backgroundColor: C.card,
@@ -288,6 +302,8 @@ export default function BetDetailScreen() {
       </View>
     );
   }
+
+  const notes = splitNotes(bet.note);
 
   const handleDelete = () => {
     Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
@@ -465,10 +481,16 @@ export default function BetDetailScreen() {
             <DetailRow label="Odds" value={formatOdds(bet.odds)} />
           </View>
 
-          {bet.note && (
-            <View style={styles.noteCard}>
+          {notes.length > 0 && (
+            <View style={styles.noteCard} testID="bet-detail-notes">
               <Text style={styles.noteLabel}>Notes</Text>
-              <Text style={styles.noteText}>{bet.note}</Text>
+              <View style={styles.noteChips}>
+                {notes.map(n => (
+                  <View key={n} style={styles.noteChip}>
+                    <Text style={styles.noteChipText}>{n}</Text>
+                  </View>
+                ))}
+              </View>
             </View>
           )}
 

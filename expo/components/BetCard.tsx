@@ -4,10 +4,13 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
-import { formatOdds } from '@/utils/calculations';
+import { formatNumber, formatOdds } from '@/utils/calculations';
+import { splitNotes } from '@/utils/notes';
 
 /** How far a finger may travel between touch and release and still be a tap. */
 const TAP_SLOP = 12;
+/** Note badges shown on a card; past these, "+1". */
+const MAX_NOTE_BADGES = 2;
 
 interface BetCardProps {
   bet: Bet;
@@ -94,12 +97,26 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '700' as const,
       letterSpacing: 0.2,
     },
+    noteBadges: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      flexShrink: 1,
+    },
     noteBadge: {
       backgroundColor: C.gradientOrange,
       paddingHorizontal: 5,
       paddingVertical: 1,
       borderRadius: 4,
       maxWidth: 120,
+      flexShrink: 1,
+    },
+    // Two side by side share the room one had.
+    noteBadgeShared: {
+      maxWidth: 96,
+    },
+    noteBadgeMore: {
+      flexShrink: 0,
     },
     noteBadgeText: {
       color: C.background,
@@ -252,6 +269,8 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   };
 
   const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors) : Colors.card;
+  // Each note its own badge; past two, a count of the rest.
+  const notes = splitNotes(bet.note);
 
   const statusColor = bet.status === 'win' ? Colors.win
     : bet.status === 'loss' ? Colors.loss
@@ -296,9 +315,18 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
               </>
             )}
             <View style={{ flex: 1 }} />
-            {bet.note ? (
-              <View style={styles.noteBadge}>
-                <Text style={styles.noteBadgeText} numberOfLines={1}>{bet.note.toUpperCase()}</Text>
+            {notes.length > 0 ? (
+              <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
+                {notes.slice(0, MAX_NOTE_BADGES).map(n => (
+                  <View key={n} style={[styles.noteBadge, notes.length > 1 && styles.noteBadgeShared]}>
+                    <Text style={styles.noteBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                  </View>
+                ))}
+                {notes.length > MAX_NOTE_BADGES && (
+                  <View style={[styles.noteBadge, styles.noteBadgeMore]}>
+                    <Text style={styles.noteBadgeText}>+{formatNumber(notes.length - MAX_NOTE_BADGES)}</Text>
+                  </View>
+                )}
               </View>
             ) : null}
           </View>

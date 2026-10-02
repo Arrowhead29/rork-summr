@@ -12,6 +12,7 @@ import {
 } from '@/utils/reformat';
 import { loadLog, saveLog, loadSkipped, saveSkipped, ReformatBatch } from '@/utils/reformatStore';
 import { createBackup } from '@/utils/backups';
+import { formatNumber } from '@/utils/calculations';
 
 const FIELD_NAMES: Record<FieldChange['field'], string> = { betType: 'Line', team: 'Team', note: 'Note' };
 
@@ -448,7 +449,7 @@ export default function ReformatScreen() {
       ) : null}
       <View style={styles.progressRow}>
         <Text style={styles.progress}>
-          {reviewSkipped ? 'Skipped · ' : ''}{`${answered + 1} of ${total}`}
+          {reviewSkipped ? 'Skipped · ' : ''}{`${formatNumber(answered + 1)} of ${formatNumber(total)}`}
         </Text>
         {lastBatch && !reviewSkipped ? (
           <Pressable style={styles.undoLink} onPress={() => { void undo([lastBatch]); }} disabled={busy} testID="reformat-undo-last">

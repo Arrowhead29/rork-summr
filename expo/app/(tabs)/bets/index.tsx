@@ -11,10 +11,11 @@ import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard from '@/components/BetCard';
 import SettleSwipe, { SwipeResult } from '@/components/SettleSwipe';
+import UndoToast from '@/components/UndoToast';
 import { exportBackup, loadReminder, snoozeReminder, ReminderState } from '@/utils/backups';
 import { exportReminderDue } from '@/utils/backupRules';
 import AnimatedNumber from '@/components/AnimatedNumber';
-import { formatCurrency, formatCurrencyAbs, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, formatNumber, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
@@ -96,18 +97,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       color: C.textPrimary,
       fontSize: 12,
       fontWeight: '600' as const,
-    },
-    reorderDoneBtn: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 8,
-      backgroundColor: C.cardLight,
-      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
-    },
-    reorderDoneText: {
-      color: C.gradientTeal,
-      fontSize: 12,
-      fontWeight: '700' as const,
     },
     filtersContainer: {
       gap: 2,
@@ -418,35 +407,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 20,
       alignItems: 'center' as const,
     },
-    undoToastWrap: {
-      position: 'absolute' as const,
-      left: 16,
-      right: 16,
-      bottom: 16,
-    },
-    undoToast: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 10,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
-      borderRadius: 14,
-      backgroundColor: C.card,
-      borderWidth: 1,
-      borderColor: C.border,
-      ...(isDark ? DarkShadows.card : Shadows.card),
-    },
-    undoToastText: {
-      flex: 1,
-      color: C.textPrimary,
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
-    undoToastAction: {
-      color: C.gradientTeal,
-      fontSize: 14,
-      fontWeight: '700' as const,
-    },
   });
 }
 
@@ -465,35 +425,6 @@ function betLabel(bet: Bet): string {
   const legs = bet.parlayLegs?.length ?? 0;
   if (bet.isParlay && legs > 1) return `${legs}-leg parlay`;
   return [bet.team ?? bet.sport, bet.betType].filter(Boolean).join(' ');
-}
-
-/** "Marked Won · Chiefs Moneyline   Undo", faded in over the bottom of the list. */
-function UndoToast({ result, label, onUndo, styles, Colors }: {
-  result: SwipeResult;
-  label: string;
-  onUndo: () => void;
-  styles: Styles;
-  Colors: ColorScheme;
-}) {
-  const fade = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
-  }, [fade]);
-  return (
-    <Animated.View style={[styles.undoToastWrap, { opacity: fade }]} pointerEvents="box-none">
-      <View style={styles.undoToast} testID="settle-undo-bar">
-        {result === 'win'
-          ? <Check size={16} color={Colors.win} strokeWidth={3} />
-          : <X size={16} color={Colors.loss} strokeWidth={3} />}
-        <Text style={styles.undoToastText} numberOfLines={1}>
-          Marked {result === 'win' ? 'Won' : 'Lost'} · {label}
-        </Text>
-        <Pressable onPress={onUndo} hitSlop={12} testID="settle-undo">
-          <Text style={styles.undoToastAction}>Undo</Text>
-        </Pressable>
-      </View>
-    </Animated.View>
-  );
 }
 
 /**
@@ -905,7 +836,7 @@ export default function BetsScreen() {
       const units = unitSize > 0 ? amount / unitSize : 0;
       if (units === 0) return '0.00u';
       const sign = units > 0 ? '+' : '';
-      return `${sign}${units.toFixed(2)}u`;
+      return `${sign}${formatNumber(units, 2)}u`;
     }
     return formatCurrency(amount);
   }, [settings.trackingMode, settings.unitSize]);
@@ -914,7 +845,7 @@ export default function BetsScreen() {
     if (settings.trackingMode === 'units') {
       const unitSize = settings.unitSize ?? 25;
       const units = unitSize > 0 ? Math.abs(amount) / unitSize : 0;
-      return `${units.toFixed(2)}u`;
+      return `${formatNumber(units, 2)}u`;
     }
     return formatCurrencyAbs(amount);
   }, [settings.trackingMode, settings.unitSize]);
@@ -1007,6 +938,27 @@ export default function BetsScreen() {
     setSelectMode(false);
     setSelectedBetIds(new Set());
   }, []);
+
+  // The share icon turns picking bets to share on — ending reordering — and off again.
+  const toggleSelectMode = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (selectMode) {
+      handleExitSelectMode();
+      return;
+    }
+    setReorderMode(false);
+    setSelectMode(true);
+  }, [selectMode, handleExitSelectMode]);
+
+  // Every bet picked, in the list's order — picked under one filter or search
+  // and shared under another, they're all still in.
+  const pickedBets = useMemo(() => {
+    const dayOf = (b: Bet) => {
+      const d = new Date(b.date);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    };
+    return bets.filter(b => selectedBetIds.has(b.id)).sort((a, b) => dayOf(b) - dayOf(a));
+  }, [bets, selectedBetIds]);
 
   const handleOpenShare = useCallback(() => {
     if (selectedBetIds.size === 0) return;
@@ -1122,8 +1074,10 @@ export default function BetsScreen() {
   };
 
   // Privacy off: the toggle rides on the card, where it has always been.
-  // Privacy on: the card is gone, so it falls back to the toolbar row, sized and
-  // coloured like the other toolbar icons so it reads as ordinary chrome.
+  // Privacy on: the card is gone, so it falls back to the toolbar row, sized
+  // like the other toolbar icons. Each shows what tapping it turns on — the
+  // struck-through eye hides amounts, the open eye shows them — and the
+  // toolbar's is teal, as every mode that's on is.
   // Only one of the two is ever mounted, so each renders a fixed icon.
   const cardPrivacyToggle = (
     <Pressable
@@ -1134,7 +1088,7 @@ export default function BetsScreen() {
       accessibilityRole="button"
       accessibilityLabel="Hide amounts"
     >
-      <Eye size={20} color="#888888" />
+      <EyeOff size={20} color="#888888" />
     </Pressable>
   );
 
@@ -1147,7 +1101,7 @@ export default function BetsScreen() {
       accessibilityRole="button"
       accessibilityLabel="Show amounts"
     >
-      <EyeOff size={16} color={Colors.textSecondary} />
+      <Eye size={16} color={Colors.gradientTeal} />
     </Pressable>
   );
 
@@ -1261,55 +1215,42 @@ export default function BetsScreen() {
 
               {privacyMode && toolbarPrivacyToggle}
 
-              {!selectMode && (
-                <>
-                  <Pressable
-                    style={styles.selectModeBtn}
-                    onPress={() => {
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setReorderMode(false);
-                      setSelectMode(true);
-                    }}
-                    testID="select-mode-btn"
-                  >
-                    <Share2 size={16} color={Colors.textSecondary} />
-                  </Pressable>
-                  <Pressable
-                    style={styles.selectModeBtn}
-                    onPress={toggleReorderMode}
-                    testID="reorder-mode-btn"
-                  >
-                    {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
-                    <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
-                  </Pressable>
-                  <Pressable
-                    style={styles.selectModeBtn}
-                    onPress={() => {
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setSearchOpen(open => {
-                        if (open) setSearchQuery('');
-                        return !open;
-                      });
-                    }}
-                    testID="search-toggle"
-                  >
-                    {/* Teal while the search field is out, so it reads as on. */}
-                    <Search size={16} color={searchOpen || trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
-                  </Pressable>
-                </>
-              )}
-              {selectMode && (
-                <Pressable
-                  style={styles.reorderDoneBtn}
-                  onPress={handleExitSelectMode}
-                  testID="select-cancel"
-                >
-                  <Text style={styles.reorderDoneText}>Cancel</Text>
-                </Pressable>
-              )}
+              <Pressable
+                style={styles.selectModeBtn}
+                onPress={toggleSelectMode}
+                testID="select-mode-btn"
+              >
+                {/* Teal while picking bets to share; tapping it again ends it. */}
+                <Share2 size={16} color={selectMode ? Colors.gradientTeal : Colors.textSecondary} />
+              </Pressable>
+              <Pressable
+                style={styles.selectModeBtn}
+                onPress={() => {
+                  if (selectMode) handleExitSelectMode();
+                  toggleReorderMode();
+                }}
+                testID="reorder-mode-btn"
+              >
+                {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
+                <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
+              </Pressable>
+              <Pressable
+                style={styles.selectModeBtn}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setSearchOpen(open => {
+                    if (open) setSearchQuery('');
+                    return !open;
+                  });
+                }}
+                testID="search-toggle"
+              >
+                {/* Teal while the search field is out, so it reads as on. */}
+                <Search size={16} color={searchOpen || trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
+              </Pressable>
             </View>
 
-            {searchOpen && !selectMode && (
+            {searchOpen && (
               <View style={styles.searchRow}>
                 <Search size={15} color={Colors.textMuted} />
                 <TextInput
@@ -1336,7 +1277,7 @@ export default function BetsScreen() {
               <Text style={styles.searchNote}>
                 {filteredBets.length === 0
                   ? 'No bets match, searching all dates'
-                  : `${filteredBets.length} match${filteredBets.length === 1 ? '' : 'es'} across all dates`}
+                  : `${formatNumber(filteredBets.length)} match${filteredBets.length === 1 ? '' : 'es'} across all dates`}
               </Text>
             )}
 
@@ -1344,7 +1285,7 @@ export default function BetsScreen() {
               <View style={styles.staleBanner}>
                 <Clock size={16} color={Colors.pending} />
                 <Text style={styles.staleText}>
-                  {staleOpenBets.length} bet{staleOpenBets.length === 1 ? '' : 's'} from earlier {staleOpenBets.length === 1 ? 'needs' : 'need'} settling
+                  {formatNumber(staleOpenBets.length)} bet{staleOpenBets.length === 1 ? '' : 's'} from earlier {staleOpenBets.length === 1 ? 'needs' : 'need'} settling
                 </Text>
                 <Pressable onPress={reviewStaleBets} hitSlop={6} testID="review-stale-bets">
                   <Text style={styles.staleAction}>Review</Text>
@@ -1533,11 +1474,13 @@ export default function BetsScreen() {
           {lastSwiped && !selectMode && (
             <UndoToast
               key={lastSwiped.at}
-              result={lastSwiped.result}
-              label={betLabel(lastSwiped.before)}
+              icon={lastSwiped.result === 'win'
+                ? <Check size={16} color={Colors.win} strokeWidth={3} />
+                : <X size={16} color={Colors.loss} strokeWidth={3} />}
+              text={`Marked ${lastSwiped.result === 'win' ? 'Won' : 'Lost'} · ${betLabel(lastSwiped.before)}`}
               onUndo={undoSwipe}
-              styles={styles}
-              Colors={Colors}
+              testID="settle-undo-bar"
+              undoTestID="settle-undo"
             />
           )}
 
@@ -1549,7 +1492,7 @@ export default function BetsScreen() {
                 testID="share-bets-btn"
               >
                 <Share2 size={16} color={Colors.white} />
-                <Text style={styles.shareBarBtnText}>Share {selectedBetIds.size} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
+                <Text style={styles.shareBarBtnText}>Share {formatNumber(selectedBetIds.size)} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
               </Pressable>
             </View>
           )}
@@ -1559,7 +1502,7 @@ export default function BetsScreen() {
       <ShareBetsSheet
         visible={shareSheetVisible}
         onClose={() => setShareSheetVisible(false)}
-        bets={filteredBets.filter(b => selectedBetIds.has(b.id))}
+        bets={pickedBets}
         trackingMode={settings.trackingMode}
         unitSize={settings.unitSize ?? 25}
         initialPrivacyMode={privacyMode}

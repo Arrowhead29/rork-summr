@@ -4,7 +4,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Alert,
   FlatList,
   ScrollView,
   Animated,
@@ -15,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Tag, Check, ChevronDown, ChevronUp, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { Tag, ChevronDown, ChevronUp, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BookmarkMinus, BookmarkPlus, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -23,6 +22,10 @@ import { useApp } from '@/providers/AppProvider';
 import { sportForLeague } from '@/constants/sports';
 import { Promo } from '@/types/bet';
 import PromoSheet from '@/components/PromoSheet';
+import SwipeActions, { SwipeAction } from '@/components/SwipeActions';
+import UndoToast from '@/components/UndoToast';
+import { formatFigure, formatNumber } from '@/utils/calculations';
+import { insertPromo, isSavedPromo, promoLabel } from '@/utils/promos';
 
 function formatCurrency(value: number): string {
   if (!value) return '$0';
@@ -31,6 +34,12 @@ function formatCurrency(value: number): string {
 
 /** How far a finger may travel between touch and release and still be a tap. */
 const TAP_SLOP = 12;
+
+/** How long the Undo stays up after a promo's swiped. */
+const UNDO_MS = 5000;
+
+/** What a swipe did: right saves for later (or, saved, puts it back); left clears. */
+type PromoSwipe = 'save' | 'unsave' | 'clear';
 
 interface PromoCardProps {
   promo: Promo;
@@ -102,7 +111,7 @@ function PromoCard({ promo, onPress, reorderMode = false, isNew = false, stagger
 
   const metaParts: string[] = [];
   if (promo.leagues.length > 0) metaParts.push(promo.leagues.join(', '));
-  if (promo.percentage > 0) metaParts.push(`${promo.percentage}%`);
+  if (promo.percentage > 0) metaParts.push(`${formatFigure(promo.percentage)}%`);
   if (promo.details) metaParts.push(promo.details);
 
   return (
@@ -124,7 +133,14 @@ function PromoCard({ promo, onPress, reorderMode = false, isNew = false, stagger
         delayLongPress={350}
       >
         <View style={styles.promoCardTop}>
-          <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
+          <View style={styles.promoTitle}>
+            <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
+            {promo.live && (
+              <View style={styles.liveBadge} testID={`promo-live-${promo.id}`}>
+                <Text style={styles.liveBadgeText}>LIVE</Text>
+              </View>
+            )}
+          </View>
           {promo.maxBet > 0 && <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>}
         </View>
         {metaParts.length > 0 && (
@@ -171,18 +187,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     iconBtn: {
       padding: 8,
     },
-    reorderDoneBtn: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 8,
-      backgroundColor: C.cardLight,
-      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
-    },
-    reorderDoneText: {
-      color: C.gradientTeal,
-      fontSize: 12,
-      fontWeight: '700' as const,
-    },
     filtersContainer: {
       gap: 2,
       marginTop: 2,
@@ -225,15 +229,17 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     promoCardWrap: {
       flex: 1,
     },
+    // As tall as the card beside it, split between the two arrows, so a row is
+    // the same height with the arrows up as without them.
     arrowCol: {
-      gap: 6,
+      alignSelf: 'stretch' as const,
+      gap: 4,
       paddingLeft: 8,
       paddingRight: 2,
-      justifyContent: 'center' as const,
     },
     arrowBtn: {
+      flex: 1,
       width: 34,
-      height: 34,
       borderRadius: 9,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
@@ -243,28 +249,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     arrowBtnDisabled: {
       opacity: 0.4,
     },
-    // Exactly as wide as the arrow column (8 + 34 + 2) and as the used button
-    // with its margin (10 + 34), so every row lines up in any mode.
+    // Exactly as wide as the arrow column (8 + 34 + 2), so a saved promo lines
+    // up with the ones above it while they're being reordered.
     arrowColSpacer: {
       width: 44,
     },
-    useBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 9,
-      marginLeft: 10,
-      alignItems: 'center' as const,
-      justifyContent: 'center' as const,
-      backgroundColor: C.card,
-      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
-    },
-    useBtnActive: {
-      backgroundColor: C.gradientTeal,
-    },
-    promoCardUsed: {
-      opacity: 0.45,
-    },
-    usedHeader: {
+    savedHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -272,17 +262,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingTop: 4,
       marginBottom: 2,
     },
-    usedHeaderText: {
+    savedHeaderText: {
       color: C.textMuted,
       fontSize: 11,
       fontWeight: '700' as const,
       textTransform: 'uppercase' as const,
       letterSpacing: 0.8,
-    },
-    usedClearText: {
-      color: C.loss,
-      fontSize: 12,
-      fontWeight: '700' as const,
     },
     promoCard: {
       backgroundColor: C.card,
@@ -298,8 +283,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       gap: 8,
       marginBottom: 6,
     },
-    promoSportsbook: {
+    promoTitle: {
       flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    promoSportsbook: {
+      flexShrink: 1,
       color: C.textPrimary,
       fontSize: 16,
       fontWeight: '700' as const,
@@ -308,6 +299,18 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     promoMaxBet: {
       color: C.win,
       fontSize: 15,
+      fontWeight: '700' as const,
+    },
+    // As a free bet's FREE tag on a bet card.
+    liveBadge: {
+      backgroundColor: C.gradientFuschia,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+    },
+    liveBadgeText: {
+      color: C.background,
+      fontSize: 9,
       fontWeight: '700' as const,
     },
     promoMetaLine: {
@@ -387,7 +390,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromosScreen() {
-  const { promos, settings, deletePromo, deletePromos, updatePromo, reorderPromos } = useApp();
+  const { promos, settings, deletePromo, updatePromo, reorderPromos } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -497,33 +500,43 @@ export default function PromosScreen() {
     });
   }, [promos, sportsbookFilter, leagueFilter, sportFilter, customLeagues]);
 
-  const activePromos = useMemo(() => visiblePromos.filter(p => !p.used), [visiblePromos]);
-  const usedPromos = useMemo(() => visiblePromos.filter(p => p.used), [visiblePromos]);
-  const listData = useMemo(() => [...activePromos, ...usedPromos], [activePromos, usedPromos]);
+  const activePromos = useMemo(() => visiblePromos.filter(p => !isSavedPromo(p)), [visiblePromos]);
+  const savedPromos = useMemo(() => visiblePromos.filter(isSavedPromo), [visiblePromos]);
+  const listData = useMemo(() => [...activePromos, ...savedPromos], [activePromos, savedPromos]);
 
-  /** One tap to burn a promo: it dims and drops to the bottom of the board. */
-  const togglePromoUsed = useCallback((promo: Promo) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    updatePromo(promo.id, { used: !promo.used });
-  }, [updatePromo]);
+  // What the swipes show behind a card: right saves it for later — or, saved,
+  // puts it back with the others — and left clears it.
+  const swipeSave = useMemo<SwipeAction>(() => ({ key: 'save', label: 'SAVE', Icon: BookmarkPlus, color: Colors.gradientTeal }), [Colors]);
+  const swipeUnsave = useMemo<SwipeAction>(() => ({ key: 'unsave', label: 'UNSAVE', Icon: BookmarkMinus, color: Colors.gradientTeal }), [Colors]);
+  const swipeClear = useMemo<SwipeAction>(() => ({ key: 'clear', label: 'CLEAR', Icon: Trash2, color: Colors.loss }), [Colors]);
 
-  /**
-   * Clears the used promos you can currently see — never ones a filter is
-   * hiding, since deleting something off-screen is no way to end the day.
-   */
-  const clearUsed = useCallback(() => {
-    const ids = usedPromos.map(p => p.id);
-    if (ids.length === 0) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert(
-      'Clear used promos',
-      `Remove ${ids.length} used promo${ids.length === 1 ? '' : 's'}? This can't be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: () => deletePromos(ids) },
-      ],
-    );
-  }, [usedPromos, deletePromos]);
+  // The last one swiped, for a few seconds, so a slip of the thumb can be taken back.
+  const [lastSwiped, setLastSwiped] = useState<{ promo: Promo; index: number; action: PromoSwipe; at: number } | null>(null);
+
+  const handlePromoSwipe = useCallback((promo: Promo, action: PromoSwipe) => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const index = promos.findIndex(p => p.id === promo.id);
+    if (action === 'clear') deletePromo(promo.id);
+    // Saved or not from here on; a promo once marked used is just one or the other now.
+    else updatePromo(promo.id, { saved: action === 'save', used: undefined });
+    setLastSwiped({ promo, index, action, at: Date.now() });
+  }, [promos, deletePromo, updatePromo]);
+
+  useEffect(() => {
+    if (!lastSwiped) return;
+    const t = setTimeout(() => setLastSwiped(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [lastSwiped]);
+
+  // Back to how it was: a cleared promo back in its place, a moved one back where it was.
+  const undoSwipe = useCallback(() => {
+    if (!lastSwiped) return;
+    const { promo, index, action } = lastSwiped;
+    setLastSwiped(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (action === 'clear') reorderPromos(insertPromo(promos, promo, index));
+    else if (promos.some(p => p.id === promo.id)) updatePromo(promo.id, { saved: promo.saved, used: promo.used });
+  }, [lastSwiped, promos, reorderPromos, updatePromo]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -535,7 +548,7 @@ export default function PromosScreen() {
 
   /**
    * Writes a reordered *active* list back into the full one. What's on screen
-   * may be filtered and never includes used promos, so the two that moved swap
+   * may be filtered and never includes saved promos, so the two that moved swap
    * the slots they hold in the full array and everything else keeps its place.
    */
   const reorderActive = useCallback((newActive: Promo[]) => {
@@ -635,15 +648,10 @@ export default function PromosScreen() {
           }
         </Pressable>
 
-        {reorderMode ? (
-          <Pressable style={styles.reorderDoneBtn} onPress={toggleReorderMode} testID="promo-reorder-done">
-            <Text style={styles.reorderDoneText}>Done</Text>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.iconBtn} onPress={toggleReorderMode} testID="promo-reorder-btn">
-            <ArrowUpDown size={16} color={Colors.textSecondary} />
-          </Pressable>
-        )}
+        <Pressable style={styles.iconBtn} onPress={toggleReorderMode} testID="promo-reorder-btn">
+          {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
+          <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
+        </Pressable>
       </View>
 
       {filtersExpanded && (
@@ -704,44 +712,40 @@ export default function PromosScreen() {
               </View>
             )}
             renderItem={({ item, index }: ListRenderItemInfo<Promo>) => {
-              const isUsed = !!item.used;
-              // The used promos are appended after the active ones, so the
+              const isSaved = isSavedPromo(item);
+              // The saved promos are appended after the active ones, so the
               // first of them is the one that carries the divider.
-              const showUsedHeader = isUsed && index === activePromos.length;
+              const showSavedHeader = isSaved && index === activePromos.length;
               const isFirst = index === 0;
               const isLast = index === activePromos.length - 1;
               return (
                 <View>
-                  {showUsedHeader && (
-                    <View style={styles.usedHeader}>
-                      <Text style={styles.usedHeaderText}>Used · {usedPromos.length}</Text>
-                      <Pressable onPress={clearUsed} hitSlop={10} testID="promo-clear-used">
-                        <Text style={styles.usedClearText}>Clear</Text>
-                      </Pressable>
+                  {showSavedHeader && (
+                    <View style={styles.savedHeader} testID="promo-saved-header">
+                      <Text style={styles.savedHeaderText}>Saved for later · {formatNumber(savedPromos.length)}</Text>
                     </View>
                   )}
                   <View style={styles.promoRowInner}>
-                    <View style={[styles.promoCardWrap, isUsed && styles.promoCardUsed]}>
-                      <PromoCard
-                        promo={item}
-                        onPress={handleEditPromo}
-                        reorderMode={reorderMode}
-                        isNew={newPromoId === item.id}
-                        staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
-                      />
-                    </View>
-                    {!reorderMode && (
-                      <Pressable
-                        style={[styles.useBtn, isUsed && styles.useBtnActive]}
-                        onPress={() => togglePromoUsed(item)}
-                        hitSlop={4}
-                        testID={`promo-toggle-used-${item.id}`}
+                    <View style={styles.promoCardWrap}>
+                      <SwipeActions
+                        enabled={!reorderMode}
+                        right={isSaved ? swipeUnsave : swipeSave}
+                        left={swipeClear}
+                        onAction={key => handlePromoSwipe(item, key as PromoSwipe)}
+                        radius={14}
+                        testID={`promo-swipe-${item.id}`}
                       >
-                        <Check size={18} color={isUsed ? Colors.white : Colors.textMuted} strokeWidth={2.5} />
-                      </Pressable>
-                    )}
-                    {reorderMode && isUsed && <View style={styles.arrowColSpacer} />}
-                    {reorderMode && !isUsed && (
+                        <PromoCard
+                          promo={item}
+                          onPress={handleEditPromo}
+                          reorderMode={reorderMode}
+                          isNew={newPromoId === item.id}
+                          staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
+                        />
+                      </SwipeActions>
+                    </View>
+                    {reorderMode && isSaved && <View style={styles.arrowColSpacer} />}
+                    {reorderMode && !isSaved && (
                       <View style={styles.arrowCol}>
                         <Pressable
                           style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
@@ -750,7 +754,7 @@ export default function PromosScreen() {
                           hitSlop={4}
                           testID={`promo-move-up-${item.id}`}
                         >
-                          <ArrowUp size={18} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                          <ArrowUp size={16} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
                         </Pressable>
                         <Pressable
                           style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
@@ -759,7 +763,7 @@ export default function PromosScreen() {
                           hitSlop={4}
                           testID={`promo-move-down-${item.id}`}
                         >
-                          <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                          <ArrowDown size={16} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
                         </Pressable>
                       </View>
                     )}
@@ -772,6 +776,21 @@ export default function PromosScreen() {
           />
         )}
       </SafeAreaView>
+
+      {lastSwiped && (
+        <UndoToast
+          key={lastSwiped.at}
+          icon={lastSwiped.action === 'clear'
+            ? <Trash2 size={16} color={Colors.loss} strokeWidth={2.5} />
+            : lastSwiped.action === 'save'
+              ? <BookmarkPlus size={16} color={Colors.gradientTeal} strokeWidth={2.5} />
+              : <BookmarkMinus size={16} color={Colors.gradientTeal} strokeWidth={2.5} />}
+          text={`${lastSwiped.action === 'clear' ? 'Cleared' : lastSwiped.action === 'save' ? 'Saved for later' : 'Unsaved'} · ${promoLabel(lastSwiped.promo)}`}
+          onUndo={undoSwipe}
+          testID="promo-undo-bar"
+          undoTestID="promo-undo"
+        />
+      )}
 
       <PromoSheet
         visible={showSheet}

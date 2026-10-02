@@ -17,6 +17,7 @@ import {
   getPotentialPayout,
   formatCurrency,
   formatCurrencyAbs,
+  formatNumber,
   formatUnits,
 } from '@/utils/calculations';
 import StatCard from '@/components/StatCard';
@@ -338,9 +339,9 @@ export default function DashboardScreen() {
           {heroCard}
 
           <View style={styles.statsRow}>
-            <StatCard label="Win %" value={winRate} format={(v) => `${v.toFixed(1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
-            <StatCard label="ROI" value={roi} format={(v) => `${v.toFixed(1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
-            <StatCard label="Bets" value={totalCount} format={(v) => v.toLocaleString()} staggerDelay={260} />
+            <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
+            <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
+            <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={260} />
           </View>
 
           <Animated.View style={{ opacity: calendarOpacity, transform: [{ translateY: calendarTranslateY }] }}>

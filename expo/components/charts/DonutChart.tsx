@@ -4,7 +4,7 @@ import Svg, { Circle as SvgCircle } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
-import { formatCurrencyAbs, formatCurrency, formatUnits } from '@/utils/calculations';
+import { formatCurrencyAbs, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
 
 const CHART_COLORS = [
   '#00B2A9',
@@ -264,10 +264,10 @@ export default React.memo(function DonutChart({
   );
 
   const formatValue = useCallback((v: number) => {
-    if (effectiveMetric === 'bets') return v.toLocaleString();
+    if (effectiveMetric === 'bets') return formatNumber(v);
     if (trackingMode === 'units') {
       const u = unitSize && unitSize > 0 ? v / unitSize : 0;
-      return `${u.toFixed(2)}u`;
+      return `${formatNumber(u, 2)}u`;
     }
     return formatCurrencyAbs(v);
   }, [effectiveMetric, trackingMode, unitSize]);

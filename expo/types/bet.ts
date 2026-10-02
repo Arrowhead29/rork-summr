@@ -64,12 +64,19 @@ export interface AppSettings {
 export interface Promo {
   id: string;
   /**
-   * Set once you've placed the bet this promo was for. A used promo drops to
-   * the bottom of the board, dimmed, so you can still see what you've spent
-   * without it competing with what's left. Optional, so promos saved before
-   * this existed simply read as unused.
+   * Saved for later: off the board and down in its own section, until it's
+   * swiped back. Optional, so promos saved before this existed read as on the
+   * board.
+   */
+  saved?: boolean;
+  /**
+   * What Saved for Later replaced: once set for a promo whose bet was placed.
+   * Still read, so one marked used turns up saved for later rather than lost
+   * (see isSavedPromo); cleared the first time the promo's saved or unsaved.
    */
   used?: boolean;
+  /** For a live bet: a LIVE tag on its card. */
+  live?: boolean;
   sportsbook: string;
   leagues: string[];
   percentage: number;

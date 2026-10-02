@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Animated, Easing, Pressable } from 'react-nativ
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
-import { formatCurrency, formatUnits } from '@/utils/calculations';
+import { formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
 
 interface BarData {
   label: string;
@@ -50,7 +50,7 @@ function formatMoney(val: number, trackingMode?: 'dollars' | 'units', unitSize?:
 }
 
 function formatPercent(val: number): string {
-  return `${val >= 0 ? '+' : ''}${val.toFixed(1)}%`;
+  return `${val >= 0 ? '+' : ''}${formatNumber(val, 1)}%`;
 }
 
 const CONTROLS_H = 30;
@@ -342,7 +342,7 @@ export default React.memo(function BarChart({
   const tooltipTop = Math.max(0, height - LABEL_AREA_H - selBarH - TOOLTIP_H - 6);
 
   const selRecord = selected && selected.settled !== undefined
-    ? `${selected.wins ?? 0}-${selected.losses ?? 0}${selected.pushes ? `-${selected.pushes}` : ''}`
+    ? `${formatNumber(selected.wins ?? 0)}-${formatNumber(selected.losses ?? 0)}${selected.pushes ? `-${formatNumber(selected.pushes)}` : ''}`
     : null;
   const selRoi = selected && selected.staked ? (selected.value / selected.staked) * 100 : null;
   // Whichever metric the bars are not showing goes in the supporting line.

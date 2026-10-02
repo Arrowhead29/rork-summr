@@ -22,6 +22,7 @@
 import type { Bet } from '@/types/bet';
 import type { FieldChange } from '@/utils/reformat';
 import { findProTeam, standardTeamName, PRO_TEAMS, ProTeam } from '@/utils/teams';
+import { hasNote, NOTE_SEPARATOR } from '@/utils/notes';
 
 /** What to look for, and the note to add. */
 export interface TagSearch {
@@ -354,23 +355,17 @@ function isOn(pick: Pick, m: Matcher, known: readonly string[]): boolean {
   return false;
 }
 
-/** Whether a note has the tag in it already. */
-function hasTag(note: string, tag: string): boolean {
-  const t = tag.trim().toLowerCase();
-  return t !== '' && note.toLowerCase().includes(t);
-}
-
 /**
- * The note with the tag: in front of what's there, or instead of it. A note
- * with the tag in it already is left as it is — even when replacing, so what
- * was kept beside it before isn't lost now.
+ * The note with the tag: a note of its own in front of the bet's others, or
+ * instead of them. A bet that has it as one of its notes already is left as it
+ * is — even when replacing, so what was kept beside it before isn't lost now.
  */
 export function taggedNote(note: string | null, tag: string, replace: boolean): string {
   const current = (note ?? '').trim();
   const t = tag.trim();
-  if (hasTag(current, t)) return current;
+  if (hasNote(current, t)) return current;
   if (replace || !current) return t;
-  return `${t} · ${current}`;
+  return `${t}${NOTE_SEPARATOR}${current}`;
 }
 
 const timeOf = (bet: Bet) => {
@@ -396,7 +391,7 @@ export function findTagMatches(bets: readonly Bet[], search: TagSearch): TagMatc
       bet,
       legs: a.legs,
       matched,
-      alreadyTagged: hasTag(note, tag),
+      alreadyTagged: hasNote(note, tag),
       after: tag ? taggedNote(note, tag, search.replace) : note,
     });
   });

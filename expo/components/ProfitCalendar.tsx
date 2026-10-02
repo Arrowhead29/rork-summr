@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react-native';
@@ -8,7 +8,7 @@ import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet } from '@/types/bet';
-import { toLocalDayKey, realStake } from '@/utils/calculations';
+import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
 
 interface Props {
@@ -41,6 +41,9 @@ const YEAR_COLS = 4;
 const YEAR_GAP = 8;
 const MINI_MONTH_W = Math.floor((PAGE_W - PAGE_PAD * 2 - YEAR_GAP * (YEAR_COLS - 1)) / YEAR_COLS);
 const MINI_CELL = Math.max(6, Math.floor((MINI_MONTH_W - 6) / 7));
+// Year pages drawn either side of the one showing; further off, an empty page
+// holds their place until it's swiped near.
+const YEAR_PAGES_AROUND = 2;
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
@@ -48,6 +51,11 @@ const MONTHS = [
   'July','August','September','October','November','December',
 ];
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const VIEWS = [
+  { mode: 'month', label: 'Month', Icon: CalendarDays },
+  { mode: 'year', label: 'Year', Icon: LayoutGrid },
+] as const;
 
 // Months are addressed by a single integer (year * 12 + month) so a contiguous
 // range is just a counter, with no year-boundary arithmetic at the call sites.
@@ -118,6 +126,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     container: {
       backgroundColor: C.card,
       borderRadius: 18,
+      paddingBottom: 10,
       // Pages are the full card width, so clip them to the rounded corners.
       overflow: 'hidden' as const,
       ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
@@ -127,7 +136,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: PAGE_PAD,
-      paddingTop: 14,
+      paddingTop: 10,
       marginBottom: 12,
       gap: 8,
     },
@@ -147,17 +156,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     navBtnDisabled: {
       opacity: 0.3,
     },
-    // The month/year switch used to float over the header's next-month chevron.
-    // It sits under the grid now, labelled with where it takes you, where
-    // nothing can overlap it and it reads as a control, not a stray glyph.
-    viewToggleRow: {
+    // Month and Year, side by side at the top, centred over the month's name;
+    // the one showing is teal.
+    viewSwitch: {
       flexDirection: 'row' as const,
-      justifyContent: 'flex-end' as const,
+      justifyContent: 'center' as const,
+      gap: 6,
       paddingHorizontal: PAGE_PAD,
-      paddingTop: 2,
-      paddingBottom: 10,
+      paddingTop: 12,
     },
-    viewToggleBtn: {
+    viewSwitchBtn: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
       gap: 5,
@@ -166,11 +174,17 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderRadius: 9,
       backgroundColor: C.cardLight,
     },
-    viewToggleText: {
+    viewSwitchBtnOn: {
+      backgroundColor: C.chipActiveBg,
+    },
+    viewSwitchText: {
       color: C.textSecondary,
       fontSize: 11,
       fontWeight: '700' as const,
       letterSpacing: 0.3,
+    },
+    viewSwitchTextOn: {
+      color: C.gradientTeal,
     },
     monthLabel: {
       color: C.textPrimary,
@@ -323,6 +337,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       color: C.textMuted,
       fontSize: 9,
       fontWeight: '700' as const,
+      textAlign: 'center' as const,
+    },
+    // The month's net, under its name.
+    miniMonthNet: {
+      color: C.textMuted,
+      fontSize: 9,
+      fontWeight: '700' as const,
+      lineHeight: 12,
       marginBottom: 3,
       textAlign: 'center' as const,
     },
@@ -491,21 +513,28 @@ interface YearPageProps {
   styles: Styles;
   C: ColorScheme;
   isDark: boolean;
+  formatAmount: (amount: number) => string;
   onMonthPress: (id: number) => void;
 }
 
 const YearPage = React.memo(function YearPage({
-  year, dailyMap, todayKey, todayMonth, todayYear, styles, C, isDark, onMonthPress,
+  year, dailyMap, todayKey, todayMonth, todayYear, styles, C, isDark, formatAmount, onMonthPress,
 }: YearPageProps) {
   // One shared scale across the whole year, so a big March genuinely looks
   // bigger than a quiet July instead of every month being normalised alone.
-  const yearMax = useMemo(() => {
+  // And each month's net: null for a month with nothing settled.
+  const { yearMax, monthNets } = useMemo(() => {
     let max = 0;
+    const nets: (number | null)[] = new Array(12).fill(null);
     const prefix = `${year}-`;
     dailyMap.forEach((profit, key) => {
-      if (key.startsWith(prefix)) max = Math.max(max, Math.abs(profit));
+      if (!key.startsWith(prefix)) return;
+      max = Math.max(max, Math.abs(profit));
+      const m = Number(key.slice(5, 7)) - 1;
+      // To the cent, so a month that comes out even reads as even.
+      nets[m] = Math.round(((nets[m] ?? 0) + profit) * 100) / 100;
     });
-    return max;
+    return { yearMax: max, monthNets: nets };
   }, [dailyMap, year]);
 
   return (
@@ -513,6 +542,7 @@ const YearPage = React.memo(function YearPage({
       {MONTHS_SHORT.map((label, m) => {
         const weeks = buildMonthCells(year, m);
         const isCurrent = year === todayYear && m === todayMonth;
+        const net = monthNets[m];
         return (
           <Pressable
             key={label}
@@ -521,6 +551,15 @@ const YearPage = React.memo(function YearPage({
             testID={`cal-mini-${year}-${m}`}
           >
             <Text style={[styles.miniMonthLabel, isCurrent && styles.miniMonthLabelActive]}>{label}</Text>
+            <Text
+              style={[styles.miniMonthNet, net !== null && net > 0 && styles.winProfitText, net !== null && net < 0 && styles.lossProfitText]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              testID={`cal-mini-net-${year}-${m}`}
+            >
+              {net === null ? ' ' : formatAmount(net)}
+            </Text>
             {weeks.map((week, wi) => (
               <View key={wi} style={styles.miniRow}>
                 {week.map((day, di) => {
@@ -570,13 +609,17 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const { requestAddBet } = useApp();
   const monthListRef = useRef<FlatList<number> | null>(null);
-  const yearListRef = useRef<FlatList<number> | null>(null);
+  const yearScrollRef = useRef<ScrollView | null>(null);
 
   const today = new Date();
   const todayId = monthId(today.getFullYear(), today.getMonth());
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
 
   const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
+  // The year page the year view opens on: the one being looked at when it's
+  // switched on. Fixed while it shows; swipes and the arrows move it from there.
+  const [yearOpenAt, setYearOpenAt] = useState(0);
+  const yearPlaced = useRef(false);
 
   const dailyMap = useMemo(() => getDailyProfitMap(bets), [bets]);
   const betDays = useMemo(() => getDailyBetDays(bets), [bets]);
@@ -630,13 +673,20 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     return i < 0 ? Math.max(0, years.length - 1) : i;
   }, [years, activeYear]);
 
-  // Keep the scroll position pinned to the active month when the range changes.
+  // Keep the scroll position pinned to the active month when the range changes,
+  // and put it there when the month view comes back from the year view.
   useEffect(() => {
     if (viewMode === 'month' && index >= 0 && index < months.length) {
       monthListRef.current?.scrollToIndex({ index, animated: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [months.length]);
+  }, [months.length, viewMode]);
+
+  // The same for the year view, when a bet from another year adds a page.
+  useEffect(() => {
+    if (viewMode === 'year') yearScrollRef.current?.scrollTo({ x: PAGE_W * yearIndex, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [years.length]);
 
   const goToIndex = useCallback((i: number) => {
     if (i < 0 || i >= months.length) return;
@@ -652,7 +702,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     // years doesn't also jump you to January.
     const target = monthId(years[i], monthOf(activeId));
     setActiveId(months.includes(target) ? target : monthId(years[i], 0));
-    yearListRef.current?.scrollToIndex({ index: i, animated: true });
+    yearScrollRef.current?.scrollTo({ x: PAGE_W * i, animated: true });
   }, [years, months, activeId]);
 
   const handleMonthMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -695,34 +745,26 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     return { net, wins, losses, pushes, settled, staked, pending, roi: staked > 0 ? (net / staked) * 100 : 0 };
   }, [bets, activeId, viewMode]);
 
+  // A day's square, and a month on the year page: past $999 the cents make way
+  // for the comma, "+$1,234".
   const formatAmount = useCallback((amount: number) => {
     if (trackingMode === 'units') {
       const units = unitSize > 0 ? amount / unitSize : 0;
       if (units === 0) return '0.00u';
       const sign = units > 0 ? '+' : '';
-      return `${sign}${units.toFixed(2)}u`;
+      return `${sign}${formatNumber(units, 2)}u`;
     }
     if (amount === 0) return '$0.00';
     const sign = amount > 0 ? '+' : '-';
     const abs = Math.abs(amount);
-    if (abs >= 1000) {
-      return `${sign}${(abs / 1000).toFixed(1)}k`;
-    }
-    return `${sign}$${abs.toFixed(2)}`;
+    return `${sign}$${formatNumber(abs, abs >= 1000 ? 0 : 2)}`;
   }, [trackingMode, unitSize]);
 
-  const formatMonthTotal = useCallback((amount: number) => {
-    if (trackingMode === 'units') {
-      const units = unitSize > 0 ? amount / unitSize : 0;
-      if (units === 0) return '0.00u';
-      const sign = units > 0 ? '+' : '';
-      return `${sign}${units.toFixed(2)}u`;
-    }
-    if (amount === 0) return '$0.00';
-    const sign = amount > 0 ? '+' : '-';
-    const abs = Math.abs(amount);
-    return `${sign}$${abs.toFixed(2)}`;
-  }, [trackingMode, unitSize]);
+  const formatMonthTotal = useCallback((amount: number) => (
+    trackingMode === 'units'
+      ? (unitSize > 0 && amount !== 0 ? formatUnits(amount, unitSize) : '0.00u')
+      : formatCurrency(amount)
+  ), [trackingMode, unitSize]);
 
   const handleDayPress = useCallback((key: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -736,6 +778,16 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     const [y, m, d] = key.split('-').map(Number);
     requestAddBet(new Date(y, m - 1, d, 12, 0, 0, 0).toISOString());
   }, [requestAddBet]);
+
+  const switchView = useCallback((mode: 'month' | 'year') => {
+    if (mode === viewMode) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (mode === 'year') {
+      setYearOpenAt(yearIndex);
+      yearPlaced.current = false;
+    }
+    setViewMode(mode);
+  }, [viewMode, yearIndex]);
 
   const handleMiniMonthPress = useCallback((id: number) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -764,21 +816,6 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     />
   ), [dailyMap, betDays, allBetDays, pendingDays, todayKey, styles, Colors, isDark, formatAmount, handleDayPress, handleDayLongPress]);
 
-  const renderYear = useCallback(({ item }: { item: number }) => (
-    <YearPage
-      year={item}
-      dailyMap={dailyMap}
-      todayKey={todayKey}
-      todayMonth={today.getMonth()}
-      todayYear={today.getFullYear()}
-      styles={styles}
-      C={Colors}
-      isDark={isDark}
-      onMonthPress={handleMiniMonthPress}
-    />
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [dailyMap, todayKey, styles, Colors, isDark, handleMiniMonthPress]);
-
   const getItemLayout = useCallback((_: ArrayLike<number> | null | undefined, i: number) => ({
     length: PAGE_W,
     offset: PAGE_W * i,
@@ -794,15 +831,38 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const offToday = activeId !== todayId;
 
   const metaLine = periodStats.settled > 0
-    ? `${periodStats.wins}-${periodStats.losses}${periodStats.pushes > 0 ? `-${periodStats.pushes}` : ''}`
-      + (periodStats.staked > 0 ? ` · ${periodStats.roi >= 0 ? '+' : ''}${periodStats.roi.toFixed(1)}% ROI` : '')
-      + (periodStats.pending > 0 ? ` · ${periodStats.pending} open` : '')
+    ? `${formatNumber(periodStats.wins)}-${formatNumber(periodStats.losses)}${periodStats.pushes > 0 ? `-${formatNumber(periodStats.pushes)}` : ''}`
+      + (periodStats.staked > 0 ? ` · ${periodStats.roi >= 0 ? '+' : ''}${formatNumber(periodStats.roi, 1)}% ROI` : '')
+      + (periodStats.pending > 0 ? ` · ${formatNumber(periodStats.pending)} open` : '')
     : periodStats.pending > 0
-      ? `${periodStats.pending} open bet${periodStats.pending === 1 ? '' : 's'}`
+      ? `${formatNumber(periodStats.pending)} open bet${periodStats.pending === 1 ? '' : 's'}`
       : 'No bets';
 
   return (
     <View style={styles.container}>
+      {YEAR_VIEW && (
+        <View style={styles.viewSwitch}>
+          {VIEWS.map(({ mode, label, Icon }) => {
+            const on = viewMode === mode;
+            return (
+              <TouchableOpacity
+                key={mode}
+                style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
+                onPress={() => switchView(mode)}
+                activeOpacity={on ? 1 : 0.6}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                testID={`cal-view-${mode}`}
+              >
+                <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
+                <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => (isYear ? goToYearIndex(yearIndex - 1) : goToIndex(index - 1))}
@@ -843,25 +903,44 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
       </View>
 
       {isYear ? (
-        <FlatList
-          ref={yearListRef}
-          data={years}
-          keyExtractor={y => `y${y}`}
-          renderItem={renderYear}
+        // Years are few, so they're plain pages rather than a virtualized list,
+        // and it opens where the year is: that page is drawn in place from the
+        // first frame. The list this replaces drew it off to one side and then
+        // scrolled to it, and on the phone the year could come up without its
+        // colours until it was swiped away and back.
+        <ScrollView
+          ref={yearScrollRef}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
-          getItemLayout={getItemLayout}
-          initialScrollIndex={yearIndex}
-          onMomentumScrollEnd={handleYearMomentumEnd}
-          initialNumToRender={1}
-          windowSize={3}
-          removeClippedSubviews={false}
-          onScrollToIndexFailed={({ index: i }) => {
-            requestAnimationFrame(() => yearListRef.current?.scrollToOffset({ offset: PAGE_W * i, animated: false }));
+          contentOffset={{ x: PAGE_W * yearOpenAt, y: 0 }}
+          onContentSizeChange={() => {
+            // Wherever contentOffset isn't honoured, put it there now.
+            if (yearPlaced.current) return;
+            yearPlaced.current = true;
+            if (yearOpenAt > 0) yearScrollRef.current?.scrollTo({ x: PAGE_W * yearOpenAt, animated: false });
           }}
+          onMomentumScrollEnd={handleYearMomentumEnd}
           testID="cal-year-carousel"
-        />
+        >
+          {years.map((y, i) => (Math.abs(i - yearIndex) <= YEAR_PAGES_AROUND ? (
+            <YearPage
+              key={y}
+              year={y}
+              dailyMap={dailyMap}
+              todayKey={todayKey}
+              todayMonth={today.getMonth()}
+              todayYear={today.getFullYear()}
+              styles={styles}
+              C={Colors}
+              isDark={isDark}
+              formatAmount={formatAmount}
+              onMonthPress={handleMiniMonthPress}
+            />
+          ) : (
+            <View key={y} style={styles.yearPage} />
+          )))}
+        </ScrollView>
       ) : (
         <FlatList
           ref={monthListRef}
@@ -884,25 +963,6 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           }}
           testID="cal-month-carousel"
         />
-      )}
-
-      {YEAR_VIEW && (
-        <View style={styles.viewToggleRow}>
-          <TouchableOpacity
-            style={styles.viewToggleBtn}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setViewMode(v => (v === 'month' ? 'year' : 'month'));
-            }}
-            hitSlop={8}
-            testID="cal-view-toggle"
-          >
-            {viewMode === 'month'
-              ? <LayoutGrid size={13} color={Colors.textSecondary} />
-              : <CalendarDays size={13} color={Colors.textSecondary} />}
-            <Text style={styles.viewToggleText}>{viewMode === 'month' ? 'Year' : 'Month'}</Text>
-          </TouchableOpacity>
-        </View>
       )}
     </View>
   );

@@ -20,6 +20,7 @@ const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof Layo
 ];
 import PremiumModal from '@/components/PremiumModal';
 import { betsToCSV } from '@/utils/csvImport';
+import { formatNumber } from '@/utils/calculations';
 import { createBackup, exportBackup } from '@/utils/backups';
 import { BackupData, backupWhen, readBackupData } from '@/utils/backupRules';
 
@@ -469,11 +470,11 @@ export default function SettingsScreen() {
     if (result.imported > 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const errorMsg = result.errors.length > 0
-        ? `\n\n${result.errors.length} row(s) skipped:\n${result.errors.slice(0, 3).join('\n')}`
+        ? `\n\n${formatNumber(result.errors.length)} row(s) skipped:\n${result.errors.slice(0, 3).join('\n')}`
         : '';
       Alert.alert(
         'Import Complete',
-        `Successfully imported ${result.imported} bet(s).${errorMsg}`
+        `Successfully imported ${formatNumber(result.imported)} bet(s).${errorMsg}`
       );
       closeImport();
     } else {

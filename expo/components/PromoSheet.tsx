@@ -115,6 +115,33 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     fieldGap: {
       marginTop: 12,
     },
+    // The Live toggle, as the Free Bet one on a bet.
+    liveRow: {
+      alignItems: 'center',
+    },
+    liveToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: C.inputBg,
+      alignSelf: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    liveToggleActive: {
+      backgroundColor: 'rgba(255, 217, 61, 0.1)',
+    },
+    liveText: {
+      color: C.textMuted,
+      fontSize: 14,
+      fontWeight: '600' as const,
+    },
+    liveTextActive: {
+      color: C.gradientOrange,
+    },
     pickerBtn: {
       backgroundColor: C.inputBg,
       borderRadius: 12,
@@ -278,6 +305,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
   const [percentage, setPercentage] = useState('');
   const [maxBetRaw, setMaxBetRaw] = useState('');
   const [details, setDetails] = useState('');
+  const [live, setLive] = useState(false);
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
   const enabledSportsbooksList = useMemo(
@@ -297,12 +325,14 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       setPercentage(String(editingPromo.percentage));
       setMaxBetRaw(String(editingPromo.maxBet));
       setDetails(editingPromo.details);
+      setLive(!!editingPromo.live);
     } else {
       setSportsbook('');
       setSelectedLeagues([]);
       setPercentage('');
       setMaxBetRaw('');
       setDetails('');
+      setLive(false);
     }
   }, [editingPromo]);
 
@@ -334,7 +364,8 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     percentage: percentage ? parseFloat(percentage) : 0,
     maxBet: maxBetRaw ? parseFloat(maxBetRaw) : 0,
     details: details.trim(),
-  }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details]);
+    live,
+  }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details, live]);
 
   const handleSave = useCallback(() => {
     if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
@@ -440,6 +471,21 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
               <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
               <ChevronDown size={18} color={Colors.textMuted} />
             </Pressable>
+
+            <View style={[styles.liveRow, styles.fieldGap]}>
+              <Pressable
+                style={[styles.liveToggle, live && styles.liveToggleActive]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setLive(v => !v);
+                }}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: live }}
+                testID="promo-live-toggle"
+              >
+                <Text style={[styles.liveText, live && styles.liveTextActive]}>Live</Text>
+              </Pressable>
+            </View>
 
             <View style={[styles.row, styles.fieldGap]}>
               <View style={[styles.inputWrapper, styles.flex]}>

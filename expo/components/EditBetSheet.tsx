@@ -9,8 +9,10 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
-import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
+import { generateId, calculateOddsFromStakeAndToWin, formatNumber, formatOdds } from '@/utils/calculations';
+import { knownNotes, notesToSave } from '@/utils/notes';
 import SuggestionRow from '@/components/SuggestionRow';
+import NoteTags from '@/components/NoteTags';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -491,6 +493,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const { bets, updateBet, settings } = useApp();
+  // Notes on bets already saved, to pick from rather than type again.
+  const noteChoices = useMemo(() => knownNotes(bets), [bets]);
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -517,6 +521,8 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const [stake, setStake] = useState('');
   const [toWinInput, setToWinInput] = useState('');
   const [note, setNote] = useState('');
+  // A note typed and not added yet: Save adds it.
+  const [noteDraft, setNoteDraft] = useState('');
   /**
    * Which leg field the cursor is in, as `<legId>:<field>`, so only that one
    * shows its shortcuts. Cleared on focus moving elsewhere rather than on blur:
@@ -526,6 +532,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
   const monthScrollRef = useRef<ScrollView>(null);
+  const sheetScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
   const yearScrollRef = useRef<ScrollView>(null);
   const prevDayCountRef = useRef(0);
@@ -550,6 +557,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     setStake(String(bet.amount));
     setToWinInput(bet.toWin > 0 ? String(bet.toWin) : '');
     setNote(bet.note ?? '');
+    setNoteDraft('');
     if (bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0) {
       setLegs(bet.parlayLegs.map(l => ({
         id: l.id, team: l.team, betType: l.betType,
@@ -602,7 +610,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const freeAmountHint = useMemo(() => {
     if (stakeNum <= 0) return 'Enter your risk first';
     if (freeBetAmount >= stakeNum) return 'Whole stake is free';
-    return `$${(stakeNum - freeBetAmount).toFixed(2)} of your own at risk`;
+    return `$${formatNumber(stakeNum - freeBetAmount, 2)} of your own at risk`;
   }, [stakeNum, freeBetAmount]);
 
   const calculatedOdds = useMemo(() => {
@@ -637,7 +645,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
       team: primaryLeg.team || null,
       league: leagues.length > 0 ? leagues.join(', ') : null,
       sportsbook: sportsbook || null,
-      note: note || null,
+      note: notesToSave(note, noteDraft),
       isFreeBet: freeBetAmount >= stakeNum && stakeNum > 0,
       freeBetAmount,
       isParlay,
@@ -645,7 +653,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
       date: placedDate.toISOString(),
     });
     handleClose();
-  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, isFreeBet, freeBetAmount, stakeNum, placedDate, updateBet, handleClose]);
+  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, isFreeBet, freeBetAmount, stakeNum, placedDate, updateBet, handleClose]);
 
   /**
    * Moves one saved leg a single slot. Unsaved legs always sit at the end, so
@@ -880,7 +888,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={sheetScrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
             <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
               <Calendar size={18} color={Colors.textMuted} />
@@ -1056,10 +1064,21 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
             <View style={[styles.oddsDisplay, styles.fieldGap]}>
               <Text style={styles.oddsPlaceholder}>Odds</Text>
-              <Text style={styles.oddsValue}>{calculatedOdds || '—'}</Text>
+              <Text style={styles.oddsValue}>{calculatedOdds ? formatOdds(calculatedOdds) : '—'}</Text>
             </View>
 
-            <TextInput style={[styles.input, styles.fieldGap]} value={note} onChangeText={setNote} placeholder="Notes (Optional)" placeholderTextColor={Colors.placeholder} testID="note-input" />
+            <View style={styles.fieldGap}>
+              <NoteTags
+                value={note}
+                onChange={setNote}
+                draft={noteDraft}
+                onChangeDraft={setNoteDraft}
+                known={noteChoices}
+                inputStyle={styles.input}
+                placeholderTextColor={Colors.placeholder}
+                scrollRef={sheetScrollRef}
+              />
+            </View>
 
             <View style={styles.saveSection}>
               <Pressable onPress={handleSave} testID="save-edit-bet">
