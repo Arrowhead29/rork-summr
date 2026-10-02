@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
@@ -10,12 +10,13 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard from '@/components/BetCard';
-import SettleSwipe, { SwipeResult } from '@/components/SettleSwipe';
+import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
 import UndoToast from '@/components/UndoToast';
 import { exportBackup, loadReminder, snoozeReminder, ReminderState } from '@/utils/backups';
 import { exportReminderDue } from '@/utils/backupRules';
 import AnimatedNumber from '@/components/AnimatedNumber';
-import { formatCurrency, formatCurrencyAbs, formatNumber, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit } from '@/utils/calculations';
+import { formatCurrency, formatCurrencyAbs, formatNumber, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit, hasFreeStake, betLabel } from '@/utils/calculations';
+import { hasNote } from '@/utils/notes';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
@@ -420,13 +421,6 @@ const LOAD_AHEAD_SCREENS = 1.5;
 /** How long the Undo stays up after a bet's swiped. */
 const UNDO_MS = 5000;
 
-/** A bet as a few words, for the Undo: its pick, or how many legs. */
-function betLabel(bet: Bet): string {
-  const legs = bet.parlayLegs?.length ?? 0;
-  if (bet.isParlay && legs > 1) return `${legs}-leg parlay`;
-  return [bet.team ?? bet.sport, bet.betType].filter(Boolean).join(' ');
-}
-
 /**
  * One bet in the list, with its reorder arrows. Memoized, so drawing more of
  * the list — or ticking one bet to share — doesn't redraw every bet above it.
@@ -461,9 +455,12 @@ const BetRow = React.memo(function BetRow({
     <View style={styles.betRow}>
       <View style={styles.betRowInner}>
         <View style={styles.betCardWrap}>
-          {/* Open bets swipe to settle: right for Won, left for Lost. */}
+          {/* Open bets swipe to settle: right for Won, left for Lost. Settled,
+              the other way takes one back to Open and the same way again
+              pushes it. */}
           <SettleSwipe
-            enabled={bet.status === 'pending' && !reorderMode && !selectMode}
+            status={bet.status}
+            enabled={!reorderMode && !selectMode}
             onSettle={onSettle}
             testID={`settle-${bet.id}`}
           >
@@ -510,8 +507,8 @@ const BetRow = React.memo(function BetRow({
 });
 
 export default function BetsScreen() {
-  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
-  const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; n?: string }>();
+  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets, lastDeleted, dismissDeleted } = useApp();
+  const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; note?: string; stake?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -527,6 +524,10 @@ export default function BetsScreen() {
   // Set when a dashboard odds band is tapped through; shows as a dismissible chip.
   const [oddsFilter, setOddsFilter] = useState<string | null>(null);
   const [legsFilter, setLegsFilter] = useState<string | null>(null);
+  // A note tapped through from Stats: the bets tagged with it.
+  const [noteFilter, setNoteFilter] = useState<string | null>(null);
+  // Free bets (any of the stake free), or cash ones, from Stats.
+  const [stakeFilter, setStakeFilter] = useState<'free' | 'cash' | null>(null);
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -622,6 +623,8 @@ export default function BetsScreen() {
     // visible stall once the history is long.
     setDateFilter('today');
     setSportFilter(null);
+    setNoteFilter(null);
+    setStakeFilter(null);
   }, [params.date, params.n]);
 
   // A category tapped in a dashboard breakdown is an all-time question, so this
@@ -633,7 +636,9 @@ export default function BetsScreen() {
     const book = typeof params.sportsbook === 'string' ? params.sportsbook : null;
     const odds = typeof params.odds === 'string' ? params.odds : null;
     const legs = typeof params.legs === 'string' ? params.legs : null;
-    if (!league && !sport && !book && !odds && !legs) return;
+    const note = typeof params.note === 'string' ? params.note : null;
+    const stake = params.stake === 'free' || params.stake === 'cash' ? params.stake : null;
+    if (!league && !sport && !book && !odds && !legs && !note && !stake) return;
     setSpecificDate(null);
     setStatusFilter('all');
     setDateFilter('all');
@@ -642,7 +647,9 @@ export default function BetsScreen() {
     setSportFilter(sport);
     setOddsFilter(odds);
     setLegsFilter(legs);
-  }, [params.league, params.sport, params.sportsbook, params.odds, params.legs, params.n]);
+    setNoteFilter(note);
+    setStakeFilter(stake);
+  }, [params.league, params.sport, params.sportsbook, params.odds, params.legs, params.note, params.stake, params.n]);
 
   const matchesSelectedDates = useCallback((b: Bet) => {
     if (specificDate) return toLocalDayKey(b.date) === specificDate;
@@ -697,6 +704,12 @@ export default function BetsScreen() {
     if (legsFilter) {
       list = list.filter(b => legCountLabel(b) === legsFilter);
     }
+    if (noteFilter) {
+      list = list.filter(b => hasNote(b.note, noteFilter));
+    }
+    if (stakeFilter) {
+      list = list.filter(b => hasFreeStake(b) === (stakeFilter === 'free'));
+    }
     if (staleOnly) {
       const todayKey = toLocalDayKey(new Date().toISOString());
       list = list.filter(b => isStaleOpen(b, todayKey));
@@ -715,7 +728,7 @@ export default function BetsScreen() {
       return dayB - dayA;
     });
     return list;
-  }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly, isStaleOpen, trimmedQuery, betHaystack]);
+  }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, noteFilter, stakeFilter, staleOnly, isStaleOpen, trimmedQuery, betHaystack]);
 
   const staleOpenBets = useMemo(() => {
     const todayKey = toLocalDayKey(new Date().toISOString());
@@ -730,6 +743,8 @@ export default function BetsScreen() {
     setSportFilter(null);
     setOddsFilter(null);
     setLegsFilter(null);
+    setNoteFilter(null);
+    setStakeFilter(null);
     setLeagueFilter('all');
     setSportsbookFilter('all');
     // Not a status filter: the set includes settled parlays with an open leg,
@@ -759,7 +774,7 @@ export default function BetsScreen() {
   // another page each time the list nears its end — so "All" doesn't draw
   // every bet ever logged at once. Whole days only, so a day being reordered
   // is always all there. A new filter or search starts again from the top.
-  const listKey = JSON.stringify([statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly, trimmedQuery]);
+  const listKey = JSON.stringify([statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, noteFilter, stakeFilter, staleOnly, trimmedQuery]);
   const [shown, setShown] = useState({ key: listKey, count: PAGE_SIZE });
   // Read as a first page the moment the filters change; then made so, so that
   // going back to an earlier filter starts from its top too.
@@ -865,9 +880,10 @@ export default function BetsScreen() {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode, selectMode]);
 
-  // Swiping an open bet settles it: right for Won, left for Lost. Only its
-  // result changes — a parlay's legs are left as they are, since a promo can
-  // pay out with a leg lost.
+  // Swiping a bet: an open one settles, right for Won and left for Lost; a
+  // settled one goes back to Open the other way, or to a Push the same way
+  // again. Only its result changes — a parlay's legs are left as they are,
+  // since a promo can pay out with a leg lost.
   // The last one swiped, for a few seconds, so a slip of the thumb can be taken back.
   const [lastSwiped, setLastSwiped] = useState<{ before: Bet; result: SwipeResult; at: number } | null>(null);
   const handleSettleBet = useCallback((bet: Bet, result: SwipeResult) => {
@@ -875,17 +891,26 @@ export default function BetsScreen() {
     const at = new Date().toISOString();
     let before: Bet | null = null;
     editBets(current => current.map(b => {
-      if (b.id !== bet.id || b.status !== 'pending') return b;
+      // Only while it still reads as it did when swiped.
+      if (b.id !== bet.id || b.status !== bet.status) return b;
       before = b;
       const settled: Bet = { ...b, status: result, updatedAt: at };
       return { ...settled, profit: calculateProfit(settled) };
     }))
       .then(() => {
         const was: Bet | null = before;
-        if (was) setLastSwiped({ before: was, result, at: Date.now() });
+        if (!was) return;
+        setLastSwiped({ before: was, result, at: Date.now() });
+        // One Undo at a time, the newest: a delete's goes.
+        dismissDeleted();
       })
       .catch(e => console.error('[Bets] settle failed', e));
-  }, [editBets]);
+  }, [editBets, dismissDeleted]);
+
+  // …and a bet deleted since takes the place of the swipe's.
+  useEffect(() => {
+    if (lastDeleted) setLastSwiped(null);
+  }, [lastDeleted]);
 
   useEffect(() => {
     if (!lastSwiped) return;
@@ -998,6 +1023,16 @@ export default function BetsScreen() {
     setLegsFilter(null);
   }, []);
 
+  const clearNoteFilter = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setNoteFilter(null);
+  }, []);
+
+  const clearStakeFilter = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setStakeFilter(null);
+  }, []);
+
   const clearStaleOnly = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStaleOnly(false);
@@ -1060,9 +1095,11 @@ export default function BetsScreen() {
     if (sportFilter) count++;
     if (oddsFilter) count++;
     if (legsFilter) count++;
+    if (noteFilter) count++;
+    if (stakeFilter) count++;
     if (staleOnly) count++;
     return count;
-  }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, staleOnly]);
+  }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, noteFilter, stakeFilter, staleOnly]);
 
   const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
   const displayedPeriodProfit = (!specificDate && dateFilter === 'all') ? cardStats.todayProfit : cardStats.periodProfit;
@@ -1073,11 +1110,13 @@ export default function BetsScreen() {
     updateSettings({ privacyMode: !settings.privacyMode });
   };
 
+  // What the last swipe made the bet, for its Undo: "Marked Pushed".
+  const swiped = lastSwiped ? RESULT_LOOKS[lastSwiped.result] : null;
+
   // Privacy off: the toggle rides on the card, where it has always been.
   // Privacy on: the card is gone, so it falls back to the toolbar row, sized
-  // like the other toolbar icons. Each shows what tapping it turns on — the
-  // struck-through eye hides amounts, the open eye shows them — and the
-  // toolbar's is teal, as every mode that's on is.
+  // like the other toolbar icons. Always the eye — grey while off, teal while
+  // on, as every mode that's on is.
   // Only one of the two is ever mounted, so each renders a fixed icon.
   const cardPrivacyToggle = (
     <Pressable
@@ -1088,7 +1127,7 @@ export default function BetsScreen() {
       accessibilityRole="button"
       accessibilityLabel="Hide amounts"
     >
-      <EyeOff size={20} color="#888888" />
+      <Eye size={20} color="#888888" />
     </Pressable>
   );
 
@@ -1311,7 +1350,7 @@ export default function BetsScreen() {
               </View>
             )}
 
-            {(specificDate || sportFilter || oddsFilter || legsFilter || staleOnly) && (
+            {(specificDate || sportFilter || oddsFilter || legsFilter || noteFilter || stakeFilter || staleOnly) && (
               <View style={styles.activeChipsRow}>
                 {specificDate && (
                   <Pressable style={styles.dayChip} onPress={clearSpecificDate} testID="clear-day-filter">
@@ -1334,6 +1373,18 @@ export default function BetsScreen() {
                 {legsFilter && (
                   <Pressable style={styles.dayChip} onPress={clearLegsFilter} testID="clear-legs-filter">
                     <Text style={styles.dayChipText}>{legsFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {noteFilter && (
+                  <Pressable style={styles.dayChip} onPress={clearNoteFilter} testID="clear-note-filter">
+                    <Text style={styles.dayChipText}>{noteFilter}</Text>
+                    <X size={13} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {stakeFilter && (
+                  <Pressable style={styles.dayChip} onPress={clearStakeFilter} testID="clear-stake-filter">
+                    <Text style={styles.dayChipText}>{stakeFilter === 'free' ? 'Free Bets' : 'Cash Bets'}</Text>
                     <X size={13} color={Colors.textSecondary} />
                   </Pressable>
                 )}
@@ -1471,13 +1522,11 @@ export default function BetsScreen() {
             )}
           </ScrollView>
 
-          {lastSwiped && !selectMode && (
+          {lastSwiped && swiped && !selectMode && (
             <UndoToast
               key={lastSwiped.at}
-              icon={lastSwiped.result === 'win'
-                ? <Check size={16} color={Colors.win} strokeWidth={3} />
-                : <X size={16} color={Colors.loss} strokeWidth={3} />}
-              text={`Marked ${lastSwiped.result === 'win' ? 'Won' : 'Lost'} · ${betLabel(lastSwiped.before)}`}
+              icon={<swiped.Icon size={16} color={resultColor(Colors, lastSwiped.result)} strokeWidth={3} />}
+              text={`Marked ${swiped.word} · ${betLabel(lastSwiped.before)}`}
               onUndo={undoSwipe}
               testID="settle-undo-bar"
               undoTestID="settle-undo"

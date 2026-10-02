@@ -44,12 +44,14 @@ type PromoSwipe = 'save' | 'unsave' | 'clear';
 interface PromoCardProps {
   promo: Promo;
   onPress: (promo: Promo) => void;
+  /** Press and hold: reorder mode on, or off again. */
+  onLongPress: () => void;
   reorderMode?: boolean;
   isNew?: boolean;
   staggerDelay?: number;
 }
 
-function PromoCard({ promo, onPress, reorderMode = false, isNew = false, staggerDelay = 0 }: PromoCardProps) {
+function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = false, staggerDelay = 0 }: PromoCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -101,10 +103,6 @@ function PromoCard({ promo, onPress, reorderMode = false, isNew = false, stagger
     onPress(promo);
   }, [onPress, promo]);
 
-  const handleLongPress = useCallback(() => {
-    onPress(promo);
-  }, [onPress, promo]);
-
   const handlePressOut = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
@@ -122,22 +120,29 @@ function PromoCard({ promo, onPress, reorderMode = false, isNew = false, stagger
         { scale: isNew ? entranceScale : scaleAnim },
       ],
     }}>
+      {/* As on Bets: a tap opens the promo, and pressing and holding turns
+          reorder mode on — and, while it's on, off again; a tap then does
+          nothing, so it can't open the edit sheet over the arrows. */}
       <Pressable
         style={styles.promoCard}
-        // While the arrows are up a tap belongs to reordering, not to opening
-        // the edit sheet on top of it.
-        onPressIn={reorderMode ? undefined : handlePressIn}
-        onPressOut={reorderMode ? undefined : handlePressOut}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         onPress={reorderMode ? undefined : handlePress}
-        onLongPress={reorderMode ? undefined : handleLongPress}
-        delayLongPress={350}
+        onLongPress={onLongPress}
+        delayLongPress={500}
+        testID={`promo-card-${promo.id}`}
       >
         <View style={styles.promoCardTop}>
           <View style={styles.promoTitle}>
             <Text style={styles.promoSportsbook} numberOfLines={1}>{promo.sportsbook}</Text>
+            {promo.free && (
+              <View style={[styles.tag, styles.freeTag]} testID={`promo-free-${promo.id}`}>
+                <Text style={styles.tagText}>FREE</Text>
+              </View>
+            )}
             {promo.live && (
-              <View style={styles.liveBadge} testID={`promo-live-${promo.id}`}>
-                <Text style={styles.liveBadgeText}>LIVE</Text>
+              <View style={[styles.tag, styles.liveTag]} testID={`promo-live-${promo.id}`}>
+                <Text style={styles.tagText}>LIVE</Text>
               </View>
             )}
           </View>
@@ -301,14 +306,19 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 15,
       fontWeight: '700' as const,
     },
-    // As a free bet's FREE tag on a bet card.
-    liveBadge: {
-      backgroundColor: C.gradientFuschia,
+    // Tags as on a bet card: FREE in our red, LIVE in our orange.
+    tag: {
       paddingHorizontal: 5,
       paddingVertical: 1,
       borderRadius: 4,
     },
-    liveBadgeText: {
+    freeTag: {
+      backgroundColor: C.gradientFuschia,
+    },
+    liveTag: {
+      backgroundColor: C.gradientOrange,
+    },
+    tagText: {
       color: C.background,
       fontSize: 9,
       fontWeight: '700' as const,
@@ -390,7 +400,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromosScreen() {
-  const { promos, settings, deletePromo, updatePromo, reorderPromos } = useApp();
+  const { promos, settings, deletePromo, updatePromo, reorderPromos, dismissDeleted } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -520,7 +530,9 @@ export default function PromosScreen() {
     // Saved or not from here on; a promo once marked used is just one or the other now.
     else updatePromo(promo.id, { saved: action === 'save', used: undefined });
     setLastSwiped({ promo, index, action, at: Date.now() });
-  }, [promos, deletePromo, updatePromo]);
+    // One Undo at a time, the newest: a deleted bet's goes.
+    dismissDeleted();
+  }, [promos, deletePromo, updatePromo, dismissDeleted]);
 
   useEffect(() => {
     if (!lastSwiped) return;
@@ -583,6 +595,12 @@ export default function PromosScreen() {
 
   const toggleReorderMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setReorderMode(prev => !prev);
+  }, []);
+
+  // Press and hold a promo, as on Bets: reorder mode on, or off again.
+  const handlePromoLongPress = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setReorderMode(prev => !prev);
   }, []);
 
@@ -738,6 +756,7 @@ export default function PromosScreen() {
                         <PromoCard
                           promo={item}
                           onPress={handleEditPromo}
+                          onLongPress={handlePromoLongPress}
                           reorderMode={reorderMode}
                           isNew={newPromoId === item.id}
                           staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}

@@ -8,6 +8,7 @@ import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
+import DeleteUndo from '@/components/DeleteUndo';
 import { maybeDailyBackup } from '@/utils/backups';
 
 function AddButton() {
@@ -59,8 +60,9 @@ function TabLayoutInner() {
   const hasInitialized = useRef(false);
   const C = useColors();
 
-  // Long-pressing a day in the dashboard calendar asks for the add-bet sheet
-  // pre-dated to that day; the sheet lives here, so open it when one arrives.
+  // Long-pressing a day in the calendar asks for the add-bet sheet dated that
+  // day, and a promo's Bet It for one filled in from the promo; the sheet
+  // lives here, so open it when one arrives.
   useEffect(() => {
     if (addBetRequest) setShowAddBet(true);
   }, [addBetRequest]);
@@ -170,7 +172,8 @@ function TabLayoutInner() {
           }}
         />
       </Tabs>
-      <AddBetSheet visible={showAddBet} initialDate={addBetRequest} onClose={handleCloseAddBet} />
+      <DeleteUndo />
+      <AddBetSheet visible={showAddBet} draft={addBetRequest} onClose={handleCloseAddBet} />
       <PromoSheet
         visible={showAddPromo}
         editingPromo={null}

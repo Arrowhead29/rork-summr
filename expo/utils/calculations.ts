@@ -28,6 +28,16 @@ export function realStake(bet: Partial<Bet>): number {
   return Math.max(0, amount - Math.max(0, Math.min(free, amount)));
 }
 
+/** The free part of a bet's stake — a free or bonus bet — never more than the stake. */
+export function freeStake(bet: Partial<Bet>): number {
+  return Math.max(0, (bet.amount ?? 0) - realStake(bet));
+}
+
+/** Whether any of a bet's stake was free. */
+export function hasFreeStake(bet: Partial<Bet>): boolean {
+  return freeStake(bet) > 0;
+}
+
 export function calculateProfit(bet: Partial<Bet>): number {
   const { status = 'pending', toWin = 0 } = bet;
 
@@ -57,6 +67,17 @@ export function calculateROI(bets: Bet[]): number {
 
   const totalProfit = settledBets.reduce((sum, b) => sum + b.profit, 0);
   return (totalProfit / totalRealStake) * 100;
+}
+
+/**
+ * What free bets were turned into: the settled net as a share of the free money
+ * staked. A $10 free bet that won $8 kept 80%; one that lost kept nothing.
+ */
+export function calculateKept(bets: Bet[]): number {
+  const settled = bets.filter(b => b.status !== 'pending');
+  const free = settled.reduce((sum, b) => sum + freeStake(b), 0);
+  if (free === 0) return 0;
+  return (settled.reduce((sum, b) => sum + b.profit, 0) / free) * 100;
 }
 
 export function calculateWinRate(bets: Bet[]): number {
@@ -185,23 +206,35 @@ export interface DistributionSlice {
 }
 
 /**
+ * A bet's category for a breakdown: one, or several — a bet with two notes is
+ * in both — or none, and it's left out.
+ */
+export type CategoryPick = (b: Bet) => string | readonly string[];
+
+function categoriesOf(pick: CategoryPick, b: Bet): readonly string[] {
+  const picked = pick(b);
+  return typeof picked === 'string' ? [picked || 'Other'] : picked;
+}
+
+/**
  * Per-category activity for the distribution donuts. Unlike getBreakdown this
  * counts pending bets too — the question is where the action goes, not how it
  * settled — so `staked` is money currently at risk and `profit` only reflects
  * the bets that have actually resolved.
  */
-export function getDistribution(bets: Bet[], pick: (b: Bet) => string): DistributionSlice[] {
+export function getDistribution(bets: Bet[], pick: CategoryPick, stakeOf: (b: Bet) => number = realStake): DistributionSlice[] {
   const map = new Map<string, DistributionSlice>();
   bets.forEach(b => {
-    const label = pick(b) || 'Other';
-    let slice = map.get(label);
-    if (!slice) {
-      slice = { label, count: 0, staked: 0, profit: 0 };
-      map.set(label, slice);
-    }
-    slice.count += 1;
-    slice.staked += realStake(b);
-    if (b.status !== 'pending') slice.profit += b.profit;
+    categoriesOf(pick, b).forEach(label => {
+      let slice = map.get(label);
+      if (!slice) {
+        slice = { label, count: 0, staked: 0, profit: 0 };
+        map.set(label, slice);
+      }
+      slice.count += 1;
+      slice.staked += stakeOf(b);
+      if (b.status !== 'pending') slice.profit += b.profit;
+    });
   });
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
 }
@@ -219,25 +252,27 @@ export interface BreakdownStat {
 /**
  * Per-category totals for the breakdown charts: profit plus the record, count
  * and stake behind it, so a bar can explain itself when tapped. Staked counts
- * only money actually at risk, so a free or bonus portion never inflates it.
+ * only money actually at risk, so a free or bonus portion never inflates it —
+ * unless it's free bets being added up, and the free money is what's counted.
  */
-export function getBreakdown(bets: Bet[], pick: (b: Bet) => string): BreakdownStat[] {
+export function getBreakdown(bets: Bet[], pick: CategoryPick, stakeOf: (b: Bet) => number = realStake): BreakdownStat[] {
   const map = new Map<string, BreakdownStat>();
   bets
     .filter(b => b.status !== 'pending')
     .forEach(b => {
-      const key = pick(b) || 'Other';
-      let stat = map.get(key);
-      if (!stat) {
-        stat = { key, profit: 0, wins: 0, losses: 0, pushes: 0, settled: 0, staked: 0 };
-        map.set(key, stat);
-      }
-      stat.profit += b.profit;
-      stat.settled += 1;
-      stat.staked += realStake(b);
-      if (b.status === 'win') stat.wins += 1;
-      else if (b.status === 'loss') stat.losses += 1;
-      else stat.pushes += 1;
+      categoriesOf(pick, b).forEach(key => {
+        let stat = map.get(key);
+        if (!stat) {
+          stat = { key, profit: 0, wins: 0, losses: 0, pushes: 0, settled: 0, staked: 0 };
+          map.set(key, stat);
+        }
+        stat.profit += b.profit;
+        stat.settled += 1;
+        stat.staked += stakeOf(b);
+        if (b.status === 'win') stat.wins += 1;
+        else if (b.status === 'loss') stat.losses += 1;
+        else stat.pushes += 1;
+      });
     });
   return Array.from(map.values()).sort((a, b) => b.profit - a.profit);
 }
@@ -326,6 +361,13 @@ export function calculateOddsFromStakeAndToWin(stake: number, toWin: number): st
   // num / den to the nearest whole number, a half going up.
   const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
   return w >= s ? `+${halfUp(w * 100, s)}` : `-${halfUp(s * 100, w)}`;
+}
+
+/** A bet in a few words, for an Undo: its pick, or how many legs. */
+export function betLabel(bet: Pick<Bet, 'team' | 'sport' | 'betType' | 'isParlay' | 'parlayLegs'>): string {
+  const legs = bet.parlayLegs?.length ?? 0;
+  if (bet.isParlay && legs > 1) return `${legs}-leg parlay`;
+  return [bet.team ?? bet.sport, bet.betType].filter(Boolean).join(' ');
 }
 
 export function generateId(): string {

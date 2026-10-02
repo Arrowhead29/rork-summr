@@ -13,6 +13,7 @@ import { splitNotes } from '@/utils/notes';
 import EditBetSheet from '@/components/EditBetSheet';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import AnimatedNumber from '@/components/AnimatedNumber';
+import { SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 
 function makeDetailStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -278,14 +279,26 @@ export default function BetDetailScreen() {
     ]).start();
   }, [slideAnim, backdropAnim]);
 
-  const handleClose = () => {
+  // Once it's closing it's closing: a second tap mustn't go back twice.
+  const closing = useRef(false);
+
+  /** Slides the sheet away, then does `after`, if anything, and goes back. */
+  const closeThen = (after?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
     Animated.parallel([
       Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
       Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
     ]).start(() => {
+      after?.();
       router.back();
     });
   };
+
+  const handleClose = () => closeThen();
+
+  // Pulled down, by its top or past the top of what's in it, it closes as the X closes it.
+  const sheetDrag = useSheetDrag(slideAnim, handleClose, 'detail-drag');
 
   if (!bet) {
     return (
@@ -294,10 +307,12 @@ export default function BetDetailScreen() {
           <Pressable style={styles.backdropPress} onPress={handleClose} />
         </Animated.View>
         <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-          <View style={styles.handleBar} />
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>Bet not found</Text>
-          </View>
+          <SheetGrab gesture={sheetDrag}>
+            <View style={styles.handleBar} />
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>Bet not found</Text>
+            </View>
+          </SheetGrab>
         </Animated.View>
       </View>
     );
@@ -305,19 +320,11 @@ export default function BetDetailScreen() {
 
   const notes = splitNotes(bet.note);
 
+  // No "are you sure": it goes as the sheet does, and an Undo brings it back.
   const handleDelete = () => {
-    Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          deleteBet(bet.id);
-          router.back();
-        },
-      },
-    ]);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const deleting = bet.id;
+    closeThen(() => deleteBet(deleting));
   };
 
   const handleDuplicate = () => {
@@ -347,44 +354,50 @@ export default function BetDetailScreen() {
       </Animated.View>
 
       <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-        <View style={styles.handleBar} />
+        <SheetGrab gesture={sheetDrag}>
+          <View style={styles.handleBar} />
 
-        <View style={styles.sheetHeader}>
-          <View style={styles.headerLeft}>
-            <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
-              <Trash2 size={20} color={Colors.loss} />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setEditSheetBetId(bet.id);
-              }}
-              style={styles.editIconBtn}
-              testID="edit-bet-icon"
-            >
-              <Pencil size={20} color="#F47B20" />
-            </Pressable>
-            <Pressable onPress={handleDuplicate} style={styles.copyIconBtn} testID="duplicate-bet" hitSlop={4}>
-              <Copy size={20} color={Colors.gradientTeal} />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShareOpen(true);
-              }}
-              style={styles.copyIconBtn}
-              testID="share-bet"
-              hitSlop={4}
-            >
-              <Share2 size={20} color={Colors.textSecondary} />
+          <View style={styles.sheetHeader}>
+            <View style={styles.headerLeft}>
+              <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
+                <Trash2 size={20} color={Colors.loss} />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setEditSheetBetId(bet.id);
+                }}
+                style={styles.editIconBtn}
+                testID="edit-bet-icon"
+              >
+                <Pencil size={20} color="#F47B20" />
+              </Pressable>
+              <Pressable onPress={handleDuplicate} style={styles.copyIconBtn} testID="duplicate-bet" hitSlop={4}>
+                <Copy size={20} color={Colors.gradientTeal} />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShareOpen(true);
+                }}
+                style={styles.copyIconBtn}
+                testID="share-bet"
+                hitSlop={4}
+              >
+                <Share2 size={20} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+            <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
+              <X size={20} color={Colors.textMuted} />
             </Pressable>
           </View>
-          <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
-            <X size={20} color={Colors.textMuted} />
-          </Pressable>
-        </View>
+        </SheetGrab>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
+        >
 
           <View style={styles.statusRow}>
             {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((s) => {

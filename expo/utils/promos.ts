@@ -1,4 +1,4 @@
-import type { Promo } from '@/types/bet';
+import type { BetDraft, Promo } from '@/types/bet';
 import { formatFigure } from '@/utils/calculations';
 
 /**
@@ -13,6 +13,19 @@ export function isSavedPromo(promo: Promo): boolean {
 /** A promo in a few words, for an Undo: "DraftKings 30%". */
 export function promoLabel(promo: Promo): string {
   return promo.percentage > 0 ? `${promo.sportsbook} ${formatFigure(promo.percentage)}%` : promo.sportsbook;
+}
+
+/**
+ * A bet started from a promo: its book and leagues, its boost as a note —
+ * "30% Boost" — and a free bet if it's a free one.
+ */
+export function promoDraft(promo: Pick<Promo, 'sportsbook' | 'leagues' | 'percentage' | 'free'>): BetDraft {
+  return {
+    sportsbook: promo.sportsbook,
+    leagues: [...promo.leagues],
+    note: promo.percentage > 0 ? `${formatFigure(promo.percentage)}% Boost` : undefined,
+    free: !!promo.free,
+  };
 }
 
 /** Back where it was in the list, after a clear is undone. */

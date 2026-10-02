@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { X, Share2, EyeOff } from 'lucide-react-native';
+import { X, Share2, Eye } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -491,7 +491,8 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
   }, []);
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    // A page sheet: swiped down to close, as iOS sheets are.
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <View style={styles.root}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{bets.length === 1 ? 'Share Bet' : 'Share Bets'}</Text>
@@ -502,7 +503,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
 
         <View style={styles.privacyRow}>
           <View style={styles.privacyRowLeft}>
-            <EyeOff size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
+            <Eye size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
             <Text style={[styles.privacyRowLabel, privacyMode && { color: Colors.gradientTeal }]}>Privacy Mode</Text>
           </View>
           <Switch

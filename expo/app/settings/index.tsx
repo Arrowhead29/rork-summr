@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, Modal, ActivityIndicator, TextInput, Animated } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -23,6 +23,7 @@ import { betsToCSV } from '@/utils/csvImport';
 import { formatNumber } from '@/utils/calculations';
 import { createBackup, exportBackup } from '@/utils/backups';
 import { BackupData, backupWhen, readBackupData } from '@/utils/backupRules';
+import { ModalSheet } from '@/components/SheetDrag';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -155,6 +156,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       padding: 20,
       paddingBottom: 40,
       maxHeight: '90%',
+    },
+    // What the sheet's pulled down by, as on the other sheets.
+    modalHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: C.textMuted,
+      alignSelf: 'center',
+      marginTop: -10,
+      marginBottom: 12,
     },
     modalHeader: {
       flexDirection: 'row',
@@ -931,60 +942,60 @@ export default function SettingsScreen() {
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      <Modal
+      <ModalSheet
         visible={showImportModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowImportModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        onClose={() => setShowImportModal(false)}
+        overlayStyle={styles.modalOverlay}
+        contentStyle={styles.modalContent}
+        header={(
+          <>
+            <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Import Bets</Text>
               <Pressable onPress={() => setShowImportModal(false)} style={styles.modalCloseBtn} hitSlop={12}>
                 <X size={20} color={Colors.textMuted} />
               </Pressable>
             </View>
+          </>
+        )}
+      >
+        <Text style={styles.importHint}>
+          Select a JSON file exported from this app, or a CSV with a header row
+        </Text>
 
-            <Text style={styles.importHint}>
-              Select a JSON file exported from this app, or a CSV with a header row
+        <Pressable style={styles.filePicker} onPress={handlePickFile} disabled={isPickingFile} testID="file-picker-btn">
+          {isPickingFile ? (
+            <ActivityIndicator size="small" color={Colors.gradientTeal} />
+          ) : selectedFileName ? (
+            <CheckCircle size={20} color={Colors.win} />
+          ) : (
+            <FolderOpen size={20} color={Colors.gradientTeal} />
+          )}
+          <View style={styles.filePickerTextContainer}>
+            <Text style={styles.filePickerLabel}>
+              {isPickingFile ? 'Opening picker...' : selectedFileName ? 'File selected' : 'Choose file from device'}
             </Text>
-
-            <Pressable style={styles.filePicker} onPress={handlePickFile} disabled={isPickingFile} testID="file-picker-btn">
-              {isPickingFile ? (
-                <ActivityIndicator size="small" color={Colors.gradientTeal} />
-              ) : selectedFileName ? (
-                <CheckCircle size={20} color={Colors.win} />
-              ) : (
-                <FolderOpen size={20} color={Colors.gradientTeal} />
-              )}
-              <View style={styles.filePickerTextContainer}>
-                <Text style={styles.filePickerLabel}>
-                  {isPickingFile ? 'Opening picker...' : selectedFileName ? 'File selected' : 'Choose file from device'}
-                </Text>
-                {selectedFileName && (
-                  <Text style={styles.filePickerName} numberOfLines={1}>{selectedFileName}</Text>
-                )}
-              </View>
-              {selectedFileName && !isPickingFile && (
-                <Pressable hitSlop={12} onPress={() => { setImportText(''); setSelectedFileName(null); }}>
-                  <X size={16} color={Colors.textMuted} />
-                </Pressable>
-              )}
-            </Pressable>
-
-            <Pressable
-              style={[styles.importBtn, !importText.trim() && styles.importBtnDisabled]}
-              onPress={handleImport}
-              disabled={!importText.trim()}
-              testID="import-submit-btn"
-            >
-              <Upload size={18} color={Colors.white} />
-              <Text style={styles.importBtnText}>Import Bets</Text>
-            </Pressable>
+            {selectedFileName && (
+              <Text style={styles.filePickerName} numberOfLines={1}>{selectedFileName}</Text>
+            )}
           </View>
-        </View>
-      </Modal>
+          {selectedFileName && !isPickingFile && (
+            <Pressable hitSlop={12} onPress={() => { setImportText(''); setSelectedFileName(null); }}>
+              <X size={16} color={Colors.textMuted} />
+            </Pressable>
+          )}
+        </Pressable>
+
+        <Pressable
+          style={[styles.importBtn, !importText.trim() && styles.importBtnDisabled]}
+          onPress={handleImport}
+          disabled={!importText.trim()}
+          testID="import-submit-btn"
+        >
+          <Upload size={18} color={Colors.white} />
+          <Text style={styles.importBtnText}>Import Bets</Text>
+        </Pressable>
+      </ModalSheet>
 
       <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
     </View>

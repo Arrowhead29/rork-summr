@@ -23,13 +23,18 @@ import {
   parseLocalDayKey,
   calculateTotalProfit,
   calculateROI,
+  calculateKept,
   calculateWinRate,
   realStake,
+  freeStake,
+  hasFreeStake,
+  CategoryPick,
   formatCurrency,
   formatNumber,
   formatUnits,
 } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
+import { noteSpeller, splitNotes } from '@/utils/notes';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = SCREEN_W - 32;
@@ -41,17 +46,19 @@ const BAR_CHART_H = 230;
  * buckets a bet, and its key doubles as the param the Bets tab filters on, so
  * the chart and the tap-through can never disagree about what a category means.
  */
-type DimensionKey = 'league' | 'sport' | 'sportsbook' | 'odds' | 'legs';
+type DimensionKey = 'league' | 'sport' | 'sportsbook' | 'note' | 'odds' | 'legs';
 
+/** A bet with two notes counts under each; one with none, under neither. */
 const DIMENSIONS: {
   key: DimensionKey;
   label: string;
   noun: string;
-  pick: (b: Bet) => string;
+  pick: CategoryPick;
 }[] = [
   { key: 'league', label: 'League', noun: 'League', pick: b => b.league || b.sport || 'Other' },
   { key: 'sport', label: 'Sport', noun: 'Sport', pick: b => b.sport || 'Other' },
   { key: 'sportsbook', label: 'Sportsbook', noun: 'Sportsbook', pick: b => b.sportsbook || 'Other' },
+  { key: 'note', label: 'Notes', noun: 'Note', pick: b => splitNotes(b.note) },
   { key: 'odds', label: 'Odds', noun: 'Odds', pick: b => oddsBucketLabel(b.odds) },
   { key: 'legs', label: 'Legs', noun: 'Leg Count', pick: b => legCountLabel(b) },
 ];
@@ -344,8 +351,22 @@ export default function StatsScreen() {
   // moment behind the keys, so typing stays quick with the charts redrawing.
   const [noteQuery, setNoteQuery] = useState('');
   const noteFilter = useDeferredValue(noteQuery).trim().toLowerCase();
+  // Free bets on their own — what they turned into — or only the player's own money.
+  const [stakeFilter, setStakeFilter] = useState<string | null>(null);
+  // Free bets have no stake of the player's own for an ROI: what counts is how
+  // much of the free money they kept, by category as well as in all.
+  const freeOnly = stakeFilter === 'Free';
 
-  const dimension = DIMENSIONS.find(d => d.key === dimensionKey) ?? DIMENSIONS[0];
+  // Notes once any bet has one, each as most of the bets write it.
+  const dimensions = useMemo(() => {
+    const anyNotes = bets.some(b => splitNotes(b.note).length > 0);
+    const spell = noteSpeller(bets);
+    return DIMENSIONS.flatMap(d => {
+      if (d.key !== 'note') return [d];
+      return anyNotes ? [{ ...d, pick: (b: Bet) => spell(b.note) }] : [];
+    });
+  }, [bets]);
+  const dimension = dimensions.find(d => d.key === dimensionKey) ?? dimensions[0];
 
   // Options come from the bets themselves rather than from the settings lists:
   // filtering by a league you have never bet is a dead end, and one you turned
@@ -365,6 +386,9 @@ export default function StatsScreen() {
     // alphabetical, and only offer the ones actually represented.
     return [...ODDS_BUCKETS, 'Unknown'].filter(band => present.has(band));
   }, [bets]);
+  const stakeOptions = useMemo(() => (
+    bets.some(hasFreeStake) && bets.some(b => !hasFreeStake(b)) ? ['Free', 'Cash'] : []
+  ), [bets]);
 
   const filteredBets = useMemo(() => {
     let list = bets;
@@ -374,13 +398,14 @@ export default function StatsScreen() {
     if (bookFilter) list = list.filter(b => (b.sportsbook || 'Other') === bookFilter);
     if (oddsFilter) list = list.filter(b => oddsBucketLabel(b.odds) === oddsFilter);
     if (noteFilter) list = list.filter(b => (b.note ?? '').toLowerCase().includes(noteFilter));
+    if (stakeFilter) list = list.filter(b => hasFreeStake(b) === (stakeFilter === 'Free'));
     return list;
-  }, [bets, dateFilter, leagueFilter, sportFilter, bookFilter, oddsFilter, noteFilter]);
+  }, [bets, dateFilter, leagueFilter, sportFilter, bookFilter, oddsFilter, noteFilter, stakeFilter]);
 
   const activeFilterCount =
     (dateFilter !== 'all' ? 1 : 0) +
     (leagueFilter ? 1 : 0) + (sportFilter ? 1 : 0) +
-    (bookFilter ? 1 : 0) + (oddsFilter ? 1 : 0) + (noteFilter ? 1 : 0);
+    (bookFilter ? 1 : 0) + (oddsFilter ? 1 : 0) + (noteFilter ? 1 : 0) + (stakeFilter ? 1 : 0);
 
   const clearAll = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -390,6 +415,7 @@ export default function StatsScreen() {
     setBookFilter(null);
     setOddsFilter(null);
     setNoteQuery('');
+    setStakeFilter(null);
   }, []);
 
   const summary = useMemo(() => {
@@ -406,6 +432,9 @@ export default function StatsScreen() {
       winRate: calculateWinRate(filteredBets),
       count: filteredBets.length,
       avgStake: settled.length > 0 ? staked / settled.length : 0,
+      // Free bets: what the free money turned into, and how much of it there was.
+      kept: calculateKept(filteredBets),
+      freeUsed: settled.reduce((sum, b) => sum + freeStake(b), 0),
     };
   }, [filteredBets]);
 
@@ -415,7 +444,7 @@ export default function StatsScreen() {
 
   const barData = useMemo(
     () =>
-      getBreakdown(filteredBets, dimension.pick).map(s => ({
+      getBreakdown(filteredBets, dimension.pick, freeOnly ? freeStake : realStake).map(s => ({
         label: s.key,
         value: s.profit,
         wins: s.wins,
@@ -424,10 +453,13 @@ export default function StatsScreen() {
         settled: s.settled,
         staked: s.staked,
       })),
-    [filteredBets, dimension]
+    [filteredBets, dimension, freeOnly]
   );
 
-  const donutData = useMemo(() => getDistribution(filteredBets, dimension.pick), [filteredBets, dimension]);
+  const donutData = useMemo(
+    () => getDistribution(filteredBets, dimension.pick, freeOnly ? freeStake : realStake),
+    [filteredBets, dimension, freeOnly]
+  );
 
 
   const profitOverTime = useMemo(() => getProfitOverTime(filteredBets), [filteredBets]);
@@ -526,9 +558,10 @@ export default function StatsScreen() {
     if (sportFilter) params.sport = sportFilter;
     if (bookFilter) params.sportsbook = bookFilter;
     if (oddsFilter) params.odds = oddsFilter;
-    params[dimensionKey] = value;
+    if (stakeFilter) params.stake = stakeFilter.toLowerCase();
+    params[dimension.key] = value;
     router.push({ pathname: '/bets', params } as never);
-  }, [dimensionKey, leagueFilter, sportFilter, bookFilter, oddsFilter]);
+  }, [dimension.key, leagueFilter, sportFilter, bookFilter, oddsFilter, stakeFilter]);
 
   const selectDimension = useCallback((key: DimensionKey) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -614,6 +647,7 @@ export default function StatsScreen() {
   if (bookFilter) activeChips.push({ key: 'book', label: bookFilter, clear: () => setBookFilter(null) });
   if (oddsFilter) activeChips.push({ key: 'odds', label: oddsFilter, clear: () => setOddsFilter(null) });
   if (noteFilter) activeChips.push({ key: 'note', label: `Note: ${noteQuery.trim()}`, clear: () => setNoteQuery('') });
+  if (stakeFilter) activeChips.push({ key: 'stake', label: `${stakeFilter} Bets`, clear: () => setStakeFilter(null) });
 
   return (
     <View style={styles.container}>
@@ -658,6 +692,7 @@ export default function StatsScreen() {
             {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport')}
             {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book')}
             {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds')}
+            {chipRow('Stake', stakeOptions, stakeFilter, setStakeFilter, 'stats-stake')}
             <Text style={styles.filterGroupLabel}>Note</Text>
             <View style={styles.noteRow}>
               <Search size={14} color={Colors.textMuted} />
@@ -718,12 +753,21 @@ export default function StatsScreen() {
                 </Text>
               </View>
               <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>ROI</Text>
-                <Text style={[styles.metricValue, { color: summary.roi >= 0 ? Colors.win : Colors.loss }]}>
-                  {formatNumber(summary.roi, 1)}%
-                </Text>
-              </View>
+              {freeOnly ? (
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricLabel}>Kept</Text>
+                  <Text style={[styles.metricValue, { color: summary.kept >= 0 ? Colors.win : Colors.loss }]} testID="stats-kept">
+                    {formatNumber(summary.kept, 1)}%
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricLabel}>ROI</Text>
+                  <Text style={[styles.metricValue, { color: summary.roi >= 0 ? Colors.win : Colors.loss }]}>
+                    {formatNumber(summary.roi, 1)}%
+                  </Text>
+                </View>
+              )}
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>Bets</Text>
@@ -733,9 +777,9 @@ export default function StatsScreen() {
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Avg Stake</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {money(summary.avgStake)}
+                <Text style={styles.metricLabel}>{freeOnly ? 'Free Used' : 'Avg Stake'}</Text>
+                <Text style={[styles.metricValue, { color: Colors.textPrimary }]} testID="stats-stake-metric">
+                  {money(freeOnly ? summary.freeUsed : summary.avgStake)}
                 </Text>
               </View>
             </View>
@@ -747,8 +791,8 @@ export default function StatsScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.segmentRow}
         >
-          {DIMENSIONS.map(d => {
-            const selected = d.key === dimensionKey;
+          {dimensions.map(d => {
+            const selected = d.key === dimension.key;
             return (
               <Pressable
                 key={d.key}
@@ -907,13 +951,14 @@ export default function StatsScreen() {
                     chart and replays the grow-in, the way swiping the old
                     carousel did. */}
                 <BarChart
-                  key={`bar-${dimensionKey}-${activeFilterCount}-${filteredBets.length}`}
+                  key={`bar-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
                   data={barData}
                   width={CHART_W}
                   height={BAR_CHART_H}
                   trackingMode={settings.trackingMode}
                   unitSize={settings.unitSize}
                   onInspect={inspect}
+                  rateLabel={freeOnly ? 'Kept' : 'ROI'}
                 />
               </View>
             </View>
@@ -922,7 +967,7 @@ export default function StatsScreen() {
               <Text style={styles.cardTitle}>{dimension.noun} Distribution</Text>
               <View style={styles.chartCenter}>
                 <DonutChart
-                  key={`donut-${dimensionKey}-${activeFilterCount}-${filteredBets.length}`}
+                  key={`donut-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
                   data={donutData}
                   size={180}
                   trackingMode={settings.trackingMode}

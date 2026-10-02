@@ -776,7 +776,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const handleDayLongPress = useCallback((key: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const [y, m, d] = key.split('-').map(Number);
-    requestAddBet(new Date(y, m - 1, d, 12, 0, 0, 0).toISOString());
+    requestAddBet({ date: new Date(y, m - 1, d, 12, 0, 0, 0).toISOString() });
   }, [requestAddBet]);
 
   const switchView = useCallback((mode: 'month' | 'year') => {

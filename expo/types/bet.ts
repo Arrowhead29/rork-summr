@@ -61,6 +61,18 @@ export interface AppSettings {
   privacyMode: boolean;
 }
 
+/** A bet to start from: what Add Bet opens with already filled in. */
+export interface BetDraft {
+  /** Placed on this day (ISO). */
+  date?: string;
+  sportsbook?: string;
+  leagues?: string[];
+  /** Its notes to start with: "30% Boost". */
+  note?: string;
+  /** The whole stake a free bet. */
+  free?: boolean;
+}
+
 export interface Promo {
   id: string;
   /**
@@ -77,6 +89,8 @@ export interface Promo {
   used?: boolean;
   /** For a live bet: a LIVE tag on its card. */
   live?: boolean;
+  /** A free bet: a FREE tag on its card. */
+  free?: boolean;
   sportsbook: string;
   leagues: string[];
   percentage: number;

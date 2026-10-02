@@ -15,14 +15,17 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';
+import { X, ChevronDown, Check, DollarSign, Trash2, Copy, Ticket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions } from '@/constants/sports';
+import { ModalSheet, SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
+import { promoDraft } from '@/utils/promos';
 
 type PickerMode = 'sportsbook' | 'leagues' | null;
 
@@ -39,6 +42,9 @@ export interface PromoSheetProps {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
+    gestureRoot: {
+      flex: 1,
+    },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: 'rgba(0,0,0,0.6)',
@@ -115,31 +121,27 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     fieldGap: {
       marginTop: 12,
     },
-    // The Live toggle, as the Free Bet one on a bet.
-    liveRow: {
-      alignItems: 'center',
-    },
-    liveToggle: {
+    // The Free and Live toggles, as the Free Bet one on a bet.
+    tagRow: {
       flexDirection: 'row',
-      alignItems: 'center',
+      justifyContent: 'center',
       gap: 8,
+    },
+    tagToggle: {
       backgroundColor: C.inputBg,
-      alignSelf: 'center',
       paddingHorizontal: 16,
       paddingVertical: 10,
       borderRadius: 10,
-      borderWidth: 1.5,
-      borderColor: 'transparent',
     },
-    liveToggleActive: {
+    tagToggleActive: {
       backgroundColor: 'rgba(255, 217, 61, 0.1)',
     },
-    liveText: {
+    tagText: {
       color: C.textMuted,
       fontSize: 14,
       fontWeight: '600' as const,
     },
-    liveTextActive: {
+    tagTextActive: {
       color: C.gradientOrange,
     },
     pickerBtn: {
@@ -210,6 +212,22 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     saveSection: {
       marginTop: 24,
+    },
+    betItBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderRadius: 14,
+      paddingVertical: 13.5,
+      marginBottom: 10,
+      borderWidth: 1.5,
+      borderColor: C.gradientTeal,
+    },
+    betItText: {
+      color: C.gradientTeal,
+      fontSize: 16,
+      fontWeight: '700' as const,
     },
     saveBtn: {
       borderRadius: 14,
@@ -291,7 +309,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
-  const { addPromo, updatePromo, settings } = useApp();
+  const { addPromo, updatePromo, settings, requestAddBet } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -306,6 +324,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
   const [maxBetRaw, setMaxBetRaw] = useState('');
   const [details, setDetails] = useState('');
   const [live, setLive] = useState(false);
+  const [free, setFree] = useState(false);
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
 
   const enabledSportsbooksList = useMemo(
@@ -326,6 +345,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       setMaxBetRaw(String(editingPromo.maxBet));
       setDetails(editingPromo.details);
       setLive(!!editingPromo.live);
+      setFree(!!editingPromo.free);
     } else {
       setSportsbook('');
       setSelectedLeagues([]);
@@ -333,6 +353,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       setMaxBetRaw('');
       setDetails('');
       setLive(false);
+      setFree(false);
     }
   }, [editingPromo]);
 
@@ -351,12 +372,21 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     }
   }, [visible, screenHeight, slideAnim, backdropAnim, resetForm]);
 
-  const handleClose = useCallback(() => {
+  /** Slides the sheet away, closes it, then does `after`, if anything. */
+  const closeThen = useCallback((after?: () => void) => {
     Animated.parallel([
       Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
       Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
-    ]).start(() => onClose());
+    ]).start(() => {
+      onClose();
+      after?.();
+    });
   }, [slideAnim, backdropAnim, screenHeight, onClose]);
+
+  const handleClose = useCallback(() => closeThen(), [closeThen]);
+
+  // Pulled down, by its top or past the top of what's in it, it closes as the X closes it.
+  const sheetDrag = useSheetDrag(slideAnim, handleClose, 'promo-sheet-drag');
 
   const buildPromoData = useCallback(() => ({
     sportsbook,
@@ -365,7 +395,8 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     maxBet: maxBetRaw ? parseFloat(maxBetRaw) : 0,
     details: details.trim(),
     live,
-  }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details, live]);
+    free,
+  }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details, live, free]);
 
   const handleSave = useCallback(() => {
     if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
@@ -391,6 +422,19 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     handleClose();
   }, [sportsbook, buildPromoData, addPromo, handleClose]);
 
+  // Bet It: Add Bet, filled in from the promo — saved first, as Update would,
+  // with anything changed here. Add Bet opens once this sheet's gone.
+  const handleBetIt = useCallback(() => {
+    if (!editingPromo) return;
+    if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const promoData = buildPromoData();
+    updatePromo(editingPromo.id, promoData);
+    const draft = promoDraft(promoData);
+    closeThen(() => { setTimeout(() => requestAddBet(draft), 150); });
+  }, [editingPromo, sportsbook, buildPromoData, updatePromo, closeThen, requestAddBet]);
+
   const handleLeagueSelect = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSelectedLeagues(prev => prev.includes(league) ? prev.filter(l => l !== league) : [...prev, league]);
@@ -402,150 +446,175 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
-      <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]} />
-      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+      {/* A Modal is outside the app's own gesture root, so it has one of its own. */}
+      <GestureHandlerRootView style={styles.gestureRoot}>
+        <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
 
-      <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-          <View style={styles.handleBar} />
+        <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
+          <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+            <SheetGrab gesture={sheetDrag}>
+              <View style={styles.handleBar} />
 
-          <View style={styles.sheetHeader}>
-            {editingPromo ? (
-              <View style={styles.headerLeft}>
-                {onDelete && (
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      // Confirm first — this sits right next to Duplicate, and
-                      // the sheet closes before the delete fires, so a misplaced
-                      // tap would destroy the promo with nothing to undo it.
-                      Alert.alert(
-                        'Delete promo',
-                        'Are you sure you want to delete this promo? This cannot be undone.',
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: () => {
-                              handleClose();
-                              setTimeout(() => onDelete(editingPromo.id), 300);
-                            },
-                          },
-                        ]
-                      );
-                    }}
-                    style={styles.headerIconBtn}
-                    hitSlop={4}
-                    testID="delete-promo"
-                  >
-                    <Trash2 size={20} color={Colors.loss} />
-                  </Pressable>
-                )}
-                <Pressable
-                  onPress={handleDuplicate}
-                  style={styles.headerIconBtn}
-                  hitSlop={4}
-                  testID="duplicate-promo"
-                >
-                  <Copy size={20} color={Colors.gradientTeal} />
+              <View style={styles.sheetHeader}>
+                {editingPromo ? (
+                  <View style={styles.headerLeft}>
+                    {onDelete && (
+                      <Pressable
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          // Confirm first — this sits right next to Duplicate, and
+                          // the sheet closes before the delete fires, so a misplaced
+                          // tap would destroy the promo with nothing to undo it.
+                          Alert.alert(
+                            'Delete promo',
+                            'Are you sure you want to delete this promo? This cannot be undone.',
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Delete',
+                                style: 'destructive',
+                                onPress: () => {
+                                  handleClose();
+                                  setTimeout(() => onDelete(editingPromo.id), 300);
+                                },
+                              },
+                            ]
+                          );
+                        }}
+                        style={styles.headerIconBtn}
+                        hitSlop={4}
+                        testID="delete-promo"
+                      >
+                        <Trash2 size={20} color={Colors.loss} />
+                      </Pressable>
+                    )}
+                    <Pressable
+                      onPress={handleDuplicate}
+                      style={styles.headerIconBtn}
+                      hitSlop={4}
+                      testID="duplicate-promo"
+                    >
+                      <Copy size={20} color={Colors.gradientTeal} />
+                    </Pressable>
+                  </View>
+                ) : <View style={styles.headerLeftPlaceholder} />}
+                <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
+                <Pressable onPress={handleClose} style={styles.closeBtn}>
+                  <X size={20} color={Colors.textMuted} />
                 </Pressable>
               </View>
-            ) : <View style={styles.headerLeftPlaceholder} />}
-            <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
-            <Pressable onPress={handleClose} style={styles.closeBtn}>
-              <X size={20} color={Colors.textMuted} />
-            </Pressable>
-          </View>
+            </SheetGrab>
 
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
+            >
 
-            <View style={styles.row}>
-              <Pressable style={[styles.pickerBtn, styles.flex]} onPress={() => setActiveModal('sportsbook')}>
-                <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
+              <View style={styles.row}>
+                <Pressable style={[styles.pickerBtn, styles.flex]} onPress={() => setActiveModal('sportsbook')}>
+                  <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
+                  <ChevronDown size={18} color={Colors.textMuted} />
+                </Pressable>
+              </View>
+
+              <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')}>
+                <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
                 <ChevronDown size={18} color={Colors.textMuted} />
               </Pressable>
-            </View>
 
-            <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')}>
-              <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
-              <ChevronDown size={18} color={Colors.textMuted} />
-            </Pressable>
-
-            <View style={[styles.liveRow, styles.fieldGap]}>
-              <Pressable
-                style={[styles.liveToggle, live && styles.liveToggleActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setLive(v => !v);
-                }}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: live }}
-                testID="promo-live-toggle"
-              >
-                <Text style={[styles.liveText, live && styles.liveTextActive]}>Live</Text>
-              </Pressable>
-            </View>
-
-            <View style={[styles.row, styles.fieldGap]}>
-              <View style={[styles.inputWrapper, styles.flex]}>
-                <TextInput style={[styles.input, styles.inputWithSuffix]} value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
-                <View style={styles.inputSuffix}><Text style={styles.inputSuffixText}>%</Text></View>
-              </View>
-              <View style={[styles.inputWrapper, styles.flex]}>
-                <View style={styles.inputPrefix}><DollarSign size={15} color={Colors.textMuted} /></View>
-                <TextInput style={[styles.input, styles.inputWithPrefix]} value={maxBetRaw} onChangeText={v => setMaxBetRaw(parseCurrencyInput(v))} placeholder="Max Bet" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
-              </View>
-            </View>
-
-            <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
-
-            <View style={styles.saveSection}>
-              <Pressable onPress={handleSave}>
-                <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                  <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
-                </LinearGradient>
-              </Pressable>
-            </View>
-          </ScrollView>
-        </Animated.View>
-      </KeyboardAvoidingView>
-
-      <Modal visible={activeModal !== null} transparent animationType="slide" onRequestClose={() => setActiveModal(null)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setActiveModal(null)}>
-          <Pressable style={styles.modalContent} onPress={() => {}}>
-            <View style={styles.modalHandle} />
-            <View style={styles.modalTitleRow}>
-              <Text style={styles.modalTitle}>{activeModal === 'sportsbook' ? 'Sportsbook' : 'Leagues'}</Text>
-              <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
-                <Text style={styles.modalDoneText}>Done</Text>
-              </Pressable>
-            </View>
-            <FlatList
-              data={activeModal === 'sportsbook' ? enabledSportsbooksList : (enabledLeaguesList as unknown as string[])}
-              keyExtractor={item => item}
-              renderItem={({ item }) => {
-                const isSelected = activeModal === 'sportsbook' ? sportsbook === item : selectedLeagues.includes(item);
-                return (
+              <View style={[styles.tagRow, styles.fieldGap]}>
+                {([['Free', free, setFree, 'promo-free-toggle'], ['Live', live, setLive, 'promo-live-toggle']] as const).map(([label, on, set, testID]) => (
                   <Pressable
-                    style={[styles.modalOption, isSelected && styles.modalOptionSelected]}
+                    key={label}
+                    style={[styles.tagToggle, on && styles.tagToggleActive]}
                     onPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      if (activeModal === 'sportsbook') { setSportsbook(item); setActiveModal(null); }
-                      else handleLeagueSelect(item);
+                      set(v => !v);
                     }}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: on }}
+                    testID={testID}
                   >
-                    <Text style={[styles.modalOptionText, isSelected && styles.modalOptionTextSelected]}>{item}</Text>
-                    {activeModal === 'leagues' && isSelected && <Check size={18} color={Colors.gradientTeal} />}
+                    <Text style={[styles.tagText, on && styles.tagTextActive]}>{label}</Text>
                   </Pressable>
-                );
-              }}
-              showsVerticalScrollIndicator={false}
-              style={styles.modalList}
-            />
-          </Pressable>
-        </Pressable>
-      </Modal>
+                ))}
+              </View>
+
+              <View style={[styles.row, styles.fieldGap]}>
+                <View style={[styles.inputWrapper, styles.flex]}>
+                  <TextInput style={[styles.input, styles.inputWithSuffix]} value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
+                  <View style={styles.inputSuffix}><Text style={styles.inputSuffixText}>%</Text></View>
+                </View>
+                <View style={[styles.inputWrapper, styles.flex]}>
+                  <View style={styles.inputPrefix}><DollarSign size={15} color={Colors.textMuted} /></View>
+                  <TextInput style={[styles.input, styles.inputWithPrefix]} value={maxBetRaw} onChangeText={v => setMaxBetRaw(parseCurrencyInput(v))} placeholder="Max Bet" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
+                </View>
+              </View>
+
+              <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
+
+              <View style={styles.saveSection}>
+                {editingPromo && (
+                  <Pressable style={styles.betItBtn} onPress={handleBetIt} testID="promo-bet-it">
+                    <Ticket size={18} color={Colors.gradientTeal} />
+                    <Text style={styles.betItText}>Bet It</Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={handleSave}>
+                  <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                    <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
+                  </LinearGradient>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+
+        <ModalSheet
+          visible={activeModal !== null}
+          onClose={() => setActiveModal(null)}
+          overlayStyle={styles.modalOverlay}
+          contentStyle={styles.modalContent}
+          header={(
+            <>
+              <View style={styles.modalHandle} />
+              <View style={styles.modalTitleRow}>
+                <Text style={styles.modalTitle}>{activeModal === 'sportsbook' ? 'Sportsbook' : 'Leagues'}</Text>
+                <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
+                  <Text style={styles.modalDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+        >
+          <FlatList
+            data={activeModal === 'sportsbook' ? enabledSportsbooksList : (enabledLeaguesList as unknown as string[])}
+            keyExtractor={item => item}
+            renderItem={({ item }) => {
+              const isSelected = activeModal === 'sportsbook' ? sportsbook === item : selectedLeagues.includes(item);
+              return (
+                <Pressable
+                  style={[styles.modalOption, isSelected && styles.modalOptionSelected]}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    if (activeModal === 'sportsbook') { setSportsbook(item); setActiveModal(null); }
+                    else handleLeagueSelect(item);
+                  }}
+                >
+                  <Text style={[styles.modalOptionText, isSelected && styles.modalOptionTextSelected]}>{item}</Text>
+                  {activeModal === 'leagues' && isSelected && <Check size={18} color={Colors.gradientTeal} />}
+                </Pressable>
+              );
+            }}
+            showsVerticalScrollIndicator={false}
+            style={styles.modalList}
+            onScrollEndDrag={e => { if (pulledPastTop(e)) setActiveModal(null); }}
+          />
+        </ModalSheet>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

@@ -31,6 +31,11 @@ interface BarChartProps {
    * like the first render rather than arriving at a static chart.
    */
   active?: boolean;
+  /**
+   * What profit over `staked` is called: ROI, or for free bets — staked being
+   * the free money — how much of it was Kept.
+   */
+  rateLabel?: string;
   /** When set, the tooltip offers a jump to this category's bets. */
   onInspect?: (label: string) => void;
 }
@@ -199,7 +204,7 @@ function makeStyles(C: ColorScheme) {
 }
 
 export default React.memo(function BarChart({
-  data, width, height, trackingMode, unitSize, active, onInspect,
+  data, width, height, trackingMode, unitSize, active, onInspect, rateLabel = 'ROI',
 }: BarChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -308,7 +313,7 @@ export default React.memo(function BarChart({
             testID={`bar-metric-${m}`}
           >
             <Text style={[styles.chipText, effectiveMetric === m && styles.chipTextActive]}>
-              {m === 'profit' ? 'Profit' : 'ROI'}
+              {m === 'profit' ? 'Profit' : rateLabel}
             </Text>
           </Pressable>
         ))}
@@ -349,7 +354,7 @@ export default React.memo(function BarChart({
   const selSecondary = selected
     ? (effectiveMetric === 'roi'
         ? formatMoney(selected.value, trackingMode, unitSize)
-        : (selRoi !== null ? `${formatPercent(selRoi)} ROI` : null))
+        : (selRoi !== null ? `${formatPercent(selRoi)} ${rateLabel}` : null))
     : null;
 
   return (

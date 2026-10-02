@@ -81,6 +81,15 @@ export function knownNotes(bets: readonly { note: string | null; date?: string }
 }
 
 /**
+ * A bet's notes, each as these bets write it most — "30% boost" on one and
+ * "30% Boost" on the rest are one note — for adding bets up by note.
+ */
+export function noteSpeller(bets: readonly { note: string | null; date?: string }[]): (note: string | null | undefined) => string[] {
+  const written = new Map(knownNotes(bets).map(n => [normal(n), n]));
+  return note => splitNotes(note).map(n => written.get(normal(n)) ?? n);
+}
+
+/**
  * The notes to offer for what's typed: ones that start with it, then ones with
  * it in them, leaving out those the bet has. With nothing typed, the most used.
  */

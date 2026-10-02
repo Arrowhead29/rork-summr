@@ -4,16 +4,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
-import { ParlayLeg } from '@/types/bet';
+import { BetDraft, ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
-import { generateId, calculateOddsFromStakeAndToWin, formatNumber, formatOdds } from '@/utils/calculations';
+import { generateId, calculateOddsFromStakeAndToWin, formatOdds } from '@/utils/calculations';
 import { joinNotes, knownNotes, notesToSave, sameNote, splitNotes } from '@/utils/notes';
 import PremiumModal from '@/components/PremiumModal';
 import SuggestionRow from '@/components/SuggestionRow';
 import NoteTags from '@/components/NoteTags';
+import { FreePartRow, FreeStakePicker, StakeKind, freePart } from '@/components/FreeStake';
+import { ModalSheet, SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -93,8 +96,11 @@ interface ScanReport {
 interface AddBetSheetProps {
   visible: boolean;
   onClose: () => void;
-  /** ISO date to pre-fill, e.g. from long-pressing a day in the calendar. */
-  initialDate?: string | null;
+  /**
+   * What to start from: a day long-pressed in the calendar, or a promo's book,
+   * leagues, boost and free bet.
+   */
+  draft?: BetDraft | null;
 }
 
 interface BetLeg {
@@ -153,6 +159,9 @@ function formatDateDisplay(date: Date): string {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
+    gestureRoot: {
+      flex: 1,
+    },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: 'rgba(0,0,0,0.6)',
@@ -261,45 +270,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     halfInput: {
       flex: 1,
-    },
-    freeAmountRow: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 10,
-    },
-    freeAmountInput: {
-      width: 120,
-    },
-    freeAmountHint: {
-      flex: 1,
-      color: C.textMuted,
-      fontSize: 12,
-    },
-    freeBetRow: {
-      alignItems: 'center',
-    },
-    freeBetToggle: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      backgroundColor: C.inputBg,
-      alignSelf: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 10,
-      borderWidth: 1.5,
-      borderColor: 'transparent',
-    },
-    freeBetToggleActive: {
-      backgroundColor: 'rgba(255, 217, 61, 0.1)',
-    },
-    freeBetText: {
-      color: C.textMuted,
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
-    freeBetTextActive: {
-      color: C.gradientOrange,
     },
     legEditActions: {
       flexDirection: 'column' as const,
@@ -669,7 +639,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default function AddBetSheet({ visible, onClose, initialDate = null }: AddBetSheetProps) {
+export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSheetProps) {
   const { addBet, bets, canAddBet, settings } = useApp();
   // Notes on bets already saved, to pick from rather than type again.
   const noteChoices = useMemo(() => knownNotes(bets), [bets]);
@@ -690,8 +660,8 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   const [sportsbook, setSportsbook] = useState('');
   const [sports, setSports] = useState<string[]>([]);
   const [leagues, setLeagues] = useState<string[]>([]);
-  const [isFreeBet, setIsFreeBet] = useState(false);
-  // The bonus slice of the stake, as typed. Empty means "all of it".
+  // Cash, a free bet, or part free — and for part free, the free part as typed.
+  const [stakeKind, setStakeKind] = useState<StakeKind>('cash');
   const [freeAmount, setFreeAmount] = useState('');
   const [legs, setLegs] = useState<BetLeg[]>([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
   const [editingLegId, setEditingLegId] = useState<string | null>(null);
@@ -773,28 +743,35 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, []);
 
-  /** Every field back to empty, ready for a bet — typed, or the next slip. */
+  // The custom leagues, for the draft's sports: read when the form's cleared,
+  // not a reason to clear it — settings saved while the sheet's open mustn't
+  // wipe what's been typed.
+  const customLeaguesRef = useRef(settings.customLeagues);
+  customLeaguesRef.current = settings.customLeagues;
+
+  /** Every field back to empty — or to the draft — ready for a bet: typed, or the next slip. */
   const clearForm = useCallback(() => {
-    const seeded = initialDate ? new Date(initialDate) : null;
+    const seeded = draft?.date ? new Date(draft.date) : null;
     setPlacedDate(seeded && !isNaN(seeded.getTime()) ? seeded : new Date());
-    setSportsbook('');
-    setSports([]);
-    setLeagues([]);
-    setIsFreeBet(false);
+    setSportsbook(draft?.sportsbook ?? '');
+    const draftLeagues = draft?.leagues ?? [];
+    setLeagues(draftLeagues);
+    setSports(Array.from(new Set(draftLeagues.map(l => sportForLeague(l, customLeaguesRef.current ?? [])).filter(Boolean))));
+    setStakeKind(draft?.free ? 'free' : 'cash');
     setFreeAmount('');
     legEnterAnimsMap.current.clear();
     setLegs([{ id: generateId(), team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(null);
     setStake('');
     setToWinInput('');
-    setNote('');
+    setNote(draft?.note ?? '');
     setNoteDraft('');
     setFocusedField(null);
     setScanReport(null);
     setShowScanText(false);
     scannedLook.current = null;
     scanNotes.current = [];
-  }, [initialDate]);
+  }, [draft]);
 
   const resetForm = useCallback(() => {
     clearForm();
@@ -827,25 +804,9 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
   }, [slideAnim, backdropAnim, screenHeight, onClose]);
 
 
-  /**
-   * The bonus slice of the stake, clamped to it. An empty box means the whole
-   * stake is free, which is what toggling Free Bet on sets up by default.
-   */
+  // The free part of the stake: all of it for a free bet, what's typed for part free.
   const stakeNum = parseFloat(stake) || 0;
-  const freeBetAmount = useMemo(() => {
-    if (!isFreeBet) return 0;
-    const typed = freeAmount.trim();
-    if (typed === '') return stakeNum;
-    const n = parseFloat(typed);
-    if (isNaN(n) || n <= 0) return 0;
-    return Math.min(n, stakeNum);
-  }, [isFreeBet, freeAmount, stakeNum]);
-
-  const freeAmountHint = useMemo(() => {
-    if (stakeNum <= 0) return 'Enter your risk first';
-    if (freeBetAmount >= stakeNum) return 'Whole stake is free';
-    return `$${formatNumber(stakeNum - freeBetAmount, 2)} of your own at risk`;
-  }, [stakeNum, freeBetAmount]);
+  const freeBetAmount = useMemo(() => freePart(stakeKind, stakeNum, freeAmount), [stakeKind, stakeNum, freeAmount]);
 
   const calculatedOdds = useMemo(() => {
     const s = parseFloat(stake);
@@ -1032,7 +993,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       if (slip.toWinSource === 'odds') notes.push('No payout on the slip, so To Win was worked out from the odds.');
     }
     if (slip.isFreeBet) {
-      setIsFreeBet(true);
+      setStakeKind('free');
       setFreeAmount('');
     }
     if (slip.placedAt) setPlacedDate(slip.placedAt);
@@ -1095,6 +1056,18 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       ],
     );
   }, [batch, handleClose]);
+
+  // Pulled down, by its top or past the top of what's in it, it closes as the
+  // X closes it — asking first partway through importing several slips.
+  const closeByPull = useCallback(() => {
+    if (batch) {
+      requestClose();
+      return false;
+    }
+    handleClose();
+    return true;
+  }, [batch, requestClose, handleClose]);
+  const sheetDrag = useSheetDrag(slideAnim, closeByPull, 'add-bet-drag');
 
   const handleScan = useCallback(async () => {
     if (scanning) return;
@@ -1191,7 +1164,7 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
       setBatch(null);
     }
     handleClose();
-  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, isFreeBet, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
+  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -1329,376 +1302,377 @@ export default function AddBetSheet({ visible, onClose, initialDate = null }: Ad
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
-      <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
-        <Pressable style={styles.backdropPress} onPress={requestClose} />
-      </Animated.View>
+      {/* A Modal is outside the app's own gesture root, so it has one of its own. */}
+      <GestureHandlerRootView style={styles.gestureRoot}>
+        <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+          <Pressable style={styles.backdropPress} onPress={requestClose} />
+        </Animated.View>
 
-      <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-        <Animated.View
-          ref={(v: View | null) => { sheetRef.current = v; }}
-          style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}
-        >
-          <View style={styles.handleBar} />
-
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Add Bet</Text>
-            <Pressable onPress={requestClose} style={styles.closeBtn} testID="close-add-bet">
-              <X size={20} color={Colors.textMuted} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            ref={addBetScrollRef}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
+        <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
+          <Animated.View
+            ref={(v: View | null) => { sheetRef.current = v; }}
+            style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}
           >
+            <SheetGrab gesture={sheetDrag}>
+              <View style={styles.handleBar} />
 
-            {batch ? (
-              // Going through several slips: which one this is, and its screenshot.
-              <View style={styles.batchBar} testID="batch-bar">
-                <Pressable onPress={() => setViewingSlip(batch.items[batch.at].uri)} hitSlop={6} testID="batch-thumb">
-                  <Image source={{ uri: batch.items[batch.at].uri }} style={styles.batchThumb} />
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Add Bet</Text>
+                <Pressable onPress={requestClose} style={styles.closeBtn} testID="close-add-bet">
+                  <X size={20} color={Colors.textMuted} />
                 </Pressable>
-                <View style={styles.batchInfo}>
-                  <Text style={styles.batchTitle}>Slip {batch.at + 1} of {batch.items.length}</Text>
-                  {batch.empty > 0 && (
-                    <Text style={styles.batchSub}>
-                      {batch.empty === 1 ? '1 image had no bet in it' : `${batch.empty} images had no bet in them`}
+              </View>
+            </SheetGrab>
+
+            <ScrollView
+              ref={addBetScrollRef}
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              onScrollEndDrag={e => { if (pulledPastTop(e)) closeByPull(); }}
+            >
+
+              {batch ? (
+                // Going through several slips: which one this is, and its screenshot.
+                <View style={styles.batchBar} testID="batch-bar">
+                  <Pressable onPress={() => setViewingSlip(batch.items[batch.at].uri)} hitSlop={6} testID="batch-thumb">
+                    <Image source={{ uri: batch.items[batch.at].uri }} style={styles.batchThumb} />
+                  </Pressable>
+                  <View style={styles.batchInfo}>
+                    <Text style={styles.batchTitle}>Slip {batch.at + 1} of {batch.items.length}</Text>
+                    {batch.empty > 0 && (
+                      <Text style={styles.batchSub}>
+                        {batch.empty === 1 ? '1 image had no bet in it' : `${batch.empty} images had no bet in them`}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable onPress={skipSlip} hitSlop={10} style={styles.batchSkip} testID="batch-skip">
+                    <Text style={styles.batchSkipText}>Skip</Text>
+                  </Pressable>
+                </View>
+              ) : scanAvailable && (
+                <Pressable style={styles.scanBtn} onPress={() => void handleScan()} disabled={scanning} testID="scan-slip-btn">
+                  {scanning
+                    ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
+                    : <Import size={17} color={Colors.gradientTeal} />}
+                  <Text style={styles.scanBtnText}>
+                    {!scanning ? 'Import Bet Slip(s)' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
+                  </Text>
+                </Pressable>
+              )}
+
+              {scanReport && (
+                <View style={styles.scanNotes} testID="scan-report">
+                  {scanReport.notes.map(n => (
+                    <Text key={n} style={styles.scanNoteText}>{n}</Text>
+                  ))}
+                  {scanReport.lines.length > 0 && (
+                    <Pressable style={styles.scanTextToggle} onPress={() => setShowScanText(v => !v)} hitSlop={8} testID="scan-text-toggle">
+                      <Text style={styles.scanTextToggleText}>{showScanText ? 'Hide what was read' : 'What was read'}</Text>
+                    </Pressable>
+                  )}
+                  {showScanText && (
+                    // Selectable, so a slip that reads badly can be copied out
+                    // and the parser taught its layout.
+                    <Text selectable style={styles.scanRawText}>{scanReport.lines.join('\n')}</Text>
+                  )}
+                  {showScanText && (
+                    <Text style={styles.scanNoteText}>
+                      {scanReport.rowsKnown ? 'Read in rows by the app\u2019s reader.' : 'Read by the fallback reader, without rows.'}
                     </Text>
                   )}
                 </View>
-                <Pressable onPress={skipSlip} hitSlop={10} style={styles.batchSkip} testID="batch-skip">
-                  <Text style={styles.batchSkipText}>Skip</Text>
+              )}
+
+              <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
+                <Calendar size={18} color={Colors.textMuted} />
+                <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
+                <ChevronDown size={16} color={Colors.textMuted} />
+              </Pressable>
+
+              <View style={[styles.row, styles.fieldGap]}>
+                <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
+                  <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
+                  <ChevronDown size={18} color={Colors.textMuted} />
+                </Pressable>
+                <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+                  <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
+                  <ChevronDown size={18} color={Colors.textMuted} />
                 </Pressable>
               </View>
-            ) : scanAvailable && (
-              <Pressable style={styles.scanBtn} onPress={() => void handleScan()} disabled={scanning} testID="scan-slip-btn">
-                {scanning
-                  ? <ActivityIndicator size="small" color={Colors.gradientTeal} />
-                  : <Import size={17} color={Colors.gradientTeal} />}
-                <Text style={styles.scanBtnText}>
-                  {!scanning ? 'Import Bet Slip(s)' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
-                </Text>
-              </Pressable>
-            )}
 
-            {scanReport && (
-              <View style={styles.scanNotes} testID="scan-report">
-                {scanReport.notes.map(n => (
-                  <Text key={n} style={styles.scanNoteText}>{n}</Text>
-                ))}
-                {scanReport.lines.length > 0 && (
-                  <Pressable style={styles.scanTextToggle} onPress={() => setShowScanText(v => !v)} hitSlop={8} testID="scan-text-toggle">
-                    <Text style={styles.scanTextToggleText}>{showScanText ? 'Hide what was read' : 'What was read'}</Text>
-                  </Pressable>
-                )}
-                {showScanText && (
-                  // Selectable, so a slip that reads badly can be copied out
-                  // and the parser taught its layout.
-                  <Text selectable style={styles.scanRawText}>{scanReport.lines.join('\n')}</Text>
-                )}
-                {showScanText && (
-                  <Text style={styles.scanNoteText}>
-                    {scanReport.rowsKnown ? 'Read in rows by the app\u2019s reader.' : 'Read by the fallback reader, without rows.'}
-                  </Text>
-                )}
-              </View>
-            )}
+              {!sportsbook && (
+                <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
+              )}
+              {leagues.length === 0 && (
+                <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+              )}
 
-            <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
-              <Calendar size={18} color={Colors.textMuted} />
-              <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
-              <ChevronDown size={16} color={Colors.textMuted} />
-            </Pressable>
-
-            <View style={[styles.row, styles.fieldGap]}>
-              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
-                <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
-                <ChevronDown size={18} color={Colors.textMuted} />
-              </Pressable>
-              <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
-                <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
-                <ChevronDown size={18} color={Colors.textMuted} />
-              </Pressable>
-            </View>
-
-            {!sportsbook && (
-              <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
-            )}
-            {leagues.length === 0 && (
-              <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
-            )}
-
-            <View style={styles.fieldGap}>
-              {(() => {
-                const savedLegs = legs.filter(l => l.saved);
-                return legs.map((leg, i) => {
-                  const isEditing = !leg.saved || editingLegId === leg.id;
-                  const enterAnim = getLegEnterAnim(leg.id, false);
-                  const enterStyle = {
-                    opacity: enterAnim,
-                    transform: [{ translateY: enterAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-                  };
-                  if (isEditing) {
-                    return (
-                      <Animated.View key={leg.id} style={[{ gap: 10 }, enterStyle]}>
-                        <TextInput
-                          style={styles.input}
-                          value={leg.team}
-                          onChangeText={v => updateLeg(leg.id, 'team', v)}
-                          onFocus={() => setFocusedField(`${leg.id}:team`)}
-                          placeholder="Player(s) / Team(s)"
-                          placeholderTextColor={Colors.placeholder}
-                          testID={`leg-team-${i}`}
-                        />
-                        {focusedField === `${leg.id}:team` && (
-                          <SuggestionRow
-                            values={filterSuggestions(teamPool, leg.team)}
-                            onPick={v => updateLeg(leg.id, 'team', v)}
-                            testIDPrefix={`team-suggestion-${i}`}
+              <View style={styles.fieldGap}>
+                {(() => {
+                  const savedLegs = legs.filter(l => l.saved);
+                  return legs.map((leg, i) => {
+                    const isEditing = !leg.saved || editingLegId === leg.id;
+                    const enterAnim = getLegEnterAnim(leg.id, false);
+                    const enterStyle = {
+                      opacity: enterAnim,
+                      transform: [{ translateY: enterAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+                    };
+                    if (isEditing) {
+                      return (
+                        <Animated.View key={leg.id} style={[{ gap: 10 }, enterStyle]}>
+                          <TextInput
+                            style={styles.input}
+                            value={leg.team}
+                            onChangeText={v => updateLeg(leg.id, 'team', v)}
+                            onFocus={() => setFocusedField(`${leg.id}:team`)}
+                            placeholder="Player(s) / Team(s)"
+                            placeholderTextColor={Colors.placeholder}
+                            testID={`leg-team-${i}`}
                           />
-                        )}
-                        <TextInput
-                          style={styles.input}
-                          value={leg.betType}
-                          onChangeText={v => updateLeg(leg.id, 'betType', v)}
-                          onFocus={() => setFocusedField(`${leg.id}:betType`)}
-                          placeholder="Line"
-                          placeholderTextColor={Colors.placeholder}
-                          testID={`leg-bettype-${i}`}
-                        />
-                        {focusedField === `${leg.id}:betType` && (
-                          <SuggestionRow
-                            values={filterSuggestions(betTypePool, leg.betType)}
-                            onPick={v => updateLeg(leg.id, 'betType', v)}
-                            testIDPrefix={`line-suggestion-${i}`}
-                          />
-                        )}
-                        <View style={styles.legEditActions}>
-                          <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
-                            <Text style={styles.saveLegText}>Save Leg</Text>
-                          </Pressable>
-                          {(leg.wasEverSaved || legs.length > 1) && (
-                            <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
-                              <Text style={styles.cancelLegText}>Cancel</Text>
-                            </Pressable>
+                          {focusedField === `${leg.id}:team` && (
+                            <SuggestionRow
+                              values={filterSuggestions(teamPool, leg.team)}
+                              onPick={v => updateLeg(leg.id, 'team', v)}
+                              testIDPrefix={`team-suggestion-${i}`}
+                            />
                           )}
+                          <TextInput
+                            style={styles.input}
+                            value={leg.betType}
+                            onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                            onFocus={() => setFocusedField(`${leg.id}:betType`)}
+                            placeholder="Line"
+                            placeholderTextColor={Colors.placeholder}
+                            testID={`leg-bettype-${i}`}
+                          />
+                          {focusedField === `${leg.id}:betType` && (
+                            <SuggestionRow
+                              values={filterSuggestions(betTypePool, leg.betType)}
+                              onPick={v => updateLeg(leg.id, 'betType', v)}
+                              testIDPrefix={`line-suggestion-${i}`}
+                            />
+                          )}
+                          <View style={styles.legEditActions}>
+                            <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
+                              <Text style={styles.saveLegText}>Save Leg</Text>
+                            </Pressable>
+                            {(leg.wasEverSaved || legs.length > 1) && (
+                              <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                                <Text style={styles.cancelLegText}>Cancel</Text>
+                              </Pressable>
+                            )}
+                          </View>
+                        </Animated.View>
+                      );
+                    }
+                    const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
+                    const isFirstLeg = savedIdx === 0;
+                    const isLastLeg = savedIdx === savedLegs.length - 1;
+                    const showReorder = savedLegs.length > 1;
+                    return (
+                      <Animated.View
+                        key={leg.id}
+                        style={[{ marginBottom: 10 }, enterStyle]}
+                        collapsable={false}
+                      >
+                        <View style={styles.savedLegRow}>
+                          <View style={styles.savedLegInfo}>
+                            <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
+                            <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                          </View>
+                          <View style={styles.savedLegActions}>
+                            <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                              <Pencil size={15} color={Colors.gradientOrange} />
+                            </Pressable>
+                            <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                              <Trash2 size={15} color={Colors.loss} />
+                            </Pressable>
+                            {/* Reordering, with the other things done to a leg — at the
+                                start of the row the arrows read as over and under. */}
+                            {showReorder && (
+                              <View style={styles.legArrowCol}>
+                                <Pressable
+                                  onPress={() => moveLeg(savedIdx, -1)}
+                                  disabled={isFirstLeg}
+                                  hitSlop={6}
+                                  style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                                  testID={`leg-up-${leg.id}`}
+                                >
+                                  <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                                </Pressable>
+                                <Pressable
+                                  onPress={() => moveLeg(savedIdx, 1)}
+                                  disabled={isLastLeg}
+                                  hitSlop={6}
+                                  style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                                  testID={`leg-down-${leg.id}`}
+                                >
+                                  <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                                </Pressable>
+                              </View>
+                            )}
+                          </View>
                         </View>
                       </Animated.View>
                     );
-                  }
-                  const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                  const isFirstLeg = savedIdx === 0;
-                  const isLastLeg = savedIdx === savedLegs.length - 1;
-                  const showReorder = savedLegs.length > 1;
-                  return (
-                    <Animated.View
-                      key={leg.id}
-                      style={[{ marginBottom: 10 }, enterStyle]}
-                      collapsable={false}
-                    >
-                      <View style={styles.savedLegRow}>
-                        <View style={styles.savedLegInfo}>
-                          <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
-                          <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
-                        </View>
-                        <View style={styles.savedLegActions}>
-                          <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                            <Pencil size={15} color={Colors.gradientOrange} />
-                          </Pressable>
-                          <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                            <Trash2 size={15} color={Colors.loss} />
-                          </Pressable>
-                          {/* Reordering, with the other things done to a leg — at the
-                              start of the row the arrows read as over and under. */}
-                          {showReorder && (
-                            <View style={styles.legArrowCol}>
-                              <Pressable
-                                onPress={() => moveLeg(savedIdx, -1)}
-                                disabled={isFirstLeg}
-                                hitSlop={6}
-                                style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
-                                testID={`leg-up-${leg.id}`}
-                              >
-                                <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                              </Pressable>
-                              <Pressable
-                                onPress={() => moveLeg(savedIdx, 1)}
-                                disabled={isLastLeg}
-                                hitSlop={6}
-                                style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
-                                testID={`leg-down-${leg.id}`}
-                              >
-                                <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                              </Pressable>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    </Animated.View>
-                  );
-                });
-              })()}
-              {legs.every(l => l.saved) && (
-                <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                  <Plus size={16} color={Colors.gradientTeal} />
-                  <Text style={styles.addLegText}>Add Leg</Text>
-                </Pressable>
-              )}
-            </View>
-
-            <View style={[styles.freeBetRow, styles.fieldGap]}>
-              <Pressable
-                style={[styles.freeBetToggle, isFreeBet && styles.freeBetToggleActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  const next = !isFreeBet;
-                  setIsFreeBet(next);
-                  // Blank means the whole stake, so "this one's on the house" is
-                  // one tap and a mixed stake is one edit.
-                  setFreeAmount('');
-                }}
-                testID="free-bet-toggle"
-              >
-                <Text style={[styles.freeBetText, isFreeBet && styles.freeBetTextActive]}>Free Bet</Text>
-              </Pressable>
-            </View>
-
-            {isFreeBet && (
-              <View style={[styles.freeAmountRow, styles.fieldGap]}>
-                <TextInput
-                  style={[styles.input, styles.freeAmountInput]}
-                  value={freeAmount}
-                  onChangeText={setFreeAmount}
-                  placeholder="Bonus ($)"
-                  placeholderTextColor={Colors.placeholder}
-                  keyboardType="numeric"
-                  testID="free-amount-input"
-                />
-                <Text style={styles.freeAmountHint}>{freeAmountHint}</Text>
-              </View>
-            )}
-
-            <View style={[styles.row, styles.fieldGap]}>
-              <View style={styles.halfInput}>
-                <TextInput style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
-              </View>
-              <View style={styles.halfInput}>
-                <TextInput style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
-              </View>
-            </View>
-
-            <View style={[styles.oddsDisplay, styles.fieldGap]}>
-              <Text style={styles.oddsPlaceholder}>Odds</Text>
-              <Text style={styles.oddsValue}>{formatOdds(calculatedOdds)}</Text>
-            </View>
-
-            <View style={styles.fieldGap}>
-              <NoteTags
-                value={note}
-                onChange={setNote}
-                draft={noteDraft}
-                onChangeDraft={setNoteDraft}
-                known={noteChoices}
-                inputStyle={styles.input}
-                placeholderTextColor={Colors.placeholder}
-                scrollRef={addBetScrollRef}
-              />
-            </View>
-
-            <View style={styles.saveSection}>
-              <Pressable onPress={handleSave} testID="save-bet">
-                <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                  <Text style={styles.saveBtnText}>{batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'}</Text>
-                </LinearGradient>
-              </Pressable>
-            </View>
-          </ScrollView>
-
-        </Animated.View>
-      </KeyboardAvoidingView>
-
-      <Modal visible={activeModal !== null} transparent animationType="slide" onRequestClose={() => setActiveModal(null)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setActiveModal(null)}>
-          <Pressable style={styles.modalContent} onPress={() => {}}>
-            <View style={styles.modalHandle} />
-            <View style={styles.modalTitleRow}>
-              <Text style={styles.modalTitle}>{getModalTitle()}</Text>
-              {isMultiSelect && (
-                <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
-                  <Text style={styles.modalDoneText}>Done</Text>
-                </Pressable>
-              )}
-            </View>
-            <FlatList
-              data={getModalOptions() as unknown as string[]}
-              keyExtractor={(item) => item}
-              renderItem={({ item }) => {
-                const selected = isItemSelected(item);
-                return (
-                  <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item)}>
-                    <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item}</Text>
-                    {isMultiSelect && selected && <Check size={18} color={Colors.gradientTeal} />}
+                  });
+                })()}
+                {legs.every(l => l.saved) && (
+                  <Pressable style={styles.addLegBtn} onPress={addLeg}>
+                    <Plus size={16} color={Colors.gradientTeal} />
+                    <Text style={styles.addLegText}>Add Leg</Text>
                   </Pressable>
-                );
-              }}
-              showsVerticalScrollIndicator={false}
-              style={styles.modalList}
-            />
+                )}
+              </View>
+
+              <View style={styles.fieldGap}>
+                <FreeStakePicker kind={stakeKind} onChange={setStakeKind} />
+              </View>
+
+              <View style={[styles.row, styles.fieldGap]}>
+                <View style={styles.halfInput}>
+                  <TextInput style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
+                </View>
+                <View style={styles.halfInput}>
+                  <TextInput style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
+                </View>
+              </View>
+
+              {stakeKind === 'part' && (
+                <View style={styles.fieldGap}>
+                  <FreePartRow
+                    value={freeAmount}
+                    onChangeText={setFreeAmount}
+                    stake={stakeNum}
+                    inputStyle={styles.input}
+                    placeholderTextColor={Colors.placeholder}
+                  />
+                </View>
+              )}
+
+              <View style={[styles.oddsDisplay, styles.fieldGap]}>
+                <Text style={styles.oddsPlaceholder}>Odds</Text>
+                <Text style={styles.oddsValue}>{formatOdds(calculatedOdds)}</Text>
+              </View>
+
+              <View style={styles.fieldGap}>
+                <NoteTags
+                  value={note}
+                  onChange={setNote}
+                  draft={noteDraft}
+                  onChangeDraft={setNoteDraft}
+                  known={noteChoices}
+                  inputStyle={styles.input}
+                  placeholderTextColor={Colors.placeholder}
+                  scrollRef={addBetScrollRef}
+                />
+              </View>
+
+              <View style={styles.saveSection}>
+                <Pressable onPress={handleSave} testID="save-bet">
+                  <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                    <Text style={styles.saveBtnText}>{batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'}</Text>
+                  </LinearGradient>
+                </Pressable>
+              </View>
+            </ScrollView>
+
+          </Animated.View>
+        </KeyboardAvoidingView>
+
+        <ModalSheet
+          visible={activeModal !== null}
+          onClose={() => setActiveModal(null)}
+          overlayStyle={styles.modalOverlay}
+          contentStyle={styles.modalContent}
+          header={(
+            <>
+              <View style={styles.modalHandle} />
+              <View style={styles.modalTitleRow}>
+                <Text style={styles.modalTitle}>{getModalTitle()}</Text>
+                {isMultiSelect && (
+                  <Pressable onPress={() => setActiveModal(null)} style={styles.modalDoneBtn}>
+                    <Text style={styles.modalDoneText}>Done</Text>
+                  </Pressable>
+                )}
+              </View>
+            </>
+          )}
+        >
+          <FlatList
+            data={getModalOptions() as unknown as string[]}
+            keyExtractor={(item) => item}
+            renderItem={({ item }) => {
+              const selected = isItemSelected(item);
+              return (
+                <Pressable style={[styles.modalOption, selected && styles.modalOptionSelected]} onPress={() => handleModalSelect(item)}>
+                  <Text style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}>{item}</Text>
+                  {isMultiSelect && selected && <Check size={18} color={Colors.gradientTeal} />}
+                </Pressable>
+              );
+            }}
+            showsVerticalScrollIndicator={false}
+            style={styles.modalList}
+            onScrollEndDrag={e => { if (pulledPastTop(e)) setActiveModal(null); }}
+          />
+        </ModalSheet>
+
+        <ModalSheet
+          visible={showDatePicker}
+          onClose={() => setShowDatePicker(false)}
+          overlayStyle={styles.modalOverlay}
+          contentStyle={styles.datePickerContent}
+          header={(
+            <>
+              <View style={styles.modalHandle} />
+              <View style={styles.datePickerHeader}>
+                <Pressable onPress={() => setShowDatePicker(false)}><Text style={styles.dateCancelText}>Cancel</Text></Pressable>
+                <Text style={styles.datePickerTitle}>Select Date</Text>
+                <Pressable onPress={confirmDate}><Text style={styles.dateConfirmText}>Done</Text></Pressable>
+              </View>
+            </>
+          )}
+        >
+          <View style={styles.dateColumnsRow}>
+            <ScrollView ref={monthScrollRef} style={styles.dateColumn} contentOffset={{ x: 0, y: wheelStart.month }} showsVerticalScrollIndicator={false}>
+              {[0, 1, 2, 3, 4].flatMap(rep =>
+                MONTHS.map((m, idx) => (
+                  <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
+                    <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+            <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.day }} showsVerticalScrollIndicator={false}>
+              {[0, 1, 2, 3, 4].flatMap(rep =>
+                datePickerDays.map(d => (
+                  <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
+                    <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+            <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.year }} showsVerticalScrollIndicator={false}>
+              {[0, 1, 2, 3, 4].flatMap(rep =>
+                datePickerYears.map(y => (
+                  <Pressable key={`${rep}-${y}`} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
+                    <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </ModalSheet>
+
+        <Modal visible={viewingSlip !== null} transparent animationType="fade" onRequestClose={() => setViewingSlip(null)}>
+          <Pressable style={styles.slipViewer} onPress={() => setViewingSlip(null)} testID="slip-viewer">
+            {viewingSlip && <Image source={{ uri: viewingSlip }} style={styles.slipViewerImage} resizeMode="contain" />}
           </Pressable>
-        </Pressable>
-      </Modal>
+        </Modal>
 
-      <Modal visible={showDatePicker} transparent animationType="slide" onRequestClose={() => setShowDatePicker(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowDatePicker(false)}>
-          <Pressable style={styles.datePickerContent} onPress={() => {}}>
-            <View style={styles.modalHandle} />
-            <View style={styles.datePickerHeader}>
-              <Pressable onPress={() => setShowDatePicker(false)}><Text style={styles.dateCancelText}>Cancel</Text></Pressable>
-              <Text style={styles.datePickerTitle}>Select Date</Text>
-              <Pressable onPress={confirmDate}><Text style={styles.dateConfirmText}>Done</Text></Pressable>
-            </View>
-            <View style={styles.dateColumnsRow}>
-              <ScrollView ref={monthScrollRef} style={styles.dateColumn} contentOffset={{ x: 0, y: wheelStart.month }} showsVerticalScrollIndicator={false}>
-                {[0, 1, 2, 3, 4].flatMap(rep =>
-                  MONTHS.map((m, idx) => (
-                    <Pressable key={`${rep}-${idx}`} style={[styles.dateCell, tempDate.getMonth() === idx && styles.dateCellActive]} onPress={() => setTempMonth(idx)}>
-                      <Text style={[styles.dateCellText, tempDate.getMonth() === idx && styles.dateCellTextActive]}>{m}</Text>
-                    </Pressable>
-                  ))
-                )}
-              </ScrollView>
-              <ScrollView ref={dayScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.day }} showsVerticalScrollIndicator={false}>
-                {[0, 1, 2, 3, 4].flatMap(rep =>
-                  datePickerDays.map(d => (
-                    <Pressable key={`${rep}-${d}`} style={[styles.dateCell, tempDate.getDate() === d && styles.dateCellActive]} onPress={() => setTempDay(d)}>
-                      <Text style={[styles.dateCellText, tempDate.getDate() === d && styles.dateCellTextActive]}>{d}</Text>
-                    </Pressable>
-                  ))
-                )}
-              </ScrollView>
-              <ScrollView ref={yearScrollRef} style={styles.dateColumnNarrow} contentOffset={{ x: 0, y: wheelStart.year }} showsVerticalScrollIndicator={false}>
-                {[0, 1, 2, 3, 4].flatMap(rep =>
-                  datePickerYears.map(y => (
-                    <Pressable key={`${rep}-${y}`} style={[styles.dateCell, tempDate.getFullYear() === y && styles.dateCellActive]} onPress={() => setTempYear(y)}>
-                      <Text style={[styles.dateCellText, tempDate.getFullYear() === y && styles.dateCellTextActive]}>{y}</Text>
-                    </Pressable>
-                  ))
-                )}
-              </ScrollView>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={viewingSlip !== null} transparent animationType="fade" onRequestClose={() => setViewingSlip(null)}>
-        <Pressable style={styles.slipViewer} onPress={() => setViewingSlip(null)} testID="slip-viewer">
-          {viewingSlip && <Image source={{ uri: viewingSlip }} style={styles.slipViewerImage} resizeMode="contain" />}
-        </Pressable>
-      </Modal>
-
-      <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
+        <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
+      </GestureHandlerRootView>
     </Modal>
   );
 }
