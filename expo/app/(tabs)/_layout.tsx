@@ -8,7 +8,6 @@ import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
-import DeleteUndo from '@/components/DeleteUndo';
 import { maybeDailyBackup } from '@/utils/backups';
 
 function AddButton() {
@@ -172,7 +171,6 @@ function TabLayoutInner() {
           }}
         />
       </Tabs>
-      <DeleteUndo />
       <AddBetSheet visible={showAddBet} draft={addBetRequest} onClose={handleCloseAddBet} />
       <PromoSheet
         visible={showAddPromo}

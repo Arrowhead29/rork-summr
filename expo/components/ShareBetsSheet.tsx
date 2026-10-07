@@ -297,12 +297,21 @@ function makeStyles(C: ColorScheme) {
       flex: 1,
       backgroundColor: C.background,
     },
+    handleBar: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: C.textMuted,
+      alignSelf: 'center' as const,
+      marginTop: 10,
+    },
     header: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
       justifyContent: 'space-between' as const,
       paddingHorizontal: 20,
-      paddingVertical: 16,
+      paddingTop: 12,
+      paddingBottom: 14,
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
@@ -494,6 +503,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
     // A page sheet: swiped down to close, as iOS sheets are.
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <View style={styles.root}>
+        <View style={styles.handleBar} testID="share-sheet-handle" />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{bets.length === 1 ? 'Share Bet' : 'Share Bets'}</Text>
           <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">

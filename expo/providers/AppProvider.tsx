@@ -270,38 +270,16 @@ export const [AppProvider, useApp] = createContextHook(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bets]);
 
-  // The bet deleted last, and where it was, for a few seconds: an Undo puts it back.
-  const [lastDeleted, setLastDeleted] = useState<{ bet: Bet; index: number; at: number } | null>(null);
-
   const deleteBet = useCallback((id: string) => {
-    const index = bets.findIndex(b => b.id === id);
-    if (index < 0) return;
     const updated = bets.filter(b => b.id !== id);
     setBets(updated);
     saveBetsMutation.mutate(updated);
-    setLastDeleted({ bet: bets[index], index, at: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bets]);
-
-  /** The bet deleted last, back where it was in the list. */
-  const undoDelete = useCallback(() => {
-    if (!lastDeleted) return;
-    const { bet, index } = lastDeleted;
-    setLastDeleted(null);
-    if (bets.some(b => b.id === bet.id)) return;
-    const at = Math.min(Math.max(index, 0), bets.length);
-    const updated = [...bets.slice(0, at), bet, ...bets.slice(at)];
-    setBets(updated);
-    saveBetsMutation.mutate(updated);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bets, lastDeleted]);
-
-  const dismissDeleted = useCallback(() => setLastDeleted(null), []);
 
   const deleteAllBets = useCallback(() => {
     setBets([]);
     saveBetsMutation.mutate([]);
-    setLastDeleted(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -407,8 +385,6 @@ export const [AppProvider, useApp] = createContextHook(() => {
       betsLoadedRef.current = true;
       setBets(restoredBets);
       setPromos(restoredPromos);
-      // A bet deleted before isn't one to put back into the backup's.
-      setLastDeleted(null);
       // Settings are read back through their query, which tidies old shapes.
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
       void queryClient.invalidateQueries({ queryKey: ['bets'] });
@@ -525,9 +501,6 @@ export const [AppProvider, useApp] = createContextHook(() => {
     addBetRequest,
     requestAddBet,
     clearAddBetRequest,
-    lastDeleted,
-    undoDelete,
-    dismissDeleted,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest, settingsHydrated, lastDeleted]);
+  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest, settingsHydrated]);
 });

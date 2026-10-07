@@ -320,11 +320,21 @@ export default function BetDetailScreen() {
 
   const notes = splitNotes(bet.note);
 
-  // No "are you sure": it goes as the sheet does, and an Undo brings it back.
+  // Asked first: a bet deleted is gone for good.
   const handleDelete = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const deleting = bet.id;
-    closeThen(() => deleteBet(deleting));
+    Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          // The sheet slides away, then the bet goes: no "Bet not found" on the way out.
+          const deleting = bet.id;
+          closeThen(() => deleteBet(deleting));
+        },
+      },
+    ]);
   };
 
   const handleDuplicate = () => {

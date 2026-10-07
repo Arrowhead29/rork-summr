@@ -400,7 +400,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromosScreen() {
-  const { promos, settings, deletePromo, updatePromo, reorderPromos, dismissDeleted } = useApp();
+  const { promos, settings, deletePromo, updatePromo, reorderPromos } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -530,9 +530,7 @@ export default function PromosScreen() {
     // Saved or not from here on; a promo once marked used is just one or the other now.
     else updatePromo(promo.id, { saved: action === 'save', used: undefined });
     setLastSwiped({ promo, index, action, at: Date.now() });
-    // One Undo at a time, the newest: a deleted bet's goes.
-    dismissDeleted();
-  }, [promos, deletePromo, updatePromo, dismissDeleted]);
+  }, [promos, deletePromo, updatePromo]);
 
   useEffect(() => {
     if (!lastSwiped) return;

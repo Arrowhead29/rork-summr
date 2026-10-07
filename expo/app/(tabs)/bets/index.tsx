@@ -455,9 +455,9 @@ const BetRow = React.memo(function BetRow({
     <View style={styles.betRow}>
       <View style={styles.betRowInner}>
         <View style={styles.betCardWrap}>
-          {/* Open bets swipe to settle: right for Won, left for Lost. Settled,
-              the other way takes one back to Open and the same way again
-              pushes it. */}
+          {/* Open bets swipe to settle: right for Won, left for Lost. Won or
+              Lost, the other way takes one back to Open and the same way
+              again pushes it; pushed, left is Won and right is Lost. */}
           <SettleSwipe
             status={bet.status}
             enabled={!reorderMode && !selectMode}
@@ -507,7 +507,7 @@ const BetRow = React.memo(function BetRow({
 });
 
 export default function BetsScreen() {
-  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets, lastDeleted, dismissDeleted } = useApp();
+  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
   const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; note?: string; stake?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -880,10 +880,11 @@ export default function BetsScreen() {
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
   }, [reorderMode, selectMode]);
 
-  // Swiping a bet: an open one settles, right for Won and left for Lost; a
-  // settled one goes back to Open the other way, or to a Push the same way
-  // again. Only its result changes — a parlay's legs are left as they are,
-  // since a promo can pay out with a leg lost.
+  // Swiping a bet: an open one settles, right for Won and left for Lost; a won
+  // or lost one goes back to Open the other way, or to a Push the same way
+  // again; a pushed one goes left to Won, right to Lost. Only its result
+  // changes — a parlay's legs are left as they are, since a promo can pay out
+  // with a leg lost.
   // The last one swiped, for a few seconds, so a slip of the thumb can be taken back.
   const [lastSwiped, setLastSwiped] = useState<{ before: Bet; result: SwipeResult; at: number } | null>(null);
   const handleSettleBet = useCallback((bet: Bet, result: SwipeResult) => {
@@ -899,18 +900,10 @@ export default function BetsScreen() {
     }))
       .then(() => {
         const was: Bet | null = before;
-        if (!was) return;
-        setLastSwiped({ before: was, result, at: Date.now() });
-        // One Undo at a time, the newest: a delete's goes.
-        dismissDeleted();
+        if (was) setLastSwiped({ before: was, result, at: Date.now() });
       })
       .catch(e => console.error('[Bets] settle failed', e));
-  }, [editBets, dismissDeleted]);
-
-  // …and a bet deleted since takes the place of the swipe's.
-  useEffect(() => {
-    if (lastDeleted) setLastSwiped(null);
-  }, [lastDeleted]);
+  }, [editBets]);
 
   useEffect(() => {
     if (!lastSwiped) return;

@@ -10,15 +10,16 @@ export type SwipeResult = BetResult;
 
 /**
  * Where a swipe takes a bet, from what it is now. Open: right for Won, left
- * for Lost. Settled, the other way takes it back to Open, and the same way
- * again makes it a Push — right twice is a push, and so is left twice. A
- * push doesn't swipe.
+ * for Lost. Won or Lost, the other way takes it back to Open, and the same
+ * way again makes it a Push — right twice is a push, and so is left twice.
+ * Pushed, left is Won and right is Lost: the way back to either.
  */
 export function swipeTargets(status: BetResult): { right: SwipeResult; left: SwipeResult } | null {
   switch (status) {
     case 'pending': return { right: 'win', left: 'loss' };
     case 'win': return { right: 'push', left: 'pending' };
     case 'loss': return { right: 'pending', left: 'push' };
+    case 'push': return { right: 'loss', left: 'win' };
     default: return null;
   }
 }
