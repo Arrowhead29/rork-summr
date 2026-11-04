@@ -24,6 +24,7 @@ import {
   calculateTotalProfit,
   calculateROI,
   calculateKept,
+  calculateBoostExtra,
   calculateWinRate,
   realStake,
   freeStake,
@@ -35,6 +36,7 @@ import {
 } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 import { noteSpeller, splitNotes } from '@/utils/notes';
+import SunsetRing, { RING } from '@/components/SunsetRing';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = SCREEN_W - 32;
@@ -231,14 +233,13 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       gap: 6,
       marginBottom: 14,
     },
+    // In a sunset ring's room (on round the one showing), where its clear border was.
     segment: {
       paddingHorizontal: 16,
       paddingVertical: 9,
-      borderRadius: 10,
+      borderRadius: 10 - RING,
       alignItems: 'center' as const,
       backgroundColor: C.card,
-      borderWidth: 1.5,
-      borderColor: 'transparent',
     },
     segmentActive: {
       backgroundColor: C.chipActiveBg,
@@ -529,6 +530,8 @@ export default function StatsScreen() {
       bestDay: bestDay as { key: string; profit: number } | null,
       bestMonth: bestMonth as { key: string; profit: number } | null,
       busiestDay: busiestDay as { key: string; count: number } | null,
+      // What boosts added to the wins, over what they'd have won without.
+      boosts: calculateBoostExtra(filteredBets),
     };
   }, [filteredBets]);
 
@@ -794,21 +797,22 @@ export default function StatsScreen() {
           {dimensions.map(d => {
             const selected = d.key === dimension.key;
             return (
-              <Pressable
-                key={d.key}
-                style={[styles.segment, selected && styles.segmentActive]}
-                onPress={() => selectDimension(d.key)}
-                testID={`stats-dimension-${d.key}`}
-              >
-                <Text
-                  style={[styles.segmentText, selected && styles.segmentTextActive]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
+              <SunsetRing key={d.key} on={selected} radius={10} fill={Colors.background} testID={`stats-dimension-${d.key}-ring`}>
+                <Pressable
+                  style={[styles.segment, selected && styles.segmentActive]}
+                  onPress={() => selectDimension(d.key)}
+                  testID={`stats-dimension-${d.key}`}
                 >
-                  {d.label}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[styles.segmentText, selected && styles.segmentTextActive]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {d.label}
+                  </Text>
+                </Pressable>
+              </SunsetRing>
             );
           })}
         </ScrollView>
@@ -940,6 +944,24 @@ export default function StatsScreen() {
                       {formatNumber(highlights.busiestDay.count)}
                     </Text>
                   </Pressable>
+                )}
+
+                {/* A boosted win is a win, so there's always a row above this one. */}
+                {highlights.boosts.wins > 0 && (
+                  <>
+                    <View style={styles.highlightDivider} />
+                    <View style={styles.highlightRow} testID="highlight-boosts">
+                      <View style={styles.highlightLeft}>
+                        <Text style={styles.highlightLabel}>Extra from Boosts</Text>
+                        <Text style={styles.highlightSub} numberOfLines={1}>
+                          {formatNumber(highlights.boosts.wins)} boosted {highlights.boosts.wins === 1 ? 'win' : 'wins'}
+                        </Text>
+                      </View>
+                      <Text style={[styles.highlightValue, { color: Colors.win }]}>
+                        {money(highlights.boosts.extra)}
+                      </Text>
+                    </View>
+                  </>
                 )}
               </View>
             )}

@@ -15,7 +15,7 @@ import { knownNotes, notesToSave } from '@/utils/notes';
 import SuggestionRow from '@/components/SuggestionRow';
 import NoteTags from '@/components/NoteTags';
 import { FreePartRow, FreeStakePicker, StakeKind, freePart, stakeKindOf } from '@/components/FreeStake';
-import { ModalSheet, SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
+import { ModalSheet, SheetGrab, SheetSlide, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -834,212 +834,214 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
           <Pressable style={styles.backdropPress} onPress={handleClose} />
         </Animated.View>
 
-        <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-          <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
-            <SheetGrab gesture={sheetDrag}>
-              <View style={styles.handleBar} />
-              <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>Edit Bet</Text>
-                <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-edit-bet">
-                  <X size={20} color={Colors.textMuted} />
+        <SheetSlide y={slideAnim} testID="edit-bet-slide">
+          <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
+            <View style={[styles.sheetContainer, { paddingBottom: insets.bottom }]} testID="edit-bet-sheet">
+              <SheetGrab gesture={sheetDrag}>
+                <View style={styles.handleBar} />
+                <View style={styles.sheetHeader}>
+                  <Text style={styles.sheetTitle}>Edit Bet</Text>
+                  <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-edit-bet">
+                    <X size={20} color={Colors.textMuted} />
+                  </Pressable>
+                </View>
+              </SheetGrab>
+
+              <ScrollView
+                ref={sheetScrollRef}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
+              >
+
+                <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
+                  <Calendar size={18} color={Colors.textMuted} />
+                  <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
+                  <ChevronDown size={16} color={Colors.textMuted} />
                 </Pressable>
-              </View>
-            </SheetGrab>
 
-            <ScrollView
-              ref={sheetScrollRef}
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
-            >
+                <View style={[styles.row, styles.fieldGap]}>
+                  <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
+                    <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
+                    <ChevronDown size={18} color={Colors.textMuted} />
+                  </Pressable>
+                  <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+                    <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
+                    <ChevronDown size={18} color={Colors.textMuted} />
+                  </Pressable>
+                </View>
 
-              <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
-                <Calendar size={18} color={Colors.textMuted} />
-                <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
-                <ChevronDown size={16} color={Colors.textMuted} />
-              </Pressable>
+                {!sportsbook && (
+                  <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
+                )}
+                {leagues.length === 0 && (
+                  <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+                )}
 
-              <View style={[styles.row, styles.fieldGap]}>
-                <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
-                  <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
-                  <ChevronDown size={18} color={Colors.textMuted} />
-                </Pressable>
-                <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
-                  <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
-                  <ChevronDown size={18} color={Colors.textMuted} />
-                </Pressable>
-              </View>
-
-              {!sportsbook && (
-                <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
-              )}
-              {leagues.length === 0 && (
-                <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
-              )}
-
-              <View style={styles.fieldGap}>
-                {(() => {
-                  const savedLegs = legs.filter(l => l.saved);
-                  return legs.map((leg, i) => {
-                    const isEditing = !leg.saved || editingLegId === leg.id;
-                    if (isEditing) {
-                      return (
-                        <View key={leg.id} style={{ gap: 10 }}>
-                          <TextInput
-                            style={styles.input}
-                            value={leg.team}
-                            onChangeText={v => updateLeg(leg.id, 'team', v)}
-                            onFocus={() => setFocusedField(`${leg.id}:team`)}
-                            placeholder="Player(s) / Team(s)"
-                            placeholderTextColor={Colors.placeholder}
-                            testID={`leg-team-${i}`}
-                          />
-                          {focusedField === `${leg.id}:team` && (
-                            <SuggestionRow
-                              values={filterSuggestions(teamPool, leg.team)}
-                              onPick={v => updateLeg(leg.id, 'team', v)}
-                              testIDPrefix={`team-suggestion-${i}`}
+                <View style={styles.fieldGap}>
+                  {(() => {
+                    const savedLegs = legs.filter(l => l.saved);
+                    return legs.map((leg, i) => {
+                      const isEditing = !leg.saved || editingLegId === leg.id;
+                      if (isEditing) {
+                        return (
+                          <View key={leg.id} style={{ gap: 10 }}>
+                            <TextInput
+                              style={styles.input}
+                              value={leg.team}
+                              onChangeText={v => updateLeg(leg.id, 'team', v)}
+                              onFocus={() => setFocusedField(`${leg.id}:team`)}
+                              placeholder="Player(s) / Team(s)"
+                              placeholderTextColor={Colors.placeholder}
+                              testID={`leg-team-${i}`}
                             />
-                          )}
-                          <TextInput
-                            style={styles.input}
-                            value={leg.betType}
-                            onChangeText={v => updateLeg(leg.id, 'betType', v)}
-                            onFocus={() => setFocusedField(`${leg.id}:betType`)}
-                            placeholder="Line"
-                            placeholderTextColor={Colors.placeholder}
-                            testID={`leg-bettype-${i}`}
-                          />
-                          {focusedField === `${leg.id}:betType` && (
-                            <SuggestionRow
-                              values={filterSuggestions(betTypePool, leg.betType)}
-                              onPick={v => updateLeg(leg.id, 'betType', v)}
-                              testIDPrefix={`line-suggestion-${i}`}
-                            />
-                          )}
-                          <View style={styles.legEditActions}>
-                            <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
-                              <Text style={styles.saveLegText}>Save Leg</Text>
-                            </Pressable>
-                            {(leg.wasEverSaved || legs.length > 1) && (
-                              <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
-                                <Text style={styles.cancelLegText}>Cancel</Text>
-                              </Pressable>
+                            {focusedField === `${leg.id}:team` && (
+                              <SuggestionRow
+                                values={filterSuggestions(teamPool, leg.team)}
+                                onPick={v => updateLeg(leg.id, 'team', v)}
+                                testIDPrefix={`team-suggestion-${i}`}
+                              />
                             )}
+                            <TextInput
+                              style={styles.input}
+                              value={leg.betType}
+                              onChangeText={v => updateLeg(leg.id, 'betType', v)}
+                              onFocus={() => setFocusedField(`${leg.id}:betType`)}
+                              placeholder="Line"
+                              placeholderTextColor={Colors.placeholder}
+                              testID={`leg-bettype-${i}`}
+                            />
+                            {focusedField === `${leg.id}:betType` && (
+                              <SuggestionRow
+                                values={filterSuggestions(betTypePool, leg.betType)}
+                                onPick={v => updateLeg(leg.id, 'betType', v)}
+                                testIDPrefix={`line-suggestion-${i}`}
+                              />
+                            )}
+                            <View style={styles.legEditActions}>
+                              <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
+                                <Text style={styles.saveLegText}>Save Leg</Text>
+                              </Pressable>
+                              {(leg.wasEverSaved || legs.length > 1) && (
+                                <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
+                                  <Text style={styles.cancelLegText}>Cancel</Text>
+                                </Pressable>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      }
+                      const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
+                      const isFirstLeg = savedIdx === 0;
+                      const isLastLeg = savedIdx === savedLegs.length - 1;
+                      const showReorder = savedLegs.length > 1;
+                      return (
+                        <View key={leg.id} style={{ marginBottom: 10 }}>
+                          <View style={styles.savedLegRow}>
+                            <View style={styles.savedLegInfo}>
+                              <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
+                              <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                            </View>
+                            <View style={styles.savedLegActions}>
+                              <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                                <Pencil size={15} color={Colors.gradientOrange} />
+                              </Pressable>
+                              <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                                <Trash2 size={15} color={Colors.loss} />
+                              </Pressable>
+                              {/* Reordering, with the other things done to a leg — at the
+                                  start of the row the arrows read as over and under. */}
+                              {showReorder && (
+                                <View style={styles.legArrowCol}>
+                                  <Pressable
+                                    onPress={() => moveLeg(savedIdx, -1)}
+                                    disabled={isFirstLeg}
+                                    hitSlop={6}
+                                    style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                                    testID={`leg-up-${leg.id}`}
+                                  >
+                                    <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                                  </Pressable>
+                                  <Pressable
+                                    onPress={() => moveLeg(savedIdx, 1)}
+                                    disabled={isLastLeg}
+                                    hitSlop={6}
+                                    style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                                    testID={`leg-down-${leg.id}`}
+                                  >
+                                    <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
+                                  </Pressable>
+                                </View>
+                              )}
+                            </View>
                           </View>
                         </View>
                       );
-                    }
-                    const savedIdx = savedLegs.findIndex(l => l.id === leg.id);
-                    const isFirstLeg = savedIdx === 0;
-                    const isLastLeg = savedIdx === savedLegs.length - 1;
-                    const showReorder = savedLegs.length > 1;
-                    return (
-                      <View key={leg.id} style={{ marginBottom: 10 }}>
-                        <View style={styles.savedLegRow}>
-                          <View style={styles.savedLegInfo}>
-                            <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
-                            <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
-                          </View>
-                          <View style={styles.savedLegActions}>
-                            <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                              <Pencil size={15} color={Colors.gradientOrange} />
-                            </Pressable>
-                            <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
-                              <Trash2 size={15} color={Colors.loss} />
-                            </Pressable>
-                            {/* Reordering, with the other things done to a leg — at the
-                                start of the row the arrows read as over and under. */}
-                            {showReorder && (
-                              <View style={styles.legArrowCol}>
-                                <Pressable
-                                  onPress={() => moveLeg(savedIdx, -1)}
-                                  disabled={isFirstLeg}
-                                  hitSlop={6}
-                                  style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
-                                  testID={`leg-up-${leg.id}`}
-                                >
-                                  <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                                </Pressable>
-                                <Pressable
-                                  onPress={() => moveLeg(savedIdx, 1)}
-                                  disabled={isLastLeg}
-                                  hitSlop={6}
-                                  style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
-                                  testID={`leg-down-${leg.id}`}
-                                >
-                                  <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                                </Pressable>
-                              </View>
-                            )}
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  });
-                })()}
-                {legs.every(l => l.saved) && (
-                  <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                    <Plus size={16} color={Colors.gradientTeal} />
-                    <Text style={styles.addLegText}>Add Leg</Text>
-                  </Pressable>
-                )}
-              </View>
-
-              <View style={styles.fieldGap}>
-                <FreeStakePicker kind={stakeKind} onChange={setStakeKind} />
-              </View>
-
-              <View style={[styles.row, styles.fieldGap]}>
-                <View style={styles.halfInput}>
-                  <TextInput style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
+                    });
+                  })()}
+                  {legs.every(l => l.saved) && (
+                    <Pressable style={styles.addLegBtn} onPress={addLeg}>
+                      <Plus size={16} color={Colors.gradientTeal} />
+                      <Text style={styles.addLegText}>Add Leg</Text>
+                    </Pressable>
+                  )}
                 </View>
-                <View style={styles.halfInput}>
-                  <TextInput style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
-                </View>
-              </View>
 
-              {stakeKind === 'part' && (
                 <View style={styles.fieldGap}>
-                  <FreePartRow
-                    value={freeAmount}
-                    onChangeText={setFreeAmount}
-                    stake={stakeNum}
+                  <FreeStakePicker kind={stakeKind} onChange={setStakeKind} />
+                </View>
+
+                <View style={[styles.row, styles.fieldGap]}>
+                  <View style={styles.halfInput}>
+                    <TextInput style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
+                  </View>
+                  <View style={styles.halfInput}>
+                    <TextInput style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
+                  </View>
+                </View>
+
+                {stakeKind === 'part' && (
+                  <View style={styles.fieldGap}>
+                    <FreePartRow
+                      value={freeAmount}
+                      onChangeText={setFreeAmount}
+                      stake={stakeNum}
+                      inputStyle={styles.input}
+                      placeholderTextColor={Colors.placeholder}
+                    />
+                  </View>
+                )}
+
+                <View style={[styles.oddsDisplay, styles.fieldGap]}>
+                  <Text style={styles.oddsPlaceholder}>Odds</Text>
+                  <Text style={styles.oddsValue}>{calculatedOdds ? formatOdds(calculatedOdds) : '—'}</Text>
+                </View>
+
+                <View style={styles.fieldGap}>
+                  <NoteTags
+                    value={note}
+                    onChange={setNote}
+                    draft={noteDraft}
+                    onChangeDraft={setNoteDraft}
+                    known={noteChoices}
                     inputStyle={styles.input}
                     placeholderTextColor={Colors.placeholder}
+                    scrollRef={sheetScrollRef}
                   />
                 </View>
-              )}
 
-              <View style={[styles.oddsDisplay, styles.fieldGap]}>
-                <Text style={styles.oddsPlaceholder}>Odds</Text>
-                <Text style={styles.oddsValue}>{calculatedOdds ? formatOdds(calculatedOdds) : '—'}</Text>
-              </View>
-
-              <View style={styles.fieldGap}>
-                <NoteTags
-                  value={note}
-                  onChange={setNote}
-                  draft={noteDraft}
-                  onChangeDraft={setNoteDraft}
-                  known={noteChoices}
-                  inputStyle={styles.input}
-                  placeholderTextColor={Colors.placeholder}
-                  scrollRef={sheetScrollRef}
-                />
-              </View>
-
-              <View style={styles.saveSection}>
-                <Pressable onPress={handleSave} testID="save-edit-bet">
-                  <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                    <Text style={styles.saveBtnText}>Save Changes</Text>
-                  </LinearGradient>
-                </Pressable>
-              </View>
-            </ScrollView>
-          </Animated.View>
-        </KeyboardAvoidingView>
+                <View style={styles.saveSection}>
+                  <Pressable onPress={handleSave} testID="save-edit-bet">
+                    <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                      <Text style={styles.saveBtnText}>Save Changes</Text>
+                    </LinearGradient>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </SheetSlide>
 
         <ModalSheet
           visible={activeModal !== null}

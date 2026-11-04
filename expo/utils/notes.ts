@@ -80,6 +80,26 @@ export function knownNotes(bets: readonly { note: string | null; date?: string }
     .map(s => s.note);
 }
 
+/** A note that's a boost: "30% Boost", "30% Profit Boost", "Boosted". */
+const BOOST_RE = /\bboost(?:ed)?\b/i;
+/** Its percentage. */
+const BOOST_PERCENT_RE = /(\d+(?:\.\d+)?)\s?%/;
+
+/**
+ * A bet's boost, from its notes: the percentage in the one that's a boost,
+ * "30% Boost" (or "30% Profit Boost", as older notes put it). Null for no
+ * boost, or one that doesn't say how much ("Boost").
+ */
+export function boostPercent(note: string | null | undefined): number | null {
+  for (const n of splitNotes(note)) {
+    if (!BOOST_RE.test(n)) continue;
+    const found = BOOST_PERCENT_RE.exec(n);
+    const percent = found ? parseFloat(found[1]) : NaN;
+    if (percent > 0) return percent;
+  }
+  return null;
+}
+
 /**
  * A bet's notes, each as these bets write it most — "30% boost" on one and
  * "30% Boost" on the rest are one note — for adding bets up by note.

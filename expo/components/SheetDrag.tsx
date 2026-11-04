@@ -52,6 +52,26 @@ export function useSheetDrag(y: Animated.Value, onClose: () => boolean | void, t
   }, [y, testID]);
 }
 
+/**
+ * What a bottom sheet slides by `y` (its translateY) in: the whole screen, the
+ * sheet at its foot. The slide can't be on the sheet itself: on iOS a view
+ * that changes size while it's sliding (the keyboard coming up shrinks a tall
+ * sheet) is put back where its last render had it — the bottom of the screen,
+ * where the slide began — so a field tapped as the sheet came up left it gone
+ * and the backdrop dimmed. This never changes size.
+ */
+export function SheetSlide({ y, children, testID }: {
+  y: Animated.Value;
+  children: React.ReactNode;
+  testID?: string;
+}) {
+  return (
+    <Animated.View style={[styles.slide, { transform: [{ translateY: y }] }]} pointerEvents="box-none" testID={testID}>
+      {children}
+    </Animated.View>
+  );
+}
+
 /** The top of a sheet — handle and title — that it's pulled down by. */
 export function SheetGrab({ gesture, children, style }: {
   gesture: SheetGesture;
@@ -104,4 +124,5 @@ export function ModalSheet({ visible, onClose, overlayStyle, contentStyle, heade
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  slide: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
 });

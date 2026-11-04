@@ -4,40 +4,26 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { ColorScheme, DarkShadows, Shadows } from '@/constants/colors';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatCurrency, formatCurrencyAbs, formatUnits, formatOdds, generateId } from '@/utils/calculations';
+import { formatOdds, generateId } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import EditBetSheet from '@/components/EditBetSheet';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
-import AnimatedNumber from '@/components/AnimatedNumber';
+import TicketTear, { TICKET_EDGES, tearDash } from '@/components/TicketTear';
 import { SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 
-function makeDetailStyles(C: ColorScheme) {
-  return StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      paddingVertical: 10,
-      borderBottomWidth: 0.5,
-      borderBottomColor: C.border,
-    },
-    label: {
-      color: C.textMuted,
-      fontSize: 14,
-    },
-    value: {
-      color: C.textPrimary,
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
-  });
+/** An amount as the bet's card in the list writes it: whole dollars bare, cents when there are any. */
+function cardAmount(n: number | undefined | null): string {
+  if (n == null || isNaN(n)) return '0.00';
+  return Number.isInteger(n)
+    ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+    : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function makeStyles(C: ColorScheme) {
+function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
@@ -117,80 +103,89 @@ function makeStyles(C: ColorScheme) {
     statusOptionDimmed: {
       opacity: 0.4,
     },
-    profitCard: {
-      backgroundColor: C.card,
+    // The bet as a bigger copy of its slip in the list: everything about it
+    // above the perforation, its legs below.
+    slip: {
       borderRadius: 16,
-      padding: 20,
-      alignItems: 'center',
       marginBottom: 12,
+      ...(isDark ? { ...DarkShadows.subtle, ...TICKET_EDGES } : Shadows.subtle),
     },
-    profitLabel: {
+    slipStub: {
+      paddingHorizontal: 18,
+      paddingTop: 16,
+    },
+    slipInfoRow: {
+      flexDirection: 'row' as const,
+      justifyContent: 'space-between' as const,
+      alignItems: 'center' as const,
+      gap: 8,
+      marginBottom: 10,
+    },
+    slipInfo: {
+      flex: 1,
       color: C.textMuted,
       fontSize: 13,
-      marginBottom: 4,
+      fontWeight: '500' as const,
     },
-    profitValue: {
-      fontSize: 32,
-      fontWeight: '800' as const,
+    slipStatus: {
+      fontSize: 13,
+      fontWeight: '700' as const,
+      letterSpacing: 0.5,
+      textTransform: 'uppercase' as const,
     },
-    detailsCard: {
-      backgroundColor: C.card,
-      borderRadius: 16,
-      padding: 16,
-      marginBottom: 12,
-    },
-    noteCard: {
-      backgroundColor: C.card,
-      borderRadius: 16,
-      padding: 16,
-      marginBottom: 12,
-    },
-    noteLabel: {
-      color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '600' as const,
-      marginBottom: 6,
-    },
-    noteChips: {
+    slipStakeRow: {
       flexDirection: 'row' as const,
       flexWrap: 'wrap' as const,
+      alignItems: 'center' as const,
       gap: 6,
     },
-    noteChip: {
-      maxWidth: '100%',
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 8,
-      backgroundColor: C.gradientOrange + '1F',
+    slipStake: {
+      color: C.textSecondary,
+      fontSize: 15,
     },
-    noteChipText: {
-      color: C.gradientOrange,
-      fontSize: 14,
-      fontWeight: '600' as const,
-      lineHeight: 19,
+    slipOdds: {
+      color: C.gradientTeal,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      letterSpacing: 0.2,
     },
-    legsCard: {
-      backgroundColor: C.card,
-      borderRadius: 16,
-      padding: 16,
-      marginBottom: 12,
-      gap: 4,
-    },
-    legsTitle: {
-      color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '600' as const,
-      marginBottom: 6,
-    },
-    legRow: {
+    // Every note, where the card has room for two: wrapping, right-aligned.
+    slipNotes: {
+      marginLeft: 'auto' as const,
       flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      justifyContent: 'space-between' as const,
-      paddingVertical: 4,
+      flexWrap: 'wrap' as const,
+      justifyContent: 'flex-end' as const,
+      gap: 4,
+      maxWidth: '100%' as const,
+    },
+    slipBadge: {
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 5,
+      maxWidth: '100%' as const,
+    },
+    slipFreeBadge: {
+      backgroundColor: C.gradientFuschia,
+    },
+    slipNoteBadge: {
+      backgroundColor: C.gradientOrange,
+    },
+    slipBadgeText: {
+      color: C.background,
+      fontSize: 10,
+      fontWeight: '700' as const,
+    },
+    slipTear: {
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    slipBody: {
+      paddingHorizontal: 18,
+      paddingBottom: 12,
     },
     legTeamText: {
       color: C.textPrimary,
-      fontSize: 13,
+      fontSize: 14,
       flex: 1,
       fontWeight: '600' as const,
     },
@@ -243,22 +238,12 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-function DetailRow({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
-  const Colors = useColors();
-  const detailStyles = useMemo(() => makeDetailStyles(Colors), [Colors]);
-  return (
-    <View style={detailStyles.row}>
-      <Text style={detailStyles.label}>{label}</Text>
-      <Text style={[detailStyles.value, valueColor ? { color: valueColor } : undefined]}>{value}</Text>
-    </View>
-  );
-}
-
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, deleteBet, addBet, canAddBet, settings } = useApp();
   const Colors = useColors();
-  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const isDark = useIsDark();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -356,6 +341,18 @@ export default function BetDetailScreen() {
 
   const d = new Date(bet.date);
   const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
+  // Its result, colour and tint, and its free part, as its card in the list has them.
+  const statusLabel = bet.status === 'pending' ? 'Open' : bet.status === 'win' ? 'Won' : bet.status === 'loss' ? 'Lost' : 'Pushed';
+  const statusColor = bet.status === 'win' ? Colors.win
+    : bet.status === 'loss' ? Colors.loss
+    : bet.status === 'push' ? Colors.push
+    : Colors.textMuted;
+  const slipTint = bet.status === 'win' ? Colors.winBg
+    : bet.status === 'loss' ? Colors.lossBg
+    : bet.status === 'push' ? Colors.pushBg
+    : Colors.card;
+  const freeAmount = bet.freeBetAmount ?? (bet.isFreeBet ? bet.amount : 0);
+  const fullyFree = freeAmount > 0 && freeAmount >= bet.amount;
 
   return (
     <View style={styles.overlay}>
@@ -433,89 +430,86 @@ export default function BetDetailScreen() {
             })}
           </View>
 
-          <View style={styles.profitCard}>
-            <Text style={styles.profitLabel}>{bet.status === 'win' ? 'Profit' : bet.status === 'loss' ? 'Loss' : bet.status === 'push' ? 'Profit / Loss' : 'Profit'}</Text>
-            {bet.status === 'pending' ? (
-              <Text style={[styles.profitValue, { color: Colors.textMuted }]}>
-                —
-              </Text>
-            ) : (
-              <AnimatedNumber
-                style={[styles.profitValue, { color: bet.profit === 0 ? Colors.textMuted : bet.profit > 0 ? Colors.win : Colors.loss }]}
-                value={bet.profit}
-                format={settings.trackingMode === 'dollars'
-                  ? (v: number) => formatCurrency(v)
-                  : (v: number) => formatUnits(v, settings.unitSize)}
-              />
-            )}
-          </View>
-
-          <View style={styles.legsCard}>
-            <Text style={styles.legsTitle}>Selections</Text>
-            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-              bet.parlayLegs.map((leg) => (
-                <View key={leg.id} style={styles.legItem}>
-                  <Text style={styles.legTeamText} numberOfLines={1}>
-                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                  </Text>
-                  <View style={styles.legStatusRow}>
-                    {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
-                      <Pressable
-                        key={status}
-                        onPress={() => {
-                          const updatedLegs = bet.parlayLegs!.map(l =>
-                            l.id === leg.id ? { ...l, status } : l
-                          );
-                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          updateBet(bet.id, { parlayLegs: updatedLegs });
-                        }}
-                        hitSlop={4}
-                        testID={`leg-${leg.id}-${status}`}
-                      >
-                        <View style={[
-                          styles.legStatusCircle,
-                          status === 'win' ? styles.circleWin
-                            : status === 'loss' ? styles.circleLoss
-                            : status === 'push' ? styles.circlePush
-                            : styles.circleOpen,
-                          leg.status !== status && styles.circleDimmed,
-                        ]} />
-                      </Pressable>
+          <View style={[styles.slip, { backgroundColor: slipTint }]} testID="bet-slip">
+            <View style={styles.slipStub}>
+              <View style={styles.slipInfoRow}>
+                <Text style={styles.slipInfo} numberOfLines={1}>
+                  {dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}
+                </Text>
+                <Text style={[styles.slipStatus, { color: statusColor }]} testID="bet-slip-status">{statusLabel}</Text>
+              </View>
+              <View style={styles.slipStakeRow}>
+                {freeAmount > 0 && (
+                  <View style={[styles.slipBadge, styles.slipFreeBadge]}>
+                    <Text style={styles.slipBadgeText}>{fullyFree ? 'FREE' : `$${cardAmount(freeAmount)} FREE`}</Text>
+                  </View>
+                )}
+                <Text style={styles.slipStake}>${cardAmount(bet.amount)} to win ${cardAmount(bet.toWin)} </Text>
+                <Text style={styles.slipOdds}>({formatOdds(bet.odds)})</Text>
+                {notes.length > 0 && (
+                  <View style={styles.slipNotes} testID="bet-detail-notes">
+                    {notes.map(n => (
+                      <View key={n} style={[styles.slipBadge, styles.slipNoteBadge]}>
+                        <Text style={styles.slipBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                      </View>
                     ))}
                   </View>
-                </View>
-              ))
-            ) : (
-              <View style={styles.legRow}>
-                <Text style={styles.legTeamText} numberOfLines={1}>
-                  {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.detailsCard}>
-            <DetailRow label="Date" value={dateStr} />
-            {bet.sportsbook && <DetailRow label="Sportsbook" value={bet.sportsbook} />}
-            {bet.league && <DetailRow label="League" value={bet.league} />}
-            {bet.isFreeBet && <DetailRow label="Free Bet" value="Yes" valueColor={Colors.gradientTeal} />}
-            <DetailRow label="Stake" value={formatCurrencyAbs(bet.amount)} />
-            <DetailRow label="To Win" value={formatCurrencyAbs(bet.toWin)} />
-            <DetailRow label="Odds" value={formatOdds(bet.odds)} />
-          </View>
-
-          {notes.length > 0 && (
-            <View style={styles.noteCard} testID="bet-detail-notes">
-              <Text style={styles.noteLabel}>Notes</Text>
-              <View style={styles.noteChips}>
-                {notes.map(n => (
-                  <View key={n} style={styles.noteChip}>
-                    <Text style={styles.noteChipText}>{n}</Text>
-                  </View>
-                ))}
+                )}
               </View>
             </View>
-          )}
+
+            <TicketTear
+              notch={10}
+              cut={Colors.background}
+              dash={tearDash(Colors, isDark, bet.status)}
+              inset={18}
+              style={styles.slipTear}
+              testID="bet-slip-tear"
+            />
+
+            <View style={styles.slipBody}>
+              {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+                bet.parlayLegs.map((leg) => (
+                  <View key={leg.id} style={styles.legItem}>
+                    <Text style={styles.legTeamText} numberOfLines={1}>
+                      {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                    </Text>
+                    <View style={styles.legStatusRow}>
+                      {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
+                        <Pressable
+                          key={status}
+                          onPress={() => {
+                            const updatedLegs = bet.parlayLegs!.map(l =>
+                              l.id === leg.id ? { ...l, status } : l
+                            );
+                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            updateBet(bet.id, { parlayLegs: updatedLegs });
+                          }}
+                          hitSlop={4}
+                          testID={`leg-${leg.id}-${status}`}
+                        >
+                          <View style={[
+                            styles.legStatusCircle,
+                            status === 'win' ? styles.circleWin
+                              : status === 'loss' ? styles.circleLoss
+                              : status === 'push' ? styles.circlePush
+                              : styles.circleOpen,
+                            leg.status !== status && styles.circleDimmed,
+                          ]} />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.legItem}>
+                  <Text style={styles.legTeamText} numberOfLines={1}>
+                    {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>

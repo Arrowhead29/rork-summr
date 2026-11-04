@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatNumber } from '@/utils/calculations';
+import SunsetRing, { RING } from '@/components/SunsetRing';
 
 /** A stake: all cash, all a free bet, or part of each. */
 export type StakeKind = 'cash' | 'free' | 'part';
@@ -40,16 +41,17 @@ export function FreeStakePicker({ kind, onChange }: { kind: StakeKind; onChange:
       {([['free', 'Free Bet', 'free-bet-toggle'], ['part', 'Part Free', 'part-free-toggle']] as const).map(([k, label, testID]) => {
         const on = kind === k;
         return (
-          <Pressable
-            key={k}
-            style={[styles.pill, on && styles.pillOn]}
-            onPress={() => pick(k)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: on }}
-            testID={testID}
-          >
-            <Text style={[styles.pillText, on && styles.pillTextOn]}>{label}</Text>
-          </Pressable>
+          <SunsetRing key={k} on={on} radius={10} fill={Colors.background} testID={`${testID}-ring`}>
+            <Pressable
+              style={[styles.pill, on && styles.pillOn]}
+              onPress={() => pick(k)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: on }}
+              testID={testID}
+            >
+              <Text style={[styles.pillText, on && styles.pillTextOn]}>{label}</Text>
+            </Pressable>
+          </SunsetRing>
         );
       })}
     </View>
@@ -95,11 +97,12 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
       gap: 8,
     },
+    // In a sunset ring's room (on round the one picked), so as big as before.
     pill: {
       backgroundColor: C.inputBg,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 10,
+      paddingHorizontal: 16 - RING,
+      paddingVertical: 10 - RING,
+      borderRadius: 10 - RING,
     },
     pillOn: {
       backgroundColor: 'rgba(255, 217, 61, 0.1)',

@@ -1,4 +1,5 @@
 import { Bet } from '@/types/bet';
+import { boostPercent } from '@/utils/notes';
 
 export function calculateToWin(odds: string, stake: number): number {
   const numOdds = parseInt(odds, 10);
@@ -78,6 +79,25 @@ export function calculateKept(bets: Bet[]): number {
   const free = settled.reduce((sum, b) => sum + freeStake(b), 0);
   if (free === 0) return 0;
   return (settled.reduce((sum, b) => sum + b.profit, 0) / free) * 100;
+}
+
+/**
+ * What profit boosts added to these bets' wins: on each boosted win, what it
+ * won over what it would have unboosted. A 50% boost made $10 of winnings
+ * $15, so it added $5. Wins only — a boost changes nothing about a loss — and
+ * only boosts that say how much ("30% Boost").
+ */
+export function calculateBoostExtra(bets: Bet[]): { extra: number; wins: number } {
+  let extra = 0;
+  let wins = 0;
+  bets.forEach(b => {
+    if (b.status !== 'win' || !(b.profit > 0)) return;
+    const percent = boostPercent(b.note);
+    if (percent === null) return;
+    extra += (b.profit * percent) / (100 + percent);
+    wins += 1;
+  });
+  return { extra, wins };
 }
 
 export function calculateWinRate(bets: Bet[]): number {

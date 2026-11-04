@@ -1,11 +1,12 @@
 import React, { useRef, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Animated, Pressable, GestureResponderEvent } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
+import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatNumber, formatOdds } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
+import TicketTear, { TICKET_EDGES, tearDash } from '@/components/TicketTear';
 
 /** How far a finger may travel between touch and release and still be a tap. */
 const TAP_SLOP = 12;
@@ -37,19 +38,30 @@ function getCardTint(status: BetResult, C: ColorScheme): string {
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
+    // A ticket: the stub (everything about the bet) above the perforation,
+    // the pick or the legs below it.
     card: {
       borderRadius: 16,
-      padding: 14,
       ...(isDark ? {
         ...DarkShadows.subtle,
-        ...DARK_CARD_BORDER,
+        ...TICKET_EDGES,
         marginBottom: 8,
       } : {
         marginBottom: 8,
-        borderWidth: 1,
-        borderColor: 'transparent',
         ...Shadows.subtle,
       }),
+    },
+    stub: {
+      paddingHorizontal: 14,
+      paddingTop: 14,
+    },
+    tear: {
+      marginVertical: 4,
+    },
+    body: {
+      paddingHorizontal: 14,
+      paddingBottom: 14,
+      gap: 3,
     },
     infoRow: {
       flexDirection: 'row',
@@ -67,9 +79,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '700' as const,
       letterSpacing: 0.5,
       textTransform: 'uppercase' as const,
-    },
-    betInfo: {
-      gap: 2,
     },
     topRow: {
       flexDirection: 'row',
@@ -132,13 +141,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     legRow: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
-      justifyContent: 'space-between' as const,
+      gap: 8,
     },
     legStatusDot: {
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      marginLeft: 8,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
     },
     dotWin: {
       backgroundColor: C.win,
@@ -284,7 +292,8 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
 
   const cardInner = (
     <Animated.View style={[styles.card, dynamicCardStyle]}>
-      <View style={styles.infoRow}>
+      <View style={styles.stub} testID={`bet-stub-${bet.id}`}>
+        <View style={styles.infoRow}>
           <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
           <View style={styles.infoRowRight}>
             {selectMode && (
@@ -295,63 +304,72 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
             <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
           </View>
         </View>
-        <View style={styles.betInfo}>
-          <View style={styles.topRow}>
-            {freeAmount > 0 && (
-              <View style={styles.freeBadge}>
-                {/* The amount is part of the stake, so it stays hidden under
-                    privacy mode the same way the stake line does. */}
-                <Text style={styles.freeBadgeText}>
-                  {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
-                </Text>
-              </View>
-            )}
-            {privacyMode ? (
-              <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
-            ) : (
-              <>
-                <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
-                <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
-              </>
-            )}
-            <View style={{ flex: 1 }} />
-            {notes.length > 0 ? (
-              <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
-                {notes.slice(0, MAX_NOTE_BADGES).map(n => (
-                  <View key={n} style={[styles.noteBadge, notes.length > 1 && styles.noteBadgeShared]}>
-                    <Text style={styles.noteBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
-                  </View>
-                ))}
-                {notes.length > MAX_NOTE_BADGES && (
-                  <View style={[styles.noteBadge, styles.noteBadgeMore]}>
-                    <Text style={styles.noteBadgeText}>+{formatNumber(notes.length - MAX_NOTE_BADGES)}</Text>
-                  </View>
-                )}
-              </View>
-            ) : null}
-          </View>
-          {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-            bet.parlayLegs.map((leg) => (
-              <View key={leg.id} style={styles.legRow}>
-                <Text style={styles.teamText} numberOfLines={1}>
-                  {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                </Text>
-                <View style={[
-                  styles.legStatusDot,
-                  leg.status === 'win' ? styles.dotWin
-                    : leg.status === 'loss' ? styles.dotLoss
-                    : leg.status === 'push' ? styles.dotPush
-                    : styles.dotOpen,
-                ]} />
-              </View>
-            ))
-          ) : (
-            <Text style={styles.teamText} numberOfLines={1}>
-              {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-            </Text>
+        <View style={styles.topRow}>
+          {freeAmount > 0 && (
+            <View style={styles.freeBadge}>
+              {/* The amount is part of the stake, so it stays hidden under
+                  privacy mode the same way the stake line does. */}
+              <Text style={styles.freeBadgeText}>
+                {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
+              </Text>
+            </View>
           )}
+          {privacyMode ? (
+            <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
+          ) : (
+            <>
+              <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
+              <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
+            </>
+          )}
+          <View style={{ flex: 1 }} />
+          {notes.length > 0 ? (
+            <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
+              {notes.slice(0, MAX_NOTE_BADGES).map(n => (
+                <View key={n} style={[styles.noteBadge, notes.length > 1 && styles.noteBadgeShared]}>
+                  <Text style={styles.noteBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                </View>
+              ))}
+              {notes.length > MAX_NOTE_BADGES && (
+                <View style={[styles.noteBadge, styles.noteBadgeMore]}>
+                  <Text style={styles.noteBadgeText}>+{formatNumber(notes.length - MAX_NOTE_BADGES)}</Text>
+                </View>
+              )}
+            </View>
+          ) : null}
         </View>
-      </Animated.View>
+      </View>
+      <TicketTear
+        notch={8}
+        cut={Colors.background}
+        dash={tearDash(Colors, isDark, bet.status)}
+        inset={14}
+        style={styles.tear}
+        testID={`bet-tear-${bet.id}`}
+      />
+      <View style={styles.body} testID={`bet-body-${bet.id}`}>
+        {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+          bet.parlayLegs.map((leg) => (
+            <View key={leg.id} style={styles.legRow} testID={`bet-leg-${leg.id}`}>
+              <View testID={`bet-leg-dot-${leg.id}`} style={[
+                styles.legStatusDot,
+                leg.status === 'win' ? styles.dotWin
+                  : leg.status === 'loss' ? styles.dotLoss
+                  : leg.status === 'push' ? styles.dotPush
+                  : styles.dotOpen,
+              ]} />
+              <Text style={styles.teamText} numberOfLines={1}>
+                {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <Text style={styles.teamText} numberOfLines={1}>
+            {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+          </Text>
+        )}
+      </View>
+    </Animated.View>
   );
 
   return (

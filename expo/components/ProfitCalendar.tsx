@@ -10,6 +10,7 @@ import { useApp } from '@/providers/AppProvider';
 import { Bet } from '@/types/bet';
 import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
+import SunsetRing, { RING } from '@/components/SunsetRing';
 
 interface Props {
   bets: Bet[];
@@ -165,13 +166,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingHorizontal: PAGE_PAD,
       paddingTop: 12,
     },
+    // Inside a sunset ring's room (on round the one showing), so as big as before.
     viewSwitchBtn: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
       gap: 5,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 9,
+      paddingHorizontal: 10 - RING,
+      paddingVertical: 5 - RING,
+      borderRadius: 9 - RING,
       backgroundColor: C.cardLight,
     },
     viewSwitchBtnOn: {
@@ -269,7 +271,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       zIndex: 2,
     },
     todayCell: {
-      backgroundColor: 'rgba(244,123,32,0.08)',
+      width: CELL_SIZE - RING * 2,
+      height: CELL_SIZE - RING * 2,
+      borderRadius: 8 - RING,
+      padding: 3 - RING,
+    },
+    todayPendingDot: {
+      top: 3 - RING,
+      right: 3 - RING,
     },
     winCell: {
       backgroundColor: C.winBg,
@@ -279,10 +288,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     zeroCell: {
       backgroundColor: C.pendingBg,
-    },
-    todayRing: {
-      borderWidth: 1,
-      borderColor: C.gradientOrange,
     },
     dayNum: {
       color: C.textSecondary,
@@ -443,7 +448,7 @@ const MonthPage = React.memo(function MonthPage({
               ? { backgroundColor: (isWin ? C.win : C.loss) + intensitySuffix(Math.abs(profit!), monthMax, isDark) }
               : null;
 
-            return (
+            const dayCell = (
               <Pressable
                 key={di}
                 testID={`cal-day-${key}`}
@@ -453,17 +458,16 @@ const MonthPage = React.memo(function MonthPage({
                 android_disableSound={!tappable}
                 style={({ pressed }) => [
                   styles.cell,
+                  // Today has the sunset ring round it, inside the cell's room.
                   isToday && styles.todayCell,
                   !shade && isWin && styles.winCell,
                   !shade && isLoss && styles.lossCell,
                   isZero && styles.zeroCell,
                   shade,
-                  // Keep today readable once a shade is painted over its tint.
-                  isToday && (isWin || isLoss) && styles.todayRing,
                   pressed && { opacity: 0.55 },
                 ]}
               >
-                {hasPending && <View style={styles.pendingDot} />}
+                {hasPending && <View style={[styles.pendingDot, isToday && styles.todayPendingDot]} />}
                 <Text style={[
                   styles.dayNum,
                   isToday && styles.todayDayNum,
@@ -493,6 +497,9 @@ const MonthPage = React.memo(function MonthPage({
                 )}
               </Pressable>
             );
+            return isToday ? (
+              <SunsetRing key={di} radius={8} fill={C.card} testID="cal-today-ring">{dayCell}</SunsetRing>
+            ) : dayCell;
           })}
         </View>
       ))}
@@ -845,19 +852,20 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           {VIEWS.map(({ mode, label, Icon }) => {
             const on = viewMode === mode;
             return (
-              <TouchableOpacity
-                key={mode}
-                style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
-                onPress={() => switchView(mode)}
-                activeOpacity={on ? 1 : 0.6}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                testID={`cal-view-${mode}`}
-              >
-                <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
-                <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
-              </TouchableOpacity>
+              <SunsetRing key={mode} on={on} radius={9} fill={Colors.card} testID={`cal-view-${mode}-ring`}>
+                <TouchableOpacity
+                  style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
+                  onPress={() => switchView(mode)}
+                  activeOpacity={on ? 1 : 0.6}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  testID={`cal-view-${mode}`}
+                >
+                  <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
+                  <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
+                </TouchableOpacity>
+              </SunsetRing>
             );
           })}
         </View>
