@@ -1,12 +1,15 @@
-import React, { useMemo } from 'react';
-import { StyleProp, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, StyleProp, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatNumber } from '@/utils/calculations';
-import { RING } from '@/components/SunsetRing';
 import SlideRing from '@/components/premium/SlideRing';
 import Pressy from '@/components/premium/Pressy';
+import { WellInput } from '@/components/premium/Well';
+import KeyFace from '@/components/premium/KeyFace';
+import { usePremium } from '@/components/premium/tokens';
+import { fadeTo } from '@/constants/motion';
 
 const KINDS = ['free', 'part'] as const;
 const LABELS = { free: ['Free Bet', 'free-bet-toggle'], part: ['Part Free', 'part-free-toggle'] } as const;
@@ -49,31 +52,58 @@ export function FreeStakePicker({ kind, onChange }: { kind: StakeKind; onChange:
         value={kind === 'cash' ? null : kind}
         radius={10}
         testID="stake-ring"
-        render={(k, on) => (
-          <Pressy
-            style={[styles.pill, on && styles.pillOn]}
-            onPress={() => pick(k)}
-            squash={[0.93, 0.88]}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: on }}
-            testID={LABELS[k][1]}
-          >
-            <Text style={[styles.pillText, on && styles.pillTextOn]}>{LABELS[k][0]}</Text>
-          </Pressy>
-        )}
+        render={(k, on) => <StakeKey label={LABELS[k][0]} on={on} onPress={() => pick(k)} testID={LABELS[k][1]} />}
       />
     </View>
   );
 }
 
+/**
+ * One of the two: a raised key, until it's picked; then its face fades away
+ * and the ring's pressed-in well shows where it was.
+ */
+function StakeKey({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
+  const Colors = useColors();
+  const T = usePremium();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  const face = useRef(new Animated.Value(on ? 0 : 1)).current;
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    fadeTo(face, on ? 0 : 1, 240).start();
+  }, [on, face]);
+  return (
+    <Pressy
+      style={styles.pill}
+      onPress={onPress}
+      onPressIn={() => setDown(true)}
+      onPressOut={() => setDown(false)}
+      squash={[0.93, 0.88]}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      testID={testID}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { borderRadius: 10, opacity: face, boxShadow: down ? T.pressedDrop : T.raisedDrop }]}
+      >
+        <KeyFace radius={10} down={down} />
+      </Animated.View>
+      <Text style={[styles.pillText, on && styles.pillTextOn]}>{label}</Text>
+    </Pressy>
+  );
+}
+
 /** How much of a part-free stake was free, and what's left of it yours. */
-export function FreePartRow({ value, onChangeText, stake, inputStyle, placeholderTextColor }: {
+export function FreePartRow({ value, onChangeText, stake, inputStyle, placeholderTextColor, well = false }: {
   value: string;
   onChangeText: (text: string) => void;
   stake: number;
   inputStyle: StyleProp<TextStyle>;
   placeholderTextColor: string;
+  /** The field pressed into the sheet, as Add Bet's are. */
+  well?: boolean;
 }) {
+  const Input = well ? WellInput : TextInput;
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const free = freePart('part', stake, value);
@@ -83,7 +113,7 @@ export function FreePartRow({ value, onChangeText, stake, inputStyle, placeholde
   return (
     <View style={styles.partRow}>
       <View style={styles.half}>
-        <TextInput
+        <Input
           style={inputStyle}
           value={value}
           onChangeText={onChangeText}
@@ -105,24 +135,21 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
       gap: 8,
     },
-    // In a sunset ring's room (on round the one picked), so as big as before.
+    // In a sunset ring's room (on round the one picked).
     pill: {
-      backgroundColor: C.inputBg,
-      paddingHorizontal: 16 - RING,
-      paddingVertical: 10 - RING,
-      borderRadius: 10 - RING,
-    },
-    // Picked, the ring's pressed-in well shows through it.
-    pillOn: {
-      backgroundColor: 'transparent',
+      width: 97,
+      paddingVertical: 8.5,
+      borderRadius: 10,
+      alignItems: 'center',
     },
     pillText: {
       color: C.textMuted,
       fontSize: 14,
+      lineHeight: 19,
       fontWeight: '600',
     },
     pillTextOn: {
-      color: C.gradientOrange,
+      color: C.textPrimary,
     },
     partRow: {
       flexDirection: 'row',

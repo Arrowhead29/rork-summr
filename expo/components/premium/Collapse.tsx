@@ -44,7 +44,7 @@ export default function Collapse({ open, children }: { open: boolean; children: 
           const next = Math.round(e.nativeEvent.layout.height);
           if (next > 0 && next !== h) setH(next);
         }}
-        style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}
+        style={{ transformOrigin: 'top', transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}
       >
         {children}
       </Animated.View>

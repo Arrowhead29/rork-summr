@@ -8,8 +8,9 @@ interface PopProps {
   /**
    * icon: pops up from small with a twist. label: slides up into place.
    * boing: stretches tall and wobbles back, showing off the springs in use.
+   * swap: rises a touch, a little smaller, and fades in (a header changing over).
    */
-  kind?: 'icon' | 'label' | 'boing';
+  kind?: 'icon' | 'label' | 'boing' | 'swap';
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }
@@ -25,7 +26,8 @@ export default function Pop({ trigger, kind = 'icon', style, children }: PopProp
     }
     if (motionReduced()) return;
     v.setValue(0);
-    const a = springTo(v, 1, kind === 'boing' ? 'goo' : 'spring');
+    // From JS: what's in it often changes size as it changes (a longer label).
+    const a = springTo(v, 1, kind === 'boing' ? 'goo' : 'spring', { useNativeDriver: false });
     a.start();
     return () => a.stop();
     // Only a change of trigger replays it.
@@ -37,6 +39,11 @@ export default function Pop({ trigger, kind = 'icon', style, children }: PopProp
     transform = [
       { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) },
       { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '0deg'] }) },
+    ];
+  } else if (kind === 'swap') {
+    transform = [
+      { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
+      { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
     ];
   } else if (kind === 'boing') {
     transform = [

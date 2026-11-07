@@ -15,6 +15,7 @@ import SegmentKeys from '@/components/premium/SegmentKeys';
 import Pop from '@/components/premium/Pop';
 import { usePremium } from '@/components/premium/tokens';
 import CardFace from '@/components/premium/CardFace';
+import PressRow, { RowChevron, RowIcon } from '@/components/premium/PressRow';
 
 /** In tab-bar order, so the picker reads the way the app looks. */
 const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -780,7 +781,7 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
-          <Pressable
+          <PressRow
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -788,7 +789,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <Trophy size={18} color={Colors.gradientTeal} />
+              <RowIcon><Trophy size={18} color={Colors.gradientTeal} /></RowIcon>
               <View>
                 <Text style={styles.menuText}>Leagues</Text>
                 <Text style={styles.menuSub}>
@@ -796,12 +797,12 @@ export default function SettingsScreen() {
                 </Text>
               </View>
             </View>
-            <ChevronRight size={18} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={18} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
 
           <View style={styles.divider} />
 
-          <Pressable
+          <PressRow last
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -809,7 +810,7 @@ export default function SettingsScreen() {
             }}
           >
             <View style={styles.menuLeft}>
-              <BarChart2 size={18} color={Colors.gradientTeal} />
+              <RowIcon><BarChart2 size={18} color={Colors.gradientTeal} /></RowIcon>
               <View>
                 <Text style={styles.menuText}>Sportsbooks</Text>
                 <Text style={styles.menuSub}>
@@ -817,8 +818,8 @@ export default function SettingsScreen() {
                 </Text>
               </View>
             </View>
-            <ChevronRight size={18} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={18} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
         </View>
         </Animated.View>
 
@@ -826,7 +827,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>General</Text>
         <View style={styles.card}>
           <CardFace />
-          <Pressable
+          <PressRow first last
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -835,14 +836,14 @@ export default function SettingsScreen() {
             testID="view-onboarding-btn"
           >
             <View style={styles.menuLeft}>
-              <BookOpen size={18} color={Colors.gradientTeal} />
+              <RowIcon><BookOpen size={18} color={Colors.gradientTeal} /></RowIcon>
               <View>
                 <Text style={styles.menuText}>View Onboarding</Text>
                 <Text style={styles.menuSub}>Revisit setup & preferences</Text>
               </View>
             </View>
-            <ChevronRight size={18} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={18} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
         </View>
         </Animated.View>
 
@@ -850,27 +851,27 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.card}>
           <CardFace />
-          <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
+          <PressRow first style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
-              <Download size={18} color={Colors.gradientTeal} />
+              <RowIcon><Download size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Import Bets</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
 
           <View style={styles.divider} />
 
-          <Pressable style={styles.menuRow} onPress={handleExport}>
+          <PressRow style={styles.menuRow} onPress={handleExport}>
             <View style={styles.menuLeft}>
-              <Upload size={18} color={Colors.gradientTeal} />
+              <RowIcon><Upload size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Export Bets</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
 
           <View style={styles.divider} />
 
-          <Pressable
+          <PressRow
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -879,15 +880,15 @@ export default function SettingsScreen() {
             testID="backups-btn"
           >
             <View style={styles.menuLeft}>
-              <DatabaseBackup size={18} color={Colors.gradientTeal} />
+              <RowIcon><DatabaseBackup size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Backups</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
 
           <View style={styles.divider} />
 
-          <Pressable
+          <PressRow
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -896,15 +897,15 @@ export default function SettingsScreen() {
             testID="reformat-bets-btn"
           >
             <View style={styles.menuLeft}>
-              <WandSparkles size={18} color={Colors.gradientTeal} />
+              <RowIcon><WandSparkles size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Reformat Bets</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
 
           <View style={styles.divider} />
 
-          <Pressable
+          <PressRow last
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -913,11 +914,11 @@ export default function SettingsScreen() {
             testID="tag-bets-btn"
           >
             <View style={styles.menuLeft}>
-              <Tags size={18} color={Colors.gradientTeal} />
+              <RowIcon><Tags size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Tag Bets</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textMuted} />
-          </Pressable>
+            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+          </PressRow>
         </View>
 
         </Animated.View>
@@ -926,7 +927,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Danger Zone</Text>
         <View style={styles.card}>
           <CardFace />
-          <Pressable
+          <PressRow first last
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
@@ -961,10 +962,10 @@ export default function SettingsScreen() {
             testID="delete-all-bets-btn"
           >
             <View style={styles.menuLeft}>
-              <Trash2 size={18} color={Colors.loss} />
+              <RowIcon><Trash2 size={18} color={Colors.loss} /></RowIcon>
               <Text style={styles.deleteText}>Delete All Bets</Text>
             </View>
-          </Pressable>
+          </PressRow>
         </View>
 
         </Animated.View>

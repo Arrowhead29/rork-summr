@@ -20,6 +20,8 @@ interface LineChartProps {
   unitSize?: number;
   /** The Dashboard's: a slower draw with a glow under the line, and a slow ping at its end. */
   draw?: boolean;
+  /** Changed, the line draws itself again (back from another tab). */
+  replayKey?: number;
 }
 
 type RangeKey = '1M' | '3M' | '6M' | 'YTD' | 'ALL';
@@ -178,7 +180,7 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default React.memo(function LineChart({ data, width, height, trackingMode, unitSize, draw = false }: LineChartProps) {
+export default React.memo(function LineChart({ data, width, height, trackingMode, unitSize, draw = false, replayKey = 0 }: LineChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -254,7 +256,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     }).start();
     setSelectedIdx(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, rangeKey]);
+  }, [data, rangeKey, replayKey]);
 
   useEffect(() => {
     return () => {

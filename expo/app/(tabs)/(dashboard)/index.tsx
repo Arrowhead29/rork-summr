@@ -27,6 +27,8 @@ import ProfitCalendar from '@/components/ProfitCalendar';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import Odometer from '@/components/premium/Odometer';
 import Rise from '@/components/premium/Rise';
+import Scope, { SCOPE_PAD } from '@/components/premium/Scope';
+import { useTabReturn } from '@/components/premium/useTabReturn';
 import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
 import { fadeTo, springTo } from '@/constants/motion';
 
@@ -60,9 +62,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       height: 18,
       boxShadow: 'inset 0px 14px 12px -10px rgba(0,0,0,0.55)',
     },
+    // Lit from above: its top edge catches the glow.
     heroCard: {
       borderRadius: 20,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER, marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
+      ...(isDark ? { ...DARK_CARD_BORDER, borderTopColor: 'rgba(255,186,140,0.24)', boxShadow: '0px 20px 40px rgba(0,0,0,0.45)', marginBottom: 12 } : { marginBottom: 12, ...Shadows.card }),
     },
     heroGradient: {
       borderRadius: 20,
@@ -214,6 +217,8 @@ export default function DashboardScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const headerHeight = useHeaderOffset();
+  // Back from another tab, what changes lands again: the tiles, their meters, the days and the chart.
+  const back = useTabReturn('(dashboard)');
   // The net rolls up once the card has landed; tap it to roll it again.
   const [rollKey, setRollKey] = useState(0);
   // The card stays put and the rest scrolls under its edge, with a soft shadow once it moves.
@@ -291,6 +296,8 @@ export default function DashboardScreen() {
           lineHeight={46}
           playKey={rollKey}
           onPress={() => setRollKey(k => k + 1)}
+          // The card's face where the figure sits, for the wheels to fade into.
+          fadeColor={isDark ? '#1A203A' : '#F6F8FB'}
           testID="dashboard-net"
         />
 
@@ -377,25 +384,29 @@ export default function DashboardScreen() {
               scrollEventThrottle={16}
             >
               <View style={styles.statsRow}>
-                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} />
-                <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} />
-                <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} />
+                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} replayKey={back} />
+                <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} replayKey={back} />
+                <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} replayKey={back} />
               </View>
 
-              <Rise index={4} delay={60}>
+              <Rise index={4} delay={60} replay={back}>
                 <ProfitCalendar
                   bets={bets}
                   trackingMode={settings.trackingMode}
                   unitSize={settings.unitSize}
+                  replayKey={back}
                 />
               </Rise>
 
-              <Rise index={5} delay={60}>
+              <Rise index={5} delay={60} replay={back}>
                 <View style={styles.chartCard}>
                   <Text style={styles.chartTitle}>Profit Over Time</Text>
-                  <View style={styles.chartCenter}>
-                    <LineChart data={profitOverTime} width={CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} draw />
-                  </View>
+                  {/* The chart sits on an oscilloscope's screen, its trace glowing. */}
+                  <Scope>
+                    <View style={styles.chartCenter}>
+                      <LineChart data={profitOverTime} width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} draw replayKey={back} />
+                    </View>
+                  </Scope>
                 </View>
               </Rise>
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { leadingConfig, motionReduced, pressIn, pressOut, springConfig } from '@/constants/motion';
+import { fadeTo, leadingConfig, motionReduced, pressIn, pressOut, springConfig } from '@/constants/motion';
 import { usePremium } from '@/components/premium/tokens';
 import { useColors } from '@/providers/ThemeProvider';
 
@@ -47,9 +47,12 @@ export default function SegmentKeys<T extends string>({
   const L = useRef(new Animated.Value(leftOf(at))).current;
   const R = useRef(new Animated.Value(total - leftOf(at) - width)).current;
   const presses = useRef(options.map(() => new Animated.Value(0))).current;
+  // Each key's raised face: it fades as the key goes in, and back as it comes out.
+  const faces = useRef(options.map((_, i) => new Animated.Value(i === at ? 0 : 1))).current;
   const was = useRef(at);
 
   useEffect(() => {
+    faces.forEach((f, i) => fadeTo(f, i === at ? 0 : 1, 220).start());
     if (was.current === at) return;
     const dir = at > was.current ? 1 : -1;
     was.current = at;
@@ -84,7 +87,7 @@ export default function SegmentKeys<T extends string>({
               left: leftOf(i),
               width,
               borderRadius: radius,
-              opacity: i === at ? 0 : 1,
+              opacity: faces[i],
               boxShadow: T.raised,
               transform: squash(presses[i]),
             },

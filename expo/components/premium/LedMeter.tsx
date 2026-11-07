@@ -41,11 +41,14 @@ export function recordSegments(wins: number, losses: number): Segment[] {
  * A row of LED segments under a figure. Lit ones glow and light up one after
  * another once the card has landed.
  */
-export default function LedMeter({ segments, delay = 650 }: { segments: Segment[]; delay?: number }) {
+export default function LedMeter({ segments, delay = 650, playKey = 0 }: { segments: Segment[]; delay?: number; /** Changed, it lights up again. */ playKey?: number }) {
   const isDark = useIsDark();
   const vals = useRef(segments.map(() => new Animated.Value(motionReduced() ? 1 : 0))).current;
+  const firstPlay = useRef(true);
   useEffect(() => {
     if (motionReduced()) return;
+    if (!firstPlay.current) vals.forEach(v => v.setValue(0));
+    firstPlay.current = false;
     let j = 0;
     const anims = segments.map((s, i) => {
       if (!s.lit) {
@@ -59,9 +62,9 @@ export default function LedMeter({ segments, delay = 650 }: { segments: Segment[
     const all = Animated.parallel(anims.filter((a): a is Animated.CompositeAnimation => !!a));
     all.start();
     return () => all.stop();
-    // Lights up once, when the card lands.
+    // Lights up when the card lands, and again when asked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [playKey]);
   return (
     <View style={styles.row} pointerEvents="none">
       {segments.map((s, i) => {

@@ -20,6 +20,12 @@ interface RingKeyProps extends Omit<PressyProps, 'style' | 'children'> {
   sheenDelay?: number;
   /** No drop under it (inside a sheet that's already lifted, say). */
   flat?: boolean;
+  /** How thick the ring is. */
+  ring?: number;
+  /** The drop it casts, if not the usual. */
+  drop?: string;
+  /** On the ring itself. */
+  ringTestID?: string;
   children?: React.ReactNode;
 }
 
@@ -35,6 +41,9 @@ export default function RingKey({
   sheen = true,
   sheenDelay = 0,
   flat = false,
+  ring = RING_KEY,
+  drop,
+  ringTestID,
   children,
   onPressIn,
   onPressOut,
@@ -43,7 +52,7 @@ export default function RingKey({
 }: RingKeyProps) {
   const T = usePremium();
   const [down, setDown] = useState(false);
-  const inner = radius - RING_KEY;
+  const inner = radius - ring;
   return (
     <Pressy
       {...rest}
@@ -56,7 +65,7 @@ export default function RingKey({
         setDown(false);
         onPressOut?.(e);
       }}
-      style={[{ borderRadius: radius, padding: RING_KEY }, !flat && { boxShadow: T.ringShadow }, style]}
+      style={[{ borderRadius: radius, padding: ring }, !flat && { boxShadow: drop ?? T.ringShadow }, style]}
     >
       <LinearGradient
         colors={SUNSET}
@@ -64,6 +73,7 @@ export default function RingKey({
         start={SUNSET_START}
         end={SUNSET_END}
         style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+        testID={ringTestID}
       />
       {sheen && <Sheen radius={radius} delay={sheenDelay} />}
       <LinearGradient

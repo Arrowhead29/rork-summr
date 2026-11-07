@@ -16,6 +16,21 @@ export interface PremiumTokens {
   raised: string;
   /** The same key pushed in. */
   raisedPressed: string;
+  /**
+   * The same two, split: what falls outside the key (its drop), and what's
+   * drawn on its face (the lit top, or the shade of being pushed in). Faces
+   * are views of their own, laid over the key's colour, so the lit edge shows.
+   */
+  raisedDrop: string;
+  raisedLip: string;
+  pressedDrop: string;
+  pressedLip: string;
+  /** A field's focus: a teal rim inside it. */
+  focusRim: string;
+  /** A row standing up off a sheet (a saved leg). */
+  rowFace: readonly [string, string];
+  rowDrop: string;
+  rowLip: string;
   /** A card's face, top to bottom, and its drop. */
   card: readonly [string, string];
   cardShadow: string;
@@ -41,6 +56,14 @@ const DARK: PremiumTokens = {
   key: ['#232A46', '#191E35'],
   raised: 'inset 0px 1px 0px rgba(255,255,255,0.10), 0px 1px 0px rgba(0,0,0,0.6), 0px 4px 10px rgba(0,0,0,0.35)',
   raisedPressed: 'inset 0px 2px 4px rgba(0,0,0,0.6), 0px 1px 0px rgba(255,255,255,0.05)',
+  raisedDrop: '0px 1px 0px rgba(0,0,0,0.6), 0px 4px 10px rgba(0,0,0,0.35)',
+  raisedLip: 'inset 0px 1px 0px rgba(255,255,255,0.10)',
+  pressedDrop: '0px 1px 0px rgba(255,255,255,0.05)',
+  pressedLip: 'inset 0px 2px 4px rgba(0,0,0,0.6)',
+  focusRim: 'rgba(0,178,169,0.6)',
+  rowFace: ['#1C2240', '#161B2E'],
+  rowDrop: '0px 1px 0px rgba(0,0,0,0.5), 0px 6px 14px rgba(0,0,0,0.3)',
+  rowLip: 'inset 0px 1px 0px rgba(255,255,255,0.08)',
   card: ['#1C2240', '#161B2E'],
   cardShadow: '0px 14px 30px rgba(0,0,0,0.42)',
   cardRim: 'rgba(255,255,255,0.10)',
@@ -60,6 +83,14 @@ const LIGHT: PremiumTokens = {
   key: ['#FFFFFF', '#EEF2F7'],
   raised: 'inset 0px 1px 0px rgba(255,255,255,0.95), 0px 1px 0px rgba(15,23,42,0.08), 0px 3px 8px rgba(15,23,42,0.12)',
   raisedPressed: 'inset 0px 2px 4px rgba(15,23,42,0.16)',
+  raisedDrop: '0px 1px 0px rgba(15,23,42,0.08), 0px 3px 8px rgba(15,23,42,0.12)',
+  raisedLip: 'inset 0px 1px 0px rgba(255,255,255,0.95)',
+  pressedDrop: '0px 1px 0px rgba(255,255,255,0.9)',
+  pressedLip: 'inset 0px 2px 4px rgba(15,23,42,0.16)',
+  focusRim: 'rgba(0,133,126,0.55)',
+  rowFace: ['#FFFFFF', '#F7F9FC'],
+  rowDrop: '0px 1px 0px rgba(15,23,42,0.06), 0px 4px 10px rgba(15,23,42,0.08)',
+  rowLip: 'inset 0px 1px 0px rgba(255,255,255,0.95)',
   card: ['#FFFFFF', '#F7F9FC'],
   cardShadow: '0px 8px 20px rgba(15,23,42,0.10)',
   cardRim: 'rgba(255,255,255,0.9)',

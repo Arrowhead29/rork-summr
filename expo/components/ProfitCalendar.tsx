@@ -13,6 +13,10 @@ import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatUnits } f
 import AnimatedNumber from '@/components/AnimatedNumber';
 import SunsetRing, { RING } from '@/components/SunsetRing';
 import Sheen from '@/components/premium/Sheen';
+import FaceKey from '@/components/premium/FaceKey';
+import Key from '@/components/premium/Key';
+import Pop from '@/components/premium/Pop';
+import SmoothHeight from '@/components/premium/SmoothHeight';
 import { SUNSET, SUNSET_END, SUNSET_START, SUNSET_STOPS, usePremium } from '@/components/premium/tokens';
 import { leadingConfig, motionReduced, springConfig } from '@/constants/motion';
 
@@ -34,6 +38,8 @@ interface Props {
   bets: Bet[];
   trackingMode: 'dollars' | 'units';
   unitSize: number;
+  /** Changed, the month's days pop in again (back from another tab). */
+  replayKey?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,6 +168,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     headerCenter: {
       flex: 1,
       alignItems: 'center',
+    },
+    headerCenterInner: {
+      alignItems: 'center',
       gap: 1,
     },
     navBtn: {
@@ -184,18 +193,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingHorizontal: PAGE_PAD,
       paddingTop: 12,
     },
-    // Inside a sunset ring's room (on round the one showing), so as big as before.
+    // A raised key in a sunset ring's room (on round the one showing).
     viewSwitchBtn: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 5,
-      paddingHorizontal: 10 - RING,
-      paddingVertical: 5 - RING,
-      borderRadius: 9 - RING,
-      backgroundColor: C.cardLight,
-    },
-    viewSwitchBtnOn: {
-      backgroundColor: 'transparent',
+      width: 76,
+      paddingVertical: 5,
     },
     viewSwitchRow: {
       flexDirection: 'row' as const,
@@ -226,7 +227,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       letterSpacing: 0.3,
     },
     viewSwitchTextOn: {
-      color: C.gradientTeal,
+      color: C.textPrimary,
     },
     monthLabel: {
       color: C.textPrimary,
@@ -378,6 +379,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     miniMonth: {
       width: MINI_MONTH_W,
     },
+    miniMonthPress: {
+      width: '100%' as const,
+    },
     miniMonthLabel: {
       color: C.textMuted,
       fontSize: 9,
@@ -434,23 +438,28 @@ interface MonthPageProps {
   formatAmount: (amount: number) => string;
   onDayPress: (key: string) => void;
   onDayLongPress: (key: string) => void;
+  /** Changed, the days pop in again. */
+  popKey: number;
 }
 
 const MonthPage = React.memo(function MonthPage({
   id, dailyMap, betDays, allBetDays, pendingDays, todayKey,
-  styles, C, isDark, formatAmount, onDayPress, onDayLongPress,
+  styles, C, isDark, formatAmount, onDayPress, onDayLongPress, popKey,
 }: MonthPageProps) {
   const year = yearOf(id);
   const month = monthOf(id);
 
   const weeks = useMemo(() => buildMonthCells(year, month), [year, month]);
   const pop = useRef(new Animated.Value(motionReduced() ? 1 : 0)).current;
+  const firstPop = useRef(true);
   useEffect(() => {
     if (motionReduced()) return;
+    if (!firstPop.current) pop.setValue(0);
+    firstPop.current = false;
     const a = Animated.timing(pop, { toValue: 1, duration: POP_TOTAL, delay: 260, easing: Easing.linear, useNativeDriver: true });
     a.start();
     return () => a.stop();
-  }, [pop]);
+  }, [pop, popKey]);
 
   // Shading is relative to this month's biggest day, so each month is scaled to
   // its own range rather than to an all-time outlier.
@@ -595,6 +604,15 @@ const YearPage = React.memo(function YearPage({
     return { yearMax: max, monthNets: nets };
   }, [dailyMap, year]);
 
+  // The months pop in one after another, as a month's days do.
+  const pop = useRef(new Animated.Value(motionReduced() ? 1 : 0)).current;
+  useEffect(() => {
+    if (motionReduced()) return;
+    const a = Animated.timing(pop, { toValue: 1, duration: POP_TOTAL, delay: 120, easing: Easing.linear, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [pop]);
+
   return (
     <View style={styles.yearPage}>
       {MONTHS_SHORT.map((label, m) => {
@@ -602,9 +620,9 @@ const YearPage = React.memo(function YearPage({
         const isCurrent = year === todayYear && m === todayMonth;
         const net = monthNets[m];
         return (
+          <Animated.View key={label} style={[styles.miniMonth, popStyle(pop, m * 3)]}>
           <Pressable
-            key={label}
-            style={styles.miniMonth}
+            style={styles.miniMonthPress}
             onPress={() => onMonthPress(monthId(year, m))}
             testID={`cal-mini-${year}-${m}`}
           >
@@ -653,6 +671,7 @@ const YearPage = React.memo(function YearPage({
               </View>
             ))}
           </Pressable>
+          </Animated.View>
         );
       })}
     </View>
@@ -661,7 +680,7 @@ const YearPage = React.memo(function YearPage({
 
 // ---------------------------------------------------------------------------
 
-export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) {
+export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey = 0 }: Props) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -897,8 +916,9 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
       formatAmount={formatAmount}
       onDayPress={handleDayPress}
       onDayLongPress={handleDayLongPress}
+      popKey={replayKey}
     />
-  ), [dailyMap, betDays, allBetDays, pendingDays, todayKey, styles, Colors, isDark, formatAmount, handleDayPress, handleDayLongPress]);
+  ), [dailyMap, betDays, allBetDays, pendingDays, todayKey, styles, Colors, isDark, formatAmount, handleDayPress, handleDayLongPress, replayKey]);
 
   const getItemLayout = useCallback((_: ArrayLike<number> | null | undefined, i: number) => ({
     length: PAGE_W,
@@ -947,10 +967,11 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                     setSwitchBoxes(b => (b[mode]?.x === x && b[mode]?.w === width ? b : { ...b, [mode]: { x, w: width } }));
                   }}
                 >
-                  <TouchableOpacity
-                    style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
+                  <FaceKey
+                    on={on}
+                    radius={9 - RING}
+                    style={styles.viewSwitchBtn}
                     onPress={() => switchView(mode)}
-                    activeOpacity={on ? 1 : 0.6}
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
@@ -958,7 +979,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
                   >
                     <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
                     <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
-                  </TouchableOpacity>
+                  </FaceKey>
                 </View>
               );
             })}
@@ -967,14 +988,18 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
       )}
 
       <View style={styles.header}>
-        <TouchableOpacity
+        <Key
+          width={32}
+          radius={10}
+          hit={32}
+          dim={0.3}
           onPress={() => (isYear ? goToYearIndex(yearIndex - 1) : goToIndex(index - 1))}
-          style={[styles.navBtn, atStart && styles.navBtnDisabled]}
           disabled={atStart}
+          accessibilityLabel={isYear ? 'Previous year' : 'Previous month'}
           testID="cal-prev"
         >
           <ChevronLeft size={18} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        </Key>
 
         <TouchableOpacity
           style={styles.headerCenter}
@@ -983,27 +1008,37 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           activeOpacity={0.6}
           testID="cal-period-label"
         >
-          <Text style={styles.monthLabel}>
-            {isYear ? activeYear : `${MONTHS[monthOf(activeId)]} ${yearOf(activeId)}`}
-          </Text>
-          <AnimatedNumber
-            style={[styles.monthTotal, { color: isZeroNet ? Colors.textMuted : isPositive ? Colors.win : Colors.loss }]}
-            value={net}
-            format={formatMonthTotal}
-          />
-          <Text style={styles.monthMeta} numberOfLines={1}>{metaLine}</Text>
-          {offToday && <Text style={styles.todayHint}>Back to today</Text>}
+          {/* Month or Year, the header swaps in with it. */}
+          <Pop trigger={viewMode} kind="swap" style={styles.headerCenterInner}>
+            <Text style={styles.monthLabel}>
+              {isYear ? activeYear : `${MONTHS[monthOf(activeId)]} ${yearOf(activeId)}`}
+            </Text>
+            <AnimatedNumber
+              style={[styles.monthTotal, { color: isZeroNet ? Colors.textMuted : isPositive ? Colors.win : Colors.loss }]}
+              value={net}
+              format={formatMonthTotal}
+            />
+            <Text style={styles.monthMeta} numberOfLines={1}>{metaLine}</Text>
+            {offToday && <Text style={styles.todayHint}>Back to today</Text>}
+          </Pop>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <Key
+          width={32}
+          radius={10}
+          hit={32}
+          dim={0.3}
           onPress={() => (isYear ? goToYearIndex(yearIndex + 1) : goToIndex(index + 1))}
-          style={[styles.navBtn, atEnd && styles.navBtnDisabled]}
           disabled={atEnd}
+          accessibilityLabel={isYear ? 'Next year' : 'Next month'}
           testID="cal-next"
         >
           <ChevronRight size={18} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        </Key>
       </View>
+
+      {/* The grid springs to the new view's height: twelve months take less room than a month. */}
+      <SmoothHeight>
 
       {isYear ? (
         // Years are few, so they're plain pages rather than a virtualized list,
@@ -1057,6 +1092,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           initialScrollIndex={index}
           onMomentumScrollEnd={handleMonthMomentumEnd}
           initialNumToRender={1}
+          extraData={replayKey}
           windowSize={3}
           removeClippedSubviews={false}
           // A page can only ever land on an exact multiple of PAGE_W, but guard
@@ -1067,6 +1103,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
           testID="cal-month-carousel"
         />
       )}
+      </SmoothHeight>
     </View>
   );
 }

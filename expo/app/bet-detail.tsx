@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, Easing, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -15,7 +15,17 @@ import ShareBetsSheet from '@/components/ShareBetsSheet';
 import Ticket, { tearDash, ticketEdge } from '@/components/Ticket';
 import { SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
-import { springTo } from '@/constants/motion';
+import Key from '@/components/premium/Key';
+import Rise from '@/components/premium/Rise';
+import ResultKeys from '@/components/premium/ResultKeys';
+import LegLights from '@/components/premium/LegLights';
+import { exitTo, fadeTo, motionReduced, springTo } from '@/constants/motion';
+import { receipt } from '@/constants/fonts';
+
+/** The sheet's parts land in turn as it comes up. */
+const PART_RISE = { delay: 140, step: 60, distance: 22 } as const;
+/** Each of the toolbar's keys. */
+const CAP = { width: 36, radius: 10 } as const;
 
 /** An amount as the bet's card in the list writes it: whole dollars bare, cents when there are any. */
 function cardAmount(n: number | undefined | null): string {
@@ -60,55 +70,30 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 20,
-      paddingTop: 12,
-      paddingBottom: 14,
+      paddingHorizontal: 8,
+      paddingTop: 4,
+      paddingBottom: 8,
       borderBottomWidth: 0.5,
       borderBottomColor: C.border,
     },
+    // The toolbar's keys sit side by side, each in its own 44-point room.
     headerLeft: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-    },
-    deleteBtn: {
-      padding: 4,
-    },
-    editIconBtn: {
-      padding: 4,
-    },
-    copyIconBtn: {
-      padding: 4,
-    },
-    closeBtn: {
-      padding: 4,
     },
     scrollContent: {
       padding: 16,
     },
     statusRow: {
-      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: 16,
-      gap: 8,
-    },
-    statusOption: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 10,
-    },
-    statusOptionText: {
-      fontSize: 13,
-      fontWeight: '800' as const,
-    },
-    statusOptionDimmed: {
-      opacity: 0.4,
     },
     // The bet as a bigger copy of its slip in the list: everything about it
-    // above the perforation, its legs below.
+    // above the perforation, its legs below. It stands up off the sheet.
     slip: {
       marginBottom: 12,
+      borderRadius: 16,
+      boxShadow: '0px 12px 24px rgba(0,0,0,0.35)',
     },
     slipStub: {
       paddingHorizontal: 18,
@@ -125,13 +110,15 @@ function makeStyles(C: ColorScheme) {
       flex: 1,
       color: C.textMuted,
       fontSize: 13,
-      fontWeight: '500' as const,
+      lineHeight: 16,
+      ...receipt(500),
     },
     slipStatus: {
       fontSize: 13,
-      fontWeight: '700' as const,
+      lineHeight: 16,
       letterSpacing: 0.5,
       textTransform: 'uppercase' as const,
+      ...receipt(700),
     },
     slipStakeRow: {
       flexDirection: 'row' as const,
@@ -142,12 +129,14 @@ function makeStyles(C: ColorScheme) {
     slipStake: {
       color: C.textSecondary,
       fontSize: 15,
+      lineHeight: 20,
+      ...receipt(500),
     },
     slipOdds: {
       color: C.gradientTeal,
       fontSize: 15,
-      fontWeight: '700' as const,
-      letterSpacing: 0.2,
+      lineHeight: 20,
+      ...receipt(700),
     },
     // Every note, where the card has room for two: wrapping, right-aligned.
     slipNotes: {
@@ -173,50 +162,26 @@ function makeStyles(C: ColorScheme) {
     slipBadgeText: {
       color: C.background,
       fontSize: 10,
-      fontWeight: '700' as const,
+      lineHeight: 14,
+      ...receipt(700),
     },
     slipBody: {
       paddingHorizontal: 18,
-      paddingBottom: 12,
+      paddingTop: 2,
+      paddingBottom: 14,
     },
     legTeamText: {
       color: C.textPrimary,
       fontSize: 14,
+      lineHeight: 18,
       flex: 1,
-      fontWeight: '600' as const,
+      ...receipt(600),
     },
     legItem: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
-      justifyContent: 'space-between' as const,
-      paddingVertical: 6,
-    },
-    legStatusRow: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 8,
-    },
-    legStatusCircle: {
-      width: 16,
-      height: 16,
-      borderRadius: 8,
-    },
-    circleWin: {
-      backgroundColor: C.win,
-    },
-    circleLoss: {
-      backgroundColor: C.loss,
-    },
-    circlePush: {
-      backgroundColor: '#FBBF24',
-    },
-    circleOpen: {
-      backgroundColor: 'transparent',
-      borderWidth: 1.5,
-      borderColor: C.textMuted,
-    },
-    circleDimmed: {
-      opacity: 0.2,
+      gap: 10,
+      minHeight: 32,
     },
     emptyState: {
       flex: 1,
@@ -255,10 +220,26 @@ export default function BetDetailScreen() {
 
   useEffect(() => {
     Animated.parallel([
-      springTo(slideAnim, 0, 'sheet'),
-      Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+      springTo(slideAnim, 0, 'sheet', { useNativeDriver: true, delay: 40 }),
+      fadeTo(backdropAnim, 1, 320),
     ]).start();
   }, [slideAnim, backdropAnim]);
+
+  // While Share is up over it, the sheet steps back a little; it comes forward again after.
+  const recede = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = shareOpen
+      ? Animated.timing(recede, { toValue: 1, duration: motionReduced() ? 0 : 280, easing: Easing.bezier(0.3, 0.7, 0.3, 1), useNativeDriver: true })
+      : springTo(recede, 0, 'spring');
+    a.start();
+    return () => a.stop();
+  }, [shareOpen, recede]);
+
+  // The stamp waits for the sheet the first time; a result picked here stamps at once.
+  const stampDelay = useRef(560);
+  const firstStatus = useRef<string | null>(null);
+  if (bet && firstStatus.current === null) firstStatus.current = bet.status;
+  if (bet && firstStatus.current !== bet.status) stampDelay.current = 0;
 
   // Once it's closing it's closing: a second tap mustn't go back twice.
   const closing = useRef(false);
@@ -267,9 +248,10 @@ export default function BetDetailScreen() {
   const closeThen = (after?: () => void) => {
     if (closing.current) return;
     closing.current = true;
+    // It drops away quickly; the list behind lights back up.
     Animated.parallel([
-      Animated.timing(slideAnim, { toValue: screenHeight, duration: 250, useNativeDriver: true }),
-      Animated.timing(backdropAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
+      exitTo(slideAnim, screenHeight, 260),
+      fadeTo(backdropAnim, 0, 240),
     ]).start(() => {
       after?.();
       router.back();
@@ -356,44 +338,59 @@ export default function BetDetailScreen() {
         <Pressable style={styles.backdropPress} onPress={handleClose} />
       </Animated.View>
 
-      <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+      <Animated.View
+        style={[
+          styles.sheetContainer,
+          {
+            paddingBottom: insets.bottom,
+            transformOrigin: 'top',
+            transform: [
+              { translateY: slideAnim },
+              { translateY: recede.interpolate({ inputRange: [0, 1], outputRange: [0, -10] }) },
+              { scale: recede.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) },
+            ],
+          },
+        ]}
+      >
         <SheetGrab gesture={sheetDrag}>
           <View style={styles.handleBar} />
 
-          <View style={styles.sheetHeader}>
+          {/* The toolbar: raised keys that go down as they're pressed. */}
+          <Rise index={0} {...PART_RISE} style={styles.sheetHeader}>
             <View style={styles.headerLeft}>
-              <Pressable onPress={handleDelete} style={styles.deleteBtn} testID="delete-bet">
-                <Trash2 size={20} color={Colors.loss} />
-              </Pressable>
-              <Pressable
+              <Key {...CAP} onPress={handleDelete} accessibilityLabel="Delete bet" testID="delete-bet">
+                <Trash2 size={18} color={Colors.loss} />
+              </Key>
+              <Key
+                {...CAP}
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setEditSheetBetId(bet.id);
                 }}
-                style={styles.editIconBtn}
+                accessibilityLabel="Edit bet"
                 testID="edit-bet-icon"
               >
-                <Pencil size={20} color="#F47B20" />
-              </Pressable>
-              <Pressable onPress={handleDuplicate} style={styles.copyIconBtn} testID="duplicate-bet" hitSlop={4}>
-                <Copy size={20} color={Colors.gradientTeal} />
-              </Pressable>
-              <Pressable
+                <Pencil size={18} color="#F47B20" />
+              </Key>
+              <Key {...CAP} onPress={handleDuplicate} accessibilityLabel="Duplicate bet" testID="duplicate-bet">
+                <Copy size={18} color={Colors.gradientTeal} />
+              </Key>
+              <Key
+                {...CAP}
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setShareOpen(true);
                 }}
-                style={styles.copyIconBtn}
+                accessibilityLabel="Share bet"
                 testID="share-bet"
-                hitSlop={4}
               >
-                <Share2 size={20} color={Colors.textSecondary} />
-              </Pressable>
+                <Share2 size={18} color={Colors.textSecondary} />
+              </Key>
             </View>
-            <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-detail">
-              <X size={20} color={Colors.textMuted} />
-            </Pressable>
-          </View>
+            <Key {...CAP} onPress={handleClose} accessibilityLabel="Close" testID="close-detail">
+              <X size={18} color={Colors.textMuted} />
+            </Key>
+          </Rise>
         </SheetGrab>
 
         <ScrollView
@@ -402,30 +399,18 @@ export default function BetDetailScreen() {
           onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
         >
 
-          <View style={styles.statusRow}>
-            {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((s) => {
-              const label = { pending: 'OPEN', win: 'WON', loss: 'LOST', push: 'PUSHED' }[s];
-              const color = { pending: Colors.pending, win: Colors.win, loss: Colors.loss, push: Colors.push }[s];
-              const bg = { pending: Colors.pendingBg, win: Colors.winBg, loss: Colors.lossBg, push: Colors.pushBg }[s];
-              const isSelected = bet.status === s;
-              return (
-                <Pressable
-                  key={s}
-                  onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    updateBet(bet.id, { status: s });
-                  }}
-                  style={[styles.statusOption, isSelected && { backgroundColor: bg }]}
-                  testID={`status-${s}`}
-                >
-                  <Text style={[styles.statusOptionText, { color: isSelected ? color : Colors.textMuted }, !isSelected && styles.statusOptionDimmed]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* The result that's on sits in a pressed-in well, which slides to the one picked. */}
+          <Rise index={1} {...PART_RISE} style={styles.statusRow}>
+            <ResultKeys
+              value={bet.status}
+              onChange={s => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateBet(bet.id, { status: s });
+              }}
+            />
+          </Rise>
 
+          <Rise index={2} {...PART_RISE}>
           <Ticket
             fill={slipTint}
             edge={ticketEdge(Colors, isDark)}
@@ -444,11 +429,9 @@ export default function BetDetailScreen() {
                   <Text style={styles.slipInfo} numberOfLines={1}>
                     {dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}
                   </Text>
-                  {bet.status === 'pending' ? (
-                    <Text style={[styles.slipStatus, { color: statusColor }]} testID="bet-slip-status">{statusLabel}</Text>
-                  ) : (
-                    // Settled, the stamp is the result: it thunks on, and again when the result changes.
-                    <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="md" delay={420} playKey={bet.status} paper={blendOver(slipTint, Colors.background)} style={{ marginVertical: -6, marginRight: -2 }} testID="bet-slip-stamp" />
+                  {/* Settled, the stamp is the result: it thunks on, and again when the result changes. Open, nothing. */}
+                  {bet.status !== 'pending' && (
+                    <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="md" delay={stampDelay.current} playKey={bet.status} paper={blendOver(slipTint, Colors.background)} style={{ marginVertical: -6, marginRight: -2 }} testID="bet-slip-stamp" />
                   )}
                 </View>
                 <View style={styles.slipStakeRow}>
@@ -473,38 +456,25 @@ export default function BetDetailScreen() {
             )}
           >
             {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-              bet.parlayLegs.map((leg) => (
-                <View key={leg.id} style={styles.legItem}>
-                  <Text style={styles.legTeamText} numberOfLines={1}>
-                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                  </Text>
-                  <View style={styles.legStatusRow}>
-                    {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
-                      <Pressable
-                        key={status}
-                        onPress={() => {
-                          const updatedLegs = bet.parlayLegs!.map(l =>
-                            l.id === leg.id ? { ...l, status } : l
-                          );
-                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          updateBet(bet.id, { parlayLegs: updatedLegs });
-                        }}
-                        hitSlop={4}
-                        testID={`leg-${leg.id}-${status}`}
-                      >
-                        <View style={[
-                          styles.legStatusCircle,
-                          status === 'win' ? styles.circleWin
-                            : status === 'loss' ? styles.circleLoss
-                            : status === 'push' ? styles.circlePush
-                            : styles.circleOpen,
-                          leg.status !== status && styles.circleDimmed,
-                        ]} />
-                      </Pressable>
-                    ))}
+              bet.parlayLegs.map((leg) => {
+                const name = `${leg.team}${leg.betType ? ` ${leg.betType}` : ''}`;
+                return (
+                  <View key={leg.id} style={styles.legItem}>
+                    <Text style={styles.legTeamText} numberOfLines={1}>{name}</Text>
+                    {/* Its four results as lights: the lit one is a drop of light that slides to the one tapped. */}
+                    <LegLights
+                      value={leg.status}
+                      name={name}
+                      testIDPrefix={`leg-${leg.id}`}
+                      onPick={status => {
+                        const updatedLegs = bet.parlayLegs!.map(l => (l.id === leg.id ? { ...l, status } : l));
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        updateBet(bet.id, { parlayLegs: updatedLegs });
+                      }}
+                    />
                   </View>
-                </View>
-              ))
+                );
+              })
             ) : (
               <View style={styles.legItem}>
                 <Text style={styles.legTeamText} numberOfLines={1}>
@@ -513,6 +483,7 @@ export default function BetDetailScreen() {
               </View>
             )}
           </Ticket>
+          </Rise>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>

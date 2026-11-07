@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { joinNotes, sameNote, splitNotes, suggestNotes } from '@/utils/notes';
+import { WellInput } from '@/components/premium/Well';
 
 interface NoteTagsProps {
   /** The bet's notes, as it keeps them: "The Conglomerate · 30% Boost". */
@@ -24,6 +25,8 @@ interface NoteTagsProps {
    * offered under it stay above the keyboard.
    */
   scrollRef?: React.RefObject<ScrollView | null>;
+  /** The box pressed into the sheet, as Add Bet's fields are. */
+  well?: boolean;
   testID?: string;
 }
 
@@ -33,8 +36,9 @@ interface NoteTagsProps {
  * tapping one puts it back in the box to change it.
  */
 export default function NoteTags({
-  value, onChange, draft, onChangeDraft, known, inputStyle, placeholderTextColor, scrollRef, testID = 'note',
+  value, onChange, draft, onChangeDraft, known, inputStyle, placeholderTextColor, scrollRef, well = false, testID = 'note',
 }: NoteTagsProps) {
+  const Input = well ? WellInput : TextInput;
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const notes = useMemo(() => splitNotes(value), [value]);
@@ -115,7 +119,7 @@ export default function NoteTags({
       )}
 
       <View>
-        <TextInput
+        <Input
           ref={inputRef}
           style={[inputStyle, typed !== '' && styles.inputWithAdd]}
           value={draft}

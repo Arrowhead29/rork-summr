@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
+import { ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
@@ -12,7 +12,17 @@ import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard from '@/components/BetCard';
 import Collapse from '@/components/premium/Collapse';
 import PopIn from '@/components/premium/PopIn';
-import StretchOut from '@/components/premium/StretchOut';
+import Key from '@/components/premium/Key';
+import KeyFace from '@/components/premium/KeyFace';
+import Pressy from '@/components/premium/Pressy';
+import SwellPanel from '@/components/premium/SwellPanel';
+import GrowField from '@/components/premium/GrowField';
+import ArrowColumn from '@/components/premium/ArrowColumn';
+import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
+import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
+import { useTabReturn } from '@/components/premium/useTabReturn';
+import { usePremium } from '@/components/premium/tokens';
+import { fadeTo, motionReduced, springTo } from '@/constants/motion';
 import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
 import UndoToast from '@/components/UndoToast';
 import { exportBackup, loadReminder, snoozeReminder, ReminderState } from '@/utils/backups';
@@ -56,18 +66,71 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flex: 1,
       backgroundColor: C.background,
     },
+    // The card stays put above the list, which scrolls under its edge.
+    cardDock: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      zIndex: 2,
+    },
+    edgeShadow: {
+      position: 'absolute' as const,
+      left: 16,
+      right: 16,
+      top: 0,
+      height: 18,
+      boxShadow: 'inset 0px 14px 12px -10px rgba(0,0,0,0.55)',
+    },
+    // Filters, the eye, share, sort and search: every one a raised key.
     toolbarRow: {
       flexDirection: 'row',
       alignItems: 'center',
       marginBottom: 4,
+      zIndex: 1,
+    },
+    // While the filter panel is out it lies over the list below.
+    toolbarRowOver: {
+      zIndex: 5,
+    },
+    toolbarLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
     },
     filtersToggle: {
+      height: 31,
+      paddingLeft: 11,
+      paddingRight: 10,
+      borderRadius: 10,
+      justifyContent: 'center',
+    },
+    filtersFace: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 4,
-      paddingVertical: 8,
-      flex: 1,
+    },
+    filtersHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 31,
+      paddingLeft: 11,
+      alignSelf: 'flex-start',
+    },
+    filtersPanelBody: {
+      paddingHorizontal: 8,
+      paddingTop: 2,
+      paddingBottom: 8,
+      gap: 2,
+    },
+    searchIcon: {
+      marginLeft: 9,
+      marginRight: 8,
+    },
+    searchClose: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     filtersToggleText: {
       color: C.textSecondary,
@@ -131,7 +194,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       color: C.textPrimary,
     },
     profitCardWrap: {
-      marginBottom: 12,
+      marginBottom: 4,
       borderRadius: 20,
       position: 'relative' as const,
       ...(isDark ? DarkShadows.card : Shadows.card),
@@ -159,7 +222,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     searchInput: {
       flex: 1,
       color: C.inputText,
-      fontSize: 14,
+      fontSize: 13,
       padding: 0,
     },
     searchNote: {
@@ -242,14 +305,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       letterSpacing: 0.8,
       marginBottom: 6,
     },
-    privacyBtn: {
-      padding: 8,
-    },
     privacyBtnCard: {
       position: 'absolute' as const,
-      top: 16,
-      right: 16,
-      padding: 4,
+      top: 4,
+      right: 6,
       zIndex: 10,
     },
     heroValue: {
@@ -291,7 +350,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     listContent: {
       padding: 16,
-      paddingTop: 16,
+      paddingTop: 8,
       paddingBottom: 40,
     },
     dateGroup: {
@@ -430,7 +489,7 @@ const UNDO_MS = 5000;
  */
 const BetRow = React.memo(function BetRow({
   bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, privacyMode, reorderMode, selectMode, isSelected, isNew,
-  onPressBet, onLongPressBet, onMove, onSettleBet, styles, Colors,
+  onPressBet, onLongPressBet, onMove, onSettleBet, styles, glide, onBox, landKey,
 }: {
   bet: Bet;
   dateKey: string;
@@ -449,13 +508,21 @@ const BetRow = React.memo(function BetRow({
   onMove: (dateKey: string, fromIdx: number, direction: -1 | 1) => void;
   onSettleBet: (bet: Bet, result: SwipeResult) => void;
   styles: Styles;
-  Colors: ColorScheme;
+  /** Gliding to its new place after a move. */
+  glide?: Glide;
+  /** Where it sits in its day, so a move can glide it. */
+  onBox: (id: string, box: Box) => void;
+  landKey: number;
 }) {
   const onPress = useCallback(() => onPressBet(bet), [onPressBet, bet]);
   const onLongPress = useCallback(() => onLongPressBet(bet), [onLongPressBet, bet]);
   const onSettle = useCallback((result: SwipeResult) => onSettleBet(bet, result), [onSettleBet, bet]);
   return (
-    <View style={styles.betRow}>
+    <GlideView
+      glide={glide}
+      style={styles.betRow}
+      onLayout={e => onBox(bet.id, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
+    >
       <View style={styles.betRowInner}>
         <View style={styles.betCardWrap}>
           {/* Open bets swipe to settle: right for Won, left for Lost. Won or
@@ -478,34 +545,22 @@ const BetRow = React.memo(function BetRow({
               selectMode={selectMode}
               isSelected={isSelected}
               isNew={isNew}
-              staggerDelay={isNew ? 0 : Math.min(index * 40, 300)}
+              staggerDelay={isNew ? 0 : 40 + Math.min(index, 8) * 45}
+              landKey={landKey}
             />
           </SettleSwipe>
         </View>
-        {reorderMode && (
-          <PopIn style={styles.arrowCol} delay={Math.min(index, 8) * 30}>
-            <Pressable
-              style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
-              onPress={() => onMove(dateKey, index, -1)}
-              disabled={isFirst}
-              hitSlop={4}
-              testID={`move-up-${bet.id}`}
-            >
-              <ArrowUp size={18} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-            </Pressable>
-            <Pressable
-              style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
-              onPress={() => onMove(dateKey, index, 1)}
-              disabled={isLast}
-              hitSlop={4}
-              testID={`move-down-${bet.id}`}
-            >
-              <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-            </Pressable>
-          </PopIn>
-        )}
+        {/* Sort: the up and down keys slide out beside the slip; the ends of a day stay off. */}
+        <ArrowColumn
+          open={reorderMode}
+          upOff={isFirst}
+          downOff={isLast}
+          onUp={() => onMove(dateKey, index, -1)}
+          onDown={() => onMove(dateKey, index, 1)}
+          testIDs={{ up: `move-up-${bet.id}`, down: `move-down-${bet.id}` }}
+        />
       </View>
-    </View>
+    </GlideView>
   );
 });
 
@@ -557,6 +612,51 @@ export default function BetsScreen() {
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const containerViewRef = useRef<View | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+  const premium = usePremium();
+  const headerHeight = useHeaderOffset();
+
+  // A slip moved with Sort lifts and glides past its neighbour; the others make way.
+  const { glides, start: glideRows } = useGlides('spring');
+  const rowBoxes = useRef<Record<string, Box | undefined>>({});
+  const onRowBox = useCallback((id: string, box: Box) => { rowBoxes.current[id] = box; }, []);
+
+  // Coming back from another tab, the slips land again, a shorter way.
+  const landKey = useTabReturn('bets');
+
+  // The toolbar: its row's width (the filter panel and the search field grow
+  // across it) and the Filters key's, which the panel grows out of.
+  const [rowW, setRowW] = useState(0);
+  const [pillW, setPillW] = useState(132);
+  // Search out, the other keys step aside.
+  const aside = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = searchOpen ? springTo(aside, 1, 'spring', { useNativeDriver: false }) : springTo(aside, 0, 'spring', { useNativeDriver: false });
+    a.start();
+    return () => a.stop();
+  }, [searchOpen, aside]);
+  const searchInputRef = useRef<TextInput | null>(null);
+  useEffect(() => {
+    if (!searchOpen) return;
+    // Once it's grown out enough to show what's typed.
+    const t = setTimeout(() => searchInputRef.current?.focus(), 260);
+    return () => clearTimeout(t);
+  }, [searchOpen]);
+  const closeSearch = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    searchInputRef.current?.blur();
+    setSearchOpen(false);
+    setSearchQuery('');
+  }, []);
+
+  // The card stays put; once the list moves, a soft shadow falls under its edge.
+  const edge = useRef(new Animated.Value(0)).current;
+  const edgeOn = useRef(false);
+  const showEdge = useCallback((y: number) => {
+    const on = y > 1;
+    if (on === edgeOn.current) return;
+    edgeOn.current = on;
+    fadeTo(edge, on ? 1 : 0, 180).start();
+  }, [edge]);
 
   useEffect(() => {
     if (isFirstBetRenderRef.current) {
@@ -1074,8 +1174,10 @@ export default function BetsScreen() {
     const newGroup = [...group.bets];
     const [moved] = newGroup.splice(fromIdx, 1);
     newGroup.splice(toIdx, 0, moved);
+    // Drawn where they were, in the same update as the new order, then gliding home.
+    if (!motionReduced()) glideRows(flipOffsets(group.bets.map(b => b.id), newGroup.map(b => b.id), rowBoxes.current), moved.id);
     reorderGroupRef.current(dateKey, newGroup);
-  }, []);
+  }, [glideRows]);
 
   const toggleReorderMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1115,29 +1217,25 @@ export default function BetsScreen() {
   // on, as every mode that's on is.
   // Only one of the two is ever mounted, so each renders a fixed icon.
   const cardPrivacyToggle = (
-    <Pressable
+    <Key
+      width={28}
+      radius={8}
       onPress={handleTogglePrivacy}
       style={styles.privacyBtnCard}
       testID="privacy-mode-toggle"
-      hitSlop={10}
-      accessibilityRole="button"
       accessibilityLabel="Hide amounts"
     >
-      <Eye size={20} color="#888888" />
-    </Pressable>
+      <Eye size={16} color={Colors.textSecondary} />
+    </Key>
   );
 
+  // Hidden, the eye pops out in the toolbar, teal, as every mode that's on is.
   const toolbarPrivacyToggle = (
-    <Pressable
-      onPress={handleTogglePrivacy}
-      style={styles.privacyBtn}
-      testID="privacy-mode-toggle"
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel="Show amounts"
-    >
-      <Eye size={16} color={Colors.gradientTeal} />
-    </Pressable>
+    <PopIn>
+      <Key onPress={handleTogglePrivacy} testID="privacy-mode-toggle" accessibilityLabel="Show amounts">
+        <Eye size={16} color={Colors.gradientTeal} />
+      </Key>
+    </PopIn>
   );
 
   // Privacy mode removes the card outright rather than blanking it, so nothing
@@ -1189,6 +1287,7 @@ export default function BetsScreen() {
 
   return (
     <View ref={containerViewRef} style={styles.container}>
+      <LitBackground id="bets" offset={headerHeight} />
       <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
@@ -1220,77 +1319,105 @@ export default function BetsScreen() {
         </View>
       ) : (
         <>
+          {/* The card stays put; the toolbar and the list scroll under its edge. */}
+          <View style={styles.cardDock}>{profitCard}</View>
+          <View style={{ flex: 1 }}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            onScroll={handleScroll}
-            scrollEventThrottle={100}
+            onScroll={e => {
+              showEdge(e.nativeEvent.contentOffset.y);
+              handleScroll(e);
+            }}
+            scrollEventThrottle={16}
             testID="bets-scroll"
           >
-            {profitCard}
+            <View
+              style={[styles.toolbarRow, filtersExpanded && styles.toolbarRowOver]}
+              onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}
+            >
+              {/* Search out, these step aside. */}
+              <Animated.View
+                pointerEvents={searchOpen ? 'none' : 'auto'}
+                style={[
+                  styles.toolbarLeft,
+                  {
+                    opacity: aside.interpolate({ inputRange: [0, 1], outputRange: [1, 0], extrapolate: 'clamp' }),
+                    transform: [
+                      { translateX: aside.interpolate({ inputRange: [0, 1], outputRange: [0, -10] }) },
+                      { scale: aside.interpolate({ inputRange: [0, 1], outputRange: [1, 0.96] }) },
+                    ],
+                  },
+                ]}
+              >
+                <Pressy
+                  wide
+                  style={[styles.filtersToggle, { boxShadow: premium.raisedDrop }]}
+                  onLayout={e => setPillW(Math.round(e.nativeEvent.layout.width))}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setFiltersExpanded(e => !e);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: filtersExpanded }}
+                  testID="filters-toggle"
+                >
+                  <KeyFace radius={10} />
+                  {/* In a view of its own, so it's drawn over the key's face everywhere. */}
+                  <View style={styles.filtersFace}>
+                    <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                    <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
+                      Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                    </Text>
+                    <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                  </View>
+                </Pressy>
 
-            <View style={styles.toolbarRow}>
-              <Pressable
-                style={styles.filtersToggle}
+                {privacyMode && toolbarPrivacyToggle}
+
+                <View style={{ flex: 1 }} />
+
+                <Key onPress={toggleSelectMode} accessibilityLabel="Share bets" testID="select-mode-btn">
+                  {/* Teal while picking bets to share; tapping it again ends it. */}
+                  <Share2 size={16} color={selectMode ? Colors.gradientTeal : Colors.textSecondary} />
+                </Key>
+                <Key
+                  onPress={() => {
+                    if (selectMode) handleExitSelectMode();
+                    toggleReorderMode();
+                  }}
+                  accessibilityLabel="Reorder bets"
+                  accessibilityState={{ selected: reorderMode }}
+                  testID="reorder-mode-btn"
+                >
+                  {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
+                  <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
+                </Key>
+              </Animated.View>
+              <Key
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setFiltersExpanded(e => !e);
-                }}
-                testID="filters-toggle"
-              >
-                <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-                <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
-                  Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-                </Text>
-                {filtersExpanded
-                  ? <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-                  : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-                }
-              </Pressable>
-
-              {privacyMode && toolbarPrivacyToggle}
-
-              <Pressable
-                style={styles.selectModeBtn}
-                onPress={toggleSelectMode}
-                testID="select-mode-btn"
-              >
-                {/* Teal while picking bets to share; tapping it again ends it. */}
-                <Share2 size={16} color={selectMode ? Colors.gradientTeal : Colors.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={styles.selectModeBtn}
-                onPress={() => {
-                  if (selectMode) handleExitSelectMode();
-                  toggleReorderMode();
-                }}
-                testID="reorder-mode-btn"
-              >
-                {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
-                <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={styles.selectModeBtn}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setFiltersExpanded(false);
                   setSearchOpen(open => {
                     if (open) setSearchQuery('');
                     return !open;
                   });
                 }}
+                accessibilityLabel="Search bets"
+                accessibilityState={{ expanded: searchOpen }}
                 testID="search-toggle"
               >
-                {/* Teal while the search field is out, so it reads as on. */}
+                {/* Teal while there's a search, so it reads as on. */}
                 <Search size={16} color={searchOpen || trimmedQuery ? Colors.gradientTeal : Colors.textSecondary} />
-              </Pressable>
-            </View>
+              </Key>
 
-            <Collapse open={searchOpen}>
-              <StretchOut style={styles.searchRow}>
-                <Search size={15} color={Colors.textMuted} />
+              {/* Search stretches out of its key into a field across the row. */}
+              <GrowField open={searchOpen} width={rowW} testID="search-field">
+                <Search size={14} color={Colors.textMuted} style={styles.searchIcon} />
                 <TextInput
+                  ref={searchInputRef}
                   style={styles.searchInput}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
@@ -1298,17 +1425,115 @@ export default function BetsScreen() {
                   placeholderTextColor={Colors.placeholder}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  autoFocus
                   returnKeyType="search"
                   testID="bet-search-input"
                 />
-                {searchQuery.length > 0 && (
-                  <Pressable onPress={() => setSearchQuery('')} hitSlop={8} testID="clear-search">
-                    <X size={15} color={Colors.textSecondary} />
+                <Pressy onPress={closeSearch} style={styles.searchClose} accessibilityRole="button" accessibilityLabel="Close search" testID="clear-search">
+                  <X size={14} color={Colors.textSecondary} strokeWidth={2.4} />
+                </Pressy>
+              </GrowField>
+
+              {/* Filters swells into a panel over the list; a tap anywhere else folds it back. */}
+              <SwellPanel
+                open={filtersExpanded}
+                onClose={() => setFiltersExpanded(false)}
+                width={rowW}
+                closedWidth={pillW}
+                closedHeight={31}
+                testID="filters-panel"
+                header={(
+                  <Pressable
+                    style={styles.filtersHeader}
+                    onPress={() => setFiltersExpanded(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close filters"
+                    testID="filters-close"
+                  >
+                    <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
+                    <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
+                      Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                    </Text>
+                    <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
                   </Pressable>
                 )}
-              </StretchOut>
-            </Collapse>
+              >
+              <View style={styles.filtersPanelBody}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  {DATE_FILTERS.map(f => {
+                    // A single day from the calendar overrides the ranges, so
+                    // none of them should read as selected while it is active.
+                    const active = !specificDate && dateFilter === f.value;
+                    return (
+                      <Pressable
+                        key={f.value}
+                        style={[styles.filterChip, active && styles.filterChipActive]}
+                        onPress={() => handleDateFilter(f.value)}
+                        testID={`date-filter-${f.value}`}
+                      >
+                        <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  {STATUS_FILTERS.map(f => (
+                    <Pressable
+                      key={f.value}
+                      style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
+                      onPress={() => handleStatusFilter(f.value)}
+                    >
+                      <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
+                        {f.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+
+                {availableLeagues.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    <Pressable
+                      style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
+                      onPress={() => handleLeagueFilter('all')}
+                    >
+                      <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>All</Text>
+                    </Pressable>
+                    {availableLeagues.map(l => (
+                      <Pressable
+                        key={l}
+                        style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
+                        onPress={() => handleLeagueFilter(l)}
+                      >
+                        <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+
+                {availableSportsbooks.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    <Pressable
+                      style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
+                      onPress={() => handleSportsbookFilter('all')}
+                    >
+                      <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>All</Text>
+                    </Pressable>
+                    {availableSportsbooks.map(s => (
+                      <Pressable
+                        key={s}
+                        style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
+                        onPress={() => handleSportsbookFilter(s)}
+                      >
+                        <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>{s}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+              </SwellPanel>
+            </View>
 
             {trimmedQuery.length > 0 && (
               <Text style={styles.searchNote}>
@@ -1395,83 +1620,6 @@ export default function BetsScreen() {
               </View>
             )}
 
-            <Collapse open={filtersExpanded}>
-              <View style={styles.filtersContainer}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                  {DATE_FILTERS.map(f => {
-                    // A single day from the calendar overrides the ranges, so
-                    // none of them should read as selected while it is active.
-                    const active = !specificDate && dateFilter === f.value;
-                    return (
-                      <Pressable
-                        key={f.value}
-                        style={[styles.filterChip, active && styles.filterChipActive]}
-                        onPress={() => handleDateFilter(f.value)}
-                        testID={`date-filter-${f.value}`}
-                      >
-                        <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                          {f.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                  {STATUS_FILTERS.map(f => (
-                    <Pressable
-                      key={f.value}
-                      style={[styles.filterChip, statusFilter === f.value && styles.filterChipActive]}
-                      onPress={() => handleStatusFilter(f.value)}
-                    >
-                      <Text style={[styles.filterText, statusFilter === f.value && styles.filterTextActive]}>
-                        {f.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-
-                {availableLeagues.length > 0 && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                    <Pressable
-                      style={[styles.filterChip, leagueFilter === 'all' && styles.filterChipActive]}
-                      onPress={() => handleLeagueFilter('all')}
-                    >
-                      <Text style={[styles.filterText, leagueFilter === 'all' && styles.filterTextActive]}>All</Text>
-                    </Pressable>
-                    {availableLeagues.map(l => (
-                      <Pressable
-                        key={l}
-                        style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
-                        onPress={() => handleLeagueFilter(l)}
-                      >
-                        <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                )}
-
-                {availableSportsbooks.length > 0 && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                    <Pressable
-                      style={[styles.filterChip, sportsbookFilter === 'all' && styles.filterChipActive]}
-                      onPress={() => handleSportsbookFilter('all')}
-                    >
-                      <Text style={[styles.filterText, sportsbookFilter === 'all' && styles.filterTextActive]}>All</Text>
-                    </Pressable>
-                    {availableSportsbooks.map(s => (
-                      <Pressable
-                        key={s}
-                        style={[styles.filterChip, sportsbookFilter === s && styles.filterChipActive]}
-                        onPress={() => handleSportsbookFilter(s)}
-                      >
-                        <Text style={[styles.filterText, sportsbookFilter === s && styles.filterTextActive]}>{s}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-            </Collapse>
 
             {groupedBets.length === 0 ? (
               <View style={styles.filteredEmptyState}>
@@ -1506,7 +1654,9 @@ export default function BetsScreen() {
                         onMove={moveBet}
                         onSettleBet={handleSettleBet}
                         styles={styles}
-                        Colors={Colors}
+                        glide={glides[bet.id]}
+                        onBox={onRowBox}
+                        landKey={landKey}
                       />
                     ))}
                   </View>
@@ -1519,6 +1669,8 @@ export default function BetsScreen() {
               </>
             )}
           </ScrollView>
+          <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+          </View>
 
           {lastSwiped && swiped && !selectMode && (
             <UndoToast

@@ -47,7 +47,7 @@ interface StampProps {
 const SIZES = {
   sm: { font: 11, line: 14, pad: [1, 4, 0, 6], border: 1.5, radius: 4, spacing: 2 },
   md: { font: 15, line: 20, pad: [2, 6, 1, 9], border: 2, radius: 6, spacing: 3 },
-  lg: { font: 17, line: 22, pad: [3, 9, 2, 12], border: 2, radius: 6, spacing: 3.5 },
+  lg: { font: 20, line: 22, pad: [3, 9, 2, 12], border: 2.5, radius: 8, spacing: 3 },
 } as const;
 
 /**

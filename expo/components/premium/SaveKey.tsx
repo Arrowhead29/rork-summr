@@ -1,11 +1,15 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import RingKey from '@/components/premium/RingKey';
-import { LOOPS_OFF, motionReduced, springTo } from '@/constants/motion';
+import Spinner from '@/components/premium/Spinner';
+import { LOOPS_OFF, fadeTo, motionReduced, springTo } from '@/constants/motion';
 
 const ROUND = 54;
+/** The check's stroke, end to end, in the 24-wide box it's drawn in. */
+const CHECK_LEN = 19.8;
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export interface SaveKeyHandle {
   /** Saved: pull into a spinner, turn into a check, then call `done` (close the sheet). */
@@ -19,14 +23,24 @@ interface SaveKeyProps {
 }
 
 /**
- * Save Bet: a dark key in the sunset ring. Once the bet's saved it pulls in
- * to a circle with a spinner, turns into a check, and then the sheet goes.
+ * Save Bet: a dark key in the sunset ring. Once the bet's saved it pulls in to
+ * a circle with a spinner, the spinner turns into a check as the key gives a
+ * little bounce, and then the sheet goes.
+ *
+ * The key squashes on the native driver as it's pressed, so nothing the JS
+ * driver moves may sit in its style: the width and the bounce are on a wrapper
+ * of their own, and the label, spinner and check each have their own values.
  */
 export default forwardRef<SaveKeyHandle, SaveKeyProps>(function SaveKey({ label, onPress, testID }, ref) {
   const [fullW, setFullW] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'busy' | 'done'>('idle');
+  // JS-driven: the width (a layout prop) and the bounce on the same wrapper.
   const shrink = useRef(new Animated.Value(0)).current;
-  const tick = useRef(new Animated.Value(0)).current;
+  const bounce = useRef(new Animated.Value(0)).current;
+  const draw = useRef(new Animated.Value(0)).current;
+  // Native-driven, each on a view of its own.
+  const labelOn = useRef(new Animated.Value(1)).current;
+  const spinOn = useRef(new Animated.Value(0)).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useImperativeHandle(ref, () => ({
@@ -36,70 +50,88 @@ export default forwardRef<SaveKeyHandle, SaveKeyProps>(function SaveKey({ label,
         return;
       }
       setPhase('busy');
-      springTo(shrink, 1, 'sheet', { useNativeDriver: false }).start();
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      springTo(shrink, 1, 'spring', { useNativeDriver: false }).start();
+      fadeTo(labelOn, 0, 120).start();
+      fadeTo(spinOn, 1, 160).start();
       timers.current.push(setTimeout(() => {
         setPhase('done');
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        tick.setValue(0);
-        springTo(tick, 1, 'goo').start();
-        timers.current.push(setTimeout(() => {
-          done();
-          // Back to the key for the next time the sheet opens.
-          timers.current.push(setTimeout(() => {
-            setPhase('idle');
-            shrink.setValue(0);
-          }, 400));
-        }, 440));
+        fadeTo(spinOn, 0, 160).start();
+        draw.setValue(0);
+        Animated.timing(draw, { toValue: 1, duration: 300, delay: 60, easing: Easing.bezier(0.3, 0.7, 0.3, 1), useNativeDriver: false }).start();
+        bounce.setValue(0);
+        Animated.sequence([
+          Animated.timing(bounce, { toValue: 1, duration: 150, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+          springTo(bounce, 0, 'spring', { useNativeDriver: false }),
+        ]).start();
+        timers.current.push(setTimeout(done, 440));
       }, 560));
     },
-  }), [fullW, shrink, tick]);
+  }), [fullW, shrink, bounce, draw, labelOn, spinOn]);
 
-  React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  const busy = phase !== 'idle';
   const width = fullW
+    // Never narrower than the circle it pulls into, however far the spring swings.
     ? shrink.interpolate({ inputRange: [0, 1], outputRange: [fullW, ROUND], extrapolate: 'clamp' })
     : undefined;
   return (
-    <View style={styles.wrap} onLayout={e => setFullW(Math.round(e.nativeEvent.layout.width))}>
-      <RingKey
-        onPress={phase === 'idle' ? onPress : undefined}
-        testID={testID}
-        radius={phase === 'idle' ? 16 : ROUND / 2}
-        style={[styles.key, width ? { width } : styles.full]}
-        contentStyle={styles.face}
-        sheenDelay={1200}
+    <View style={styles.room} testID="save-key-room" onLayout={e => setFullW(Math.round(e.nativeEvent.layout.width))}>
+      <Animated.View
+        style={[
+          styles.wrap,
+          width ? { width } : styles.full,
+          { transform: [{ scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1, 1.16] }) }] },
+        ]}
       >
-        <Animated.Text
-          numberOfLines={1}
-          style={[styles.label, { opacity: shrink.interpolate({ inputRange: [0, 0.25], outputRange: [1, 0], extrapolate: 'clamp' }) }]}
+        <RingKey
+          onPress={busy ? undefined : onPress}
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ busy }}
+          // A circle while it's busy; the corners round off as it pulls in.
+          radius={busy ? ROUND / 2 : 16}
+          style={styles.key}
+          contentStyle={styles.face}
+          sheenDelay={1200}
         >
-          {label}
-        </Animated.Text>
-        {phase === 'busy' && (
-          <View style={styles.center} pointerEvents="none">
-            <ActivityIndicator color="#F1F5F9" size="small" />
-          </View>
-        )}
-        {phase === 'done' && (
-          <Animated.View
-            style={[styles.center, {
-              opacity: tick.interpolate({ inputRange: [0, 0.3], outputRange: [0, 1], extrapolate: 'clamp' }),
-              transform: [{ scale: tick.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
-            }]}
-            pointerEvents="none"
-          >
-            <Check size={26} color="#2EE6D9" strokeWidth={2.8} />
-          </Animated.View>
-        )}
-      </RingKey>
+          <Animated.Text numberOfLines={1} style={[styles.label, { opacity: labelOn }]}>
+            {label}
+          </Animated.Text>
+          {busy && (
+            <Animated.View style={[styles.center, { opacity: spinOn }]} pointerEvents="none" testID={phase === 'busy' ? 'save-key-spinner' : undefined}>
+              <Spinner />
+            </Animated.View>
+          )}
+          {phase === 'done' && (
+            <View style={styles.center} pointerEvents="none" testID="save-key-check">
+              <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+                <AnimatedPath
+                  d="M5 12.5l4.5 4.5L19 7.5"
+                  stroke="#2EE6D9"
+                  strokeWidth={2.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={`${CHECK_LEN} ${CHECK_LEN}`}
+                  strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [CHECK_LEN, 0] })}
+                />
+              </Svg>
+            </View>
+          )}
+        </RingKey>
+      </Animated.View>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center' },
-  key: { height: ROUND },
+  room: { alignItems: 'center' },
+  wrap: { height: ROUND },
   full: { alignSelf: 'stretch' },
+  key: { flex: 1 },
   face: { paddingHorizontal: 0 },
   label: { color: '#F1F5F9', fontSize: 17, fontWeight: '700' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },

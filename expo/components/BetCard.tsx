@@ -1,7 +1,9 @@
 import React, { useRef, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Pressable, GestureResponderEvent } from 'react-native';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
+import Fold from '@/components/premium/Fold';
 import { fadeTo, springTo } from '@/constants/motion';
+import { receipt } from '@/constants/fonts';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -27,6 +29,8 @@ interface BetCardProps {
   isSelected?: boolean;
   isNew?: boolean;
   staggerDelay?: number;
+  /** Changed, the slip lands again (coming back to the tab): a shorter rise. */
+  landKey?: number;
 }
 
 function getCardTint(status: BetResult, C: ColorScheme): string {
@@ -38,6 +42,13 @@ function getCardTint(status: BetResult, C: ColorScheme): string {
   }
 }
 
+/** A settled leg's light: lit a little hotter where the light catches it, and glowing. */
+const LEG_LED = {
+  win: { image: 'radial-gradient(circle at 35% 30%, #D9FFFB 0%, #2EE6D9 38%, #00B2A9 100%)', glow: '0px 0px 6px rgba(0,229,214,0.75)' },
+  loss: { image: 'radial-gradient(circle at 35% 30%, #FFE1E8 0%, #FF6A8E 38%, #EF426F 100%)', glow: '0px 0px 6px rgba(255,92,134,0.7)' },
+  push: { image: 'radial-gradient(circle at 35% 30%, #FFF3CF 0%, #FFD45C 38%, #FBBF24 100%)', glow: '0px 0px 6px rgba(251,191,36,0.65)' },
+} as const;
+
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     // A ticket (components/Ticket): the stub, everything about the bet, above
@@ -45,6 +56,11 @@ function makeStyles(C: ColorScheme) {
     // card, edge and all, so the notches are holes.
     card: {
       marginBottom: 8,
+    },
+    // The slip stands up off the screen, a soft drop under it.
+    lift: {
+      borderRadius: 16,
+      boxShadow: '0px 12px 24px rgba(0,0,0,0.35)',
     },
     stub: {
       paddingHorizontal: 14,
@@ -64,7 +80,8 @@ function makeStyles(C: ColorScheme) {
     infoText: {
       color: C.textMuted,
       fontSize: 11,
-      fontWeight: '500' as const,
+      lineHeight: 14,
+      ...receipt(500),
     },
     stamp: {
       marginVertical: -3,
@@ -72,9 +89,10 @@ function makeStyles(C: ColorScheme) {
     },
     statusLabel: {
       fontSize: 11,
-      fontWeight: '700' as const,
+      lineHeight: 14,
       letterSpacing: 0.5,
       textTransform: 'uppercase' as const,
+      ...receipt(700),
     },
     topRow: {
       flexDirection: 'row',
@@ -84,6 +102,21 @@ function makeStyles(C: ColorScheme) {
     stakeText: {
       color: C.textSecondary,
       fontSize: 13,
+      lineHeight: 17,
+      ...receipt(500),
+    },
+    stakeGap: {
+      marginRight: 8,
+    },
+    // The odds always show whole; the notes give way first.
+    noShrink: {
+      flexShrink: 0,
+    },
+    // The stake and the odds after it, on one line; hiding amounts folds the stake (and the odds' brackets) away.
+    stakeLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 1,
     },
     freeBadge: {
       backgroundColor: C.gradientFuschia,
@@ -94,13 +127,14 @@ function makeStyles(C: ColorScheme) {
     freeBadgeText: {
       color: C.background,
       fontSize: 9,
-      fontWeight: '700' as const,
+      lineHeight: 12,
+      ...receipt(700),
     },
     oddsText: {
       color: C.gradientTeal,
       fontSize: 13,
-      fontWeight: '700' as const,
-      letterSpacing: 0.2,
+      lineHeight: 17,
+      ...receipt(700),
     },
     noteBadges: {
       flexDirection: 'row',
@@ -126,13 +160,15 @@ function makeStyles(C: ColorScheme) {
     noteBadgeText: {
       color: C.background,
       fontSize: 9,
-      fontWeight: '700' as const,
+      lineHeight: 12,
+      ...receipt(700),
     },
     teamText: {
       color: C.textPrimary,
       fontSize: 13,
+      lineHeight: 17,
       flex: 1,
-      fontWeight: '600' as const,
+      ...receipt(600),
     },
     legRow: {
       flexDirection: 'row' as const,
@@ -185,7 +221,7 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0 }: BetCardProps) {
+export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0, landKey = 0 }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -193,31 +229,41 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   // Where the finger landed, so a release can tell a tap from a short drag.
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
 
+  // The list lands one slip at a time: each rises a little way, a little
+  // smaller, and springs into place. A new bet drops in from further.
   const entranceOpacity = useRef(new Animated.Value(0)).current;
-  const entranceTranslateY = useRef(new Animated.Value(isNew ? 32 : 16)).current;
-  const entranceScale = useRef(new Animated.Value(isNew ? 0.9 : 1)).current;
+  const entranceTranslateY = useRef(new Animated.Value(isNew ? 32 : 22)).current;
+  const entranceScale = useRef(new Animated.Value(isNew ? 0.9 : 0.95)).current;
 
   useEffect(() => {
-    if (isNew) {
-      Animated.sequence([
-        Animated.delay(staggerDelay),
-        Animated.parallel([
-          fadeTo(entranceOpacity, 1, 220),
-          springTo(entranceTranslateY, 0, 'spring'),
-          springTo(entranceScale, 1, 'spring'),
-        ]),
-      ]).start();
-    } else {
-      Animated.sequence([
-        Animated.delay(staggerDelay),
-        Animated.parallel([
-          fadeTo(entranceOpacity, 1, 240),
-          springTo(entranceTranslateY, 0, 'spring'),
-        ]),
-      ]).start();
-    }
+    const a = Animated.sequence([
+      Animated.delay(staggerDelay),
+      Animated.parallel([
+        fadeTo(entranceOpacity, 1, isNew ? 220 : 240),
+        springTo(entranceTranslateY, 0, 'spring'),
+        springTo(entranceScale, 1, 'spring'),
+      ]),
+    ]);
+    a.start();
+    return () => a.stop();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Back on the tab, the slips in view rise again, a shorter way.
+  const firstLand = useRef(landKey);
+  useEffect(() => {
+    if (landKey === firstLand.current) return;
+    entranceOpacity.setValue(0);
+    entranceTranslateY.setValue(12);
+    entranceScale.setValue(1);
+    const a = Animated.sequence([
+      Animated.delay(staggerDelay),
+      Animated.parallel([fadeTo(entranceOpacity, 1, 200), springTo(entranceTranslateY, 0, 'spring')]),
+    ]);
+    a.start();
+    return () => a.stop();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landKey]);
 
   const handlePressIn = (e: GestureResponderEvent) => {
     const { pageX, pageY } = e.nativeEvent;
@@ -295,6 +341,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const cardInner = (
     <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
       <Ticket
+        style={isDark ? styles.lift : undefined}
         fill={glowBg}
         edge={ticketEdge(Colors, isDark)}
         dash={tearDash(Colors, isDark, bet.status)}
@@ -315,10 +362,8 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
                     {isSelected && <View style={styles.checkboxInner} />}
                   </View>
                 )}
-                {bet.status === 'pending' ? (
-                  <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
-                ) : (
-                  // A settled slip carries its stamp.
+                {/* A settled slip carries its stamp; an open one carries nothing. */}
+                {bet.status !== 'pending' && (
                   <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="sm" delay={staggerDelay + 280} paper={blendOver(glowBg, Colors.background)} style={styles.stamp} testID={`bet-stamp-${bet.id}`} />
                 )}
               </View>
@@ -333,14 +378,15 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
                   </Text>
                 </View>
               )}
-              {privacyMode ? (
-                <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
-              ) : (
-                <>
-                  <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
-                  <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
-                </>
-              )}
+              {/* Hiding amounts folds the stake away and the odds slide into its place. */}
+              <View style={styles.stakeLine}>
+                <Fold folded={privacyMode} testID={`bet-stake-${bet.id}`}>
+                  <Text style={[styles.stakeText, styles.stakeGap]} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)}</Text>
+                </Fold>
+                <Fold folded={privacyMode}><Text style={styles.oddsText}>(</Text></Fold>
+                <Text style={[styles.oddsText, styles.noShrink]} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
+                <Fold folded={privacyMode}><Text style={styles.oddsText}>)</Text></Fold>
+              </View>
               <View style={{ flex: 1 }} />
               {notes.length > 0 ? (
                 <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
@@ -363,12 +409,14 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
         {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
           bet.parlayLegs.map((leg) => (
             <View key={leg.id} style={styles.legRow} testID={`bet-leg-${leg.id}`}>
+              {/* Settled legs are lit like LEDs; an open one is an empty ring. */}
               <View testID={`bet-leg-dot-${leg.id}`} style={[
                 styles.legStatusDot,
                 leg.status === 'win' ? styles.dotWin
                   : leg.status === 'loss' ? styles.dotLoss
                   : leg.status === 'push' ? styles.dotPush
                   : styles.dotOpen,
+                isDark && leg.status !== 'pending' && { experimental_backgroundImage: LEG_LED[leg.status].image, boxShadow: LEG_LED[leg.status].glow },
               ]} />
               <Text style={styles.teamText} numberOfLines={1}>
                 {leg.team}{leg.betType ? ` ${leg.betType}` : ''}

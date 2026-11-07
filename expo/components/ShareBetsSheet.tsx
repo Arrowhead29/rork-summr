@@ -4,18 +4,20 @@ import {
   Text,
   StyleSheet,
   Modal,
-  Pressable,
   ScrollView,
   Platform,
   ActivityIndicator,
   Share,
+  Animated,
+  Easing,
+  Image,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { X, Share2, Eye } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
-import { useColors } from '@/providers/ThemeProvider';
+import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
@@ -24,6 +26,39 @@ import RingKey from '@/components/premium/RingKey';
 import Toggle from '@/components/premium/Toggle';
 import Pop from '@/components/premium/Pop';
 import BetCode from '@/components/premium/BetCode';
+import Key from '@/components/premium/Key';
+import Rise from '@/components/premium/Rise';
+import Fold from '@/components/premium/Fold';
+import Ticket from '@/components/Ticket';
+import { receipt } from '@/constants/fonts';
+import { motionReduced, springTo } from '@/constants/motion';
+
+/**
+ * The share image follows the app's light or dark mode and takes the bet's
+ * colour, like a slip in the list. It has no background of its own, so every
+ * fill is solid: each tint is worked out over the app's background.
+ */
+const SLIP_DARK = {
+  ink: '#F1F5F9', muted: '#8291A7', stakeInk: '#94A3B8', oddsInk: '#00B2A9', rule: 'rgba(255,255,255,0.10)',
+  fill: { win: '#09222B', loss: '#251424', push: '#271C17', pending: '#161B2E' },
+  edge: { win: '#182F38', loss: '#322231', push: '#342925', pending: '#24293B' },
+  tear: { win: '#24515C', loss: '#5A2E42', push: '#5A4130', pending: '#2C3358' },
+  stamp: { win: '#00B2A9', loss: '#EF426F', push: '#FF8200', pending: '#8291A7' },
+  dot: { win: '#00B2A9', loss: '#EF426F', push: '#FF8200', pending: '#8291A7' },
+  grain: 0.3,
+  // A dark code doesn't scan, so in dark mode it sits on a light label.
+  codeInk: '#0F172A', codeLabel: '#E9EEF5',
+};
+const SLIP_LIGHT = {
+  ink: '#0F172A', muted: '#475569', stakeInk: '#1E293B', oddsInk: '#00665F', rule: 'rgba(15,23,42,0.18)',
+  fill: { win: '#C6E5E4', loss: '#F1D2DB', push: '#F2DDC8', pending: '#FFFFFF' },
+  edge: { win: 'rgba(0,148,140,0.35)', loss: 'rgba(214,56,96,0.35)', push: 'rgba(217,107,0,0.35)', pending: 'rgba(15,23,42,0.12)' },
+  tear: { win: 'rgba(0,148,140,0.45)', loss: 'rgba(214,56,96,0.45)', push: 'rgba(217,107,0,0.45)', pending: '#CBD5E1' },
+  stamp: { win: '#00857E', loss: '#C42F56', push: '#C25F00', pending: '#475569' },
+  dot: { win: '#00948C', loss: '#D63860', push: '#D96B00', pending: '#64748B' },
+  grain: 0.22,
+  codeInk: '#0F172A', codeLabel: 'transparent',
+};
 
 interface Props {
   visible: boolean;
@@ -307,6 +342,137 @@ function BetShareCard({ bet, isLast, privacyMode, withCode = false }: BetShareCa
   );
 }
 
+const WORD: Record<Exclude<BetResult, 'pending'>, string> = { win: 'WON', loss: 'LOST', push: 'PUSHED' };
+
+/**
+ * One bet, shared on its own: the image is its slip, notches and all. Its
+ * stub carries the Summr mark, the day it's shared and everything about the
+ * bet; it's stamped with its result (no date on the stamp), and under its legs
+ * is its Summr code, to import it straight into someone else's Summr.
+ */
+function ShareSlip({ bet, privacyMode }: { bet: Bet; privacyMode: boolean }) {
+  const isDark = useIsDark();
+  const P = isDark ? SLIP_DARK : SLIP_LIGHT;
+  const d = new Date(bet.date);
+  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
+  const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  const notes = splitNotes(bet.note);
+  const freeAmount = bet.freeBetAmount ?? (bet.isFreeBet ? bet.amount : 0);
+  const legs = bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0
+    ? bet.parlayLegs.map(l => ({ id: l.id, name: `${l.team}${l.betType ? ` ${l.betType}` : ''}`, status: l.status }))
+    : [{ id: 'pick', name: `${bet.team ?? bet.sport}${bet.betType ? ` ${bet.betType}` : ''}`, status: bet.status }];
+  return (
+    <Ticket
+      fill={P.fill[bet.status]}
+      edge={P.edge[bet.status]}
+      dash={P.tear[bet.status]}
+      grain={P.grain}
+      notch={9}
+      above={4}
+      below={8}
+      inset={16}
+      stubStyle={slip.stub}
+      bodyStyle={slip.body}
+      testID="share-slip"
+      stub={(
+        <>
+          <Image source={require('@/assets/images/wordmark.png')} style={slip.logo} resizeMode="contain" accessibilityLabel="Summr" />
+          <Text style={[slip.tagline, { color: P.muted }]}>BET TRACKER · {today}</Text>
+          <View style={[slip.rule, { borderColor: P.rule }]} />
+          <Text style={[slip.info, { color: P.muted }]} numberOfLines={1}>
+            {dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}
+          </Text>
+          <View style={slip.stakeRow}>
+            {freeAmount > 0 && (
+              <View style={[slip.badge, slip.freeBadge]}>
+                <Text style={slip.badgeText}>FREE</Text>
+              </View>
+            )}
+            {/* Privacy Mode: the stake folds away and the odds slide into its place. */}
+            <View style={slip.stakeLine}>
+              <Fold folded={privacyMode}>
+                <Text style={[slip.stake, { color: P.stakeInk }]} numberOfLines={1}>
+                  {fmtWithDollar(bet.amount)} to win {fmtWithDollar(bet.toWin)}
+                </Text>
+              </Fold>
+              <Fold folded={privacyMode}><Text style={[slip.odds, { color: P.oddsInk }]}>(</Text></Fold>
+              <Text style={[slip.odds, { color: P.oddsInk }]}>{formatOdds(bet.odds)}</Text>
+              <Fold folded={privacyMode}><Text style={[slip.odds, { color: P.oddsInk }]}>)</Text></Fold>
+            </View>
+            <View style={{ flex: 1 }} />
+            {notes.map(n => (
+              <View key={n} style={[slip.badge, slip.noteBadge]}>
+                <Text style={slip.badgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+              </View>
+            ))}
+          </View>
+          {/* Settled, it's stamped with its result once the slip has dropped in. */}
+          {bet.status !== 'pending' && (
+            <Stamp
+              label={WORD[bet.status]}
+              color={P.stamp[bet.status]}
+              size="lg"
+              delay={760}
+              paper={P.fill[bet.status]}
+              style={slip.stamp}
+              testID={`share-stamp-${bet.id}`}
+            />
+          )}
+        </>
+      )}
+    >
+      <View style={slip.legs}>
+        {legs.map(l => (
+          <View key={l.id} style={slip.legRow}>
+            <View
+              style={[
+                slip.legDot,
+                l.status === 'pending'
+                  ? { borderWidth: 1.5, borderColor: P.dot.pending }
+                  : { backgroundColor: P.dot[l.status] },
+              ]}
+            />
+            <Text style={[slip.legName, { color: P.ink }]} numberOfLines={1}>{l.name}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={slip.codeBlock}>
+        <View style={[slip.codeLabel, { backgroundColor: P.codeLabel, paddingVertical: isDark ? 8 : 0, paddingHorizontal: isDark ? 10 : 0 }]}>
+          <BetCode id={bet.id} width={246} height={36} color={P.codeInk} showText={false} testID="share-bet-code" />
+        </View>
+        <Text style={[slip.importLine, { color: P.muted }]}>IMPORT INTO SUMMR TO ADD THIS BET</Text>
+        <Text style={[slip.site, { color: P.muted }]}>summr.app</Text>
+      </View>
+    </Ticket>
+  );
+}
+
+const slip = StyleSheet.create({
+  stub: { height: 128, paddingTop: 20, paddingHorizontal: 22 },
+  body: { paddingBottom: 20 },
+  logo: { height: 20, width: 88 },
+  tagline: { marginTop: 6, fontSize: 9, lineHeight: 11, letterSpacing: 2, ...receipt(600) },
+  rule: { height: 0, marginTop: 14, marginBottom: 12, borderTopWidth: 1, borderStyle: 'dashed' },
+  info: { fontSize: 11.5, lineHeight: 15, ...receipt(500) },
+  stakeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 17, marginTop: 8 },
+  stakeLine: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  stake: { fontSize: 13, lineHeight: 17, marginRight: 8, ...receipt(500) },
+  odds: { fontSize: 13, lineHeight: 17, ...receipt(700) },
+  badge: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3 },
+  freeBadge: { backgroundColor: '#EF426F' },
+  noteBadge: { backgroundColor: '#FF8200', flexShrink: 1 },
+  badgeText: { color: '#0A0E1A', fontSize: 8.5, lineHeight: 12, ...receipt(700) },
+  stamp: { position: 'absolute', top: 18, right: 20 },
+  legs: { paddingHorizontal: 22, gap: 7 },
+  legRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  legDot: { width: 9, height: 9, borderRadius: 4.5 },
+  legName: { flex: 1, fontSize: 13, lineHeight: 18, ...receipt(600) },
+  codeBlock: { marginTop: 20, paddingHorizontal: 22, alignItems: 'center' },
+  codeLabel: { borderRadius: 8 },
+  importLine: { marginTop: 8, paddingLeft: 1.2, fontSize: 8.5, lineHeight: 11, letterSpacing: 1.2, ...receipt(600) },
+  site: { marginTop: 8, paddingLeft: 1.8, fontSize: 9, lineHeight: 11, letterSpacing: 1.8, ...receipt(600) },
+});
+
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     root: {
@@ -342,7 +508,22 @@ function makeStyles(C: ColorScheme) {
       gap: 8,
     },
     closeBtn: {
-      padding: 4,
+      marginVertical: -11,
+      marginRight: -10,
+    },
+    slipRoom: {
+      marginBottom: 16,
+    },
+    // Lifted, the slip casts a deeper shadow.
+    liftShadow: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 16,
+      boxShadow: '0px 18px 22px rgba(0,0,0,0.45)',
+    },
+    flash: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 16,
+      backgroundColor: '#FFFFFF',
     },
     privacyRow: {
       flexDirection: 'row' as const,
@@ -464,6 +645,25 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
   const captureViewRef = useRef<View>(null);
   const [exporting, setExporting] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(initialPrivacyMode);
+  const single = bets.length === 1;
+
+  // Share as Image: the slip lifts off the sheet and a flash runs over it, as
+  // if it were being captured. Both sit outside what's captured.
+  const lift = useRef(new Animated.Value(0)).current;
+  const flash = useRef(new Animated.Value(0)).current;
+  const snap = useCallback(() => {
+    if (motionReduced()) return;
+    lift.setValue(0);
+    flash.setValue(0.75);
+    Animated.parallel([
+      Animated.sequence([
+        springTo(lift, 1, 'spring'),
+        Animated.delay(240),
+        springTo(lift, 0, 'spring'),
+      ]),
+      Animated.timing(flash, { toValue: 0, duration: 420, delay: 60, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start();
+  }, [lift, flash]);
 
   React.useEffect(() => {
     if (visible) setPrivacyMode(initialPrivacyMode);
@@ -475,6 +675,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
   const handleExport = useCallback(async () => {
     if (!captureViewRef.current) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    snap();
     setExporting(true);
     try {
       if (Platform.OS === 'web') {
@@ -513,7 +714,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
     } finally {
       setExporting(false);
     }
-  }, [bets, dateStr]);
+  }, [bets, dateStr, snap]);
 
   const togglePrivacy = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -527,20 +728,41 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
         <View style={styles.handleBar} testID="share-sheet-handle" />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{bets.length === 1 ? 'Share Bet' : 'Share Bets'}</Text>
-          <Pressable onPress={onClose} style={styles.closeBtn} testID="share-sheet-close">
-            <X size={20} color={Colors.textSecondary} />
-          </Pressable>
+          <Key onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" testID="share-sheet-close">
+            <X size={18} color={Colors.textSecondary} />
+          </Key>
         </View>
 
-        <View style={styles.privacyRow}>
-          <View style={styles.privacyRowLeft}>
-            <Eye size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
-            <Text style={[styles.privacyRowLabel, privacyMode && { color: Colors.gradientTeal }]}>Privacy Mode</Text>
+        <Rise index={0} delay={150} step={70} distance={26}>
+          <View style={styles.privacyRow}>
+            <View style={styles.privacyRowLeft}>
+              <Eye size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
+              <Text style={[styles.privacyRowLabel, privacyMode && { color: Colors.gradientTeal }]}>Privacy Mode</Text>
+            </View>
+            <Toggle value={privacyMode} onValueChange={togglePrivacy} testID="share-privacy-toggle" />
           </View>
-          <Toggle value={privacyMode} onValueChange={togglePrivacy} testID="share-privacy-toggle" />
-        </View>
+        </Rise>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {single ? (
+            // Just this one: the image is its slip, which drops in and gets stamped.
+            <Rise index={1} delay={150} step={70} distance={26} style={styles.slipRoom}>
+              <Animated.View
+                style={{
+                  transform: [
+                    { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) },
+                    { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }) },
+                  ],
+                }}
+              >
+                <Animated.View pointerEvents="none" style={[styles.liftShadow, { opacity: lift }]} />
+                <View ref={captureViewRef} collapsable={false}>
+                  <ShareSlip bet={bets[0]} privacyMode={privacyMode} />
+                </View>
+                <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flash }]} />
+              </Animated.View>
+            </Rise>
+          ) : (
           <View ref={captureViewRef} style={styles.captureContainer} collapsable={false}>
             <View style={styles.brandHeader}>
               <View style={styles.brandRow}>
@@ -567,7 +789,9 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
               <Text style={styles.footerText}>summr.app</Text>
             </View>
           </View>
+          )}
 
+          <Rise index={2} delay={150} step={70} distance={26}>
           <RingKey
             style={exporting ? styles.exportBtnDisabled : undefined}
             contentStyle={styles.exportKey}
@@ -585,6 +809,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
               </>
             )}
           </RingKey>
+          </Rise>
         </ScrollView>
       </View>
     </Modal>

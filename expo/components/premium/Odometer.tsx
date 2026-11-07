@@ -4,7 +4,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { motionReduced } from '@/constants/motion';
 
 const STRIP = '01234567890123456789'.split('');
-const GLINT = ['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)'] as const;
+/**
+ * The glint is light on the figure itself, not a box over it: copies of the
+ * figure in white, each seen through a window that runs across it. Narrower
+ * windows are brighter, so the light is softest at its edges.
+ */
+const GLINT_BANDS = [
+  { frac: 0.3, alpha: 0.3 },
+  { frac: 0.16, alpha: 0.4 },
+  { frac: 0.07, alpha: 0.6 },
+] as const;
+/** Each wheel fades out this far from its top and bottom, so digits roll in and out of sight. */
+const EDGE = 6;
 
 interface OdometerProps {
   /** The figure as it should read, e.g. "+$486.20". */
@@ -16,6 +27,8 @@ interface OdometerProps {
   playKey: number;
   /** Tap to roll again. */
   onPress?: () => void;
+  /** What it's on: the wheels fade into this at their top and bottom. */
+  fadeColor?: string;
   testID?: string;
 }
 
@@ -24,7 +37,15 @@ interface OdometerProps {
  * up through one run and lands on its digit, left to right, with a slight
  * settle. Then a glint runs across it.
  */
-export default function Odometer({ text, style, lineHeight, playKey, onPress, testID }: OdometerProps) {
+/** A colour, see-through. */
+function fade(c: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(c);
+  if (m) return `#${m[1]}00`;
+  const r = /^rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(c);
+  return r ? `rgba(${r[1]},${r[2]},${r[3]},0)` : 'transparent';
+}
+
+export default function Odometer({ text, style, lineHeight, playKey, onPress, fadeColor, testID }: OdometerProps) {
   const chars = text.split('');
   const digitCount = chars.filter(c => /[0-9]/.test(c)).length;
   const wheels = useRef<Animated.Value[]>([]);
@@ -79,26 +100,42 @@ export default function Odometer({ text, style, lineHeight, playKey, onPress, te
                 <Text key={j} style={[flat, styles.digit, { lineHeight, height: lineHeight, top: j * lineHeight }]}>{n}</Text>
               ))}
             </Animated.View>
+            {fadeColor && (
+              <>
+                <LinearGradient pointerEvents="none" colors={[fadeColor, fade(fadeColor)]} style={[styles.edge, { top: 0 }]} />
+                <LinearGradient pointerEvents="none" colors={[fade(fadeColor), fadeColor]} style={[styles.edge, { bottom: 0 }]} />
+              </>
+            )}
           </View>
         );
       })}
       {w > 0 && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-          <Animated.View
-            style={[
-              styles.glint,
-              {
-                width: w * 0.35,
-                opacity: glint.interpolate({ inputRange: [0, 0.05, 0.9, 1], outputRange: [0, 1, 1, 0] }),
-                transform: [
-                  { translateX: glint.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.4, w * 1.05] }) },
-                  { skewX: '-18deg' },
-                ],
-              },
-            ]}
-          >
-            <LinearGradient colors={GLINT} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
-          </Animated.View>
+          {GLINT_BANDS.map((b, bi) => {
+            const bw = w * b.frac;
+            // The window's left edge, from off the left end to off the right.
+            const x = glint.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.3 - bw / 2, w * 1.15 - bw / 2] });
+            return (
+              <Animated.View
+                key={bi}
+                style={[
+                  styles.window,
+                  {
+                    width: bw,
+                    opacity: glint.interpolate({ inputRange: [0, 0.001, 0.999, 1], outputRange: [0, b.alpha, b.alpha, 0] }),
+                    transform: [{ translateX: x }],
+                  },
+                ]}
+              >
+                {/* The figure, held still while its window moves over it. */}
+                <Animated.View style={[styles.copy, { width: w, transform: [{ translateX: Animated.multiply(x, -1) }] }]}>
+                  {chars.map((ch, i) => (
+                    <Text key={i} style={[flat, { lineHeight, color: '#FFFFFF' }]}>{ch}</Text>
+                  ))}
+                </Animated.View>
+              </Animated.View>
+            );
+          })}
         </View>
       )}
     </View>
@@ -116,6 +153,8 @@ const styles = StyleSheet.create({
   strip: { position: 'absolute', left: 0, right: 0, top: 0, height: 1 },
   // Each digit placed exactly, so the wheel lands where it should whatever the font's own spacing.
   digit: { position: 'absolute', left: 0, right: 0, textAlign: 'center', includeFontPadding: false, marginBottom: 0 },
-  glint: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+  window: { position: 'absolute', top: 0, bottom: 0, left: 0, overflow: 'hidden' },
+  copy: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' },
+  edge: { position: 'absolute', left: 0, right: 0, height: EDGE },
   press: { alignSelf: 'flex-start' },
 });

@@ -1,8 +1,9 @@
-import React, { useCallback, useState, useId } from 'react';
-import { LayoutChangeEvent, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState, useId } from 'react';
+import { Animated, LayoutChangeEvent, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Svg, { Defs, Image as SvgImage, Line, Path, Pattern } from 'react-native-svg';
 import { ColorScheme } from '@/constants/colors';
 import { BetResult } from '@/types/bet';
+import { fadeTo, motionReduced } from '@/constants/motion';
 
 /** How wide a ticket's edge line is. */
 const EDGE = 0.5;
@@ -72,6 +73,14 @@ interface TicketProps {
   bodyStyle?: StyleProp<ViewStyle>;
   /** On the ticket; its parts get `-stub`, `-tear`, `-body` and `-shape`. */
   testID?: string;
+  /** How strongly the paper's grain shows. */
+  grain?: number;
+}
+
+interface Paint {
+  fill: string;
+  edge: string;
+  dash: string;
 }
 
 /**
@@ -87,7 +96,7 @@ const GRAIN = require('@/assets/images/grain.png');
 
 export default function Ticket({
   stub, children, fill, edge, dash, radius = 16, notch = 8, above = 4, below = 4, inset = 14,
-  style, stubStyle, bodyStyle, testID,
+  style, stubStyle, bodyStyle, testID, grain = 0.4,
 }: TicketProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [stubHeight, setStubHeight] = useState(0);
@@ -104,19 +113,53 @@ export default function Ticket({
   const grainId = `grain${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const cy = stubHeight + above + notch;
 
+  // A new result: the slip's colour, edge and perforation ease over to the
+  // new ones, the old paint fading out under the new.
+  const [was, setWas] = useState<Paint | null>(null);
+  const mix = useRef(new Animated.Value(1)).current;
+  const last = useRef<Paint>({ fill, edge, dash });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { fill, edge, dash };
+    if (before.fill === fill && before.edge === edge && before.dash === dash) return;
+    if (motionReduced() || !box) return;
+    setWas(before);
+    mix.setValue(0);
+    const a = fadeTo(mix, 1, 360);
+    a.start(({ finished }) => {
+      if (finished) setWas(null);
+    });
+    return () => a.stop();
+    // Only a change of paint eases; the size is only read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fill, edge, dash]);
+
+  const shape = (p: Paint, id?: string) => box && (
+    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={box.w} height={box.h} testID={id}>
+      <Defs>
+        <Pattern id={grainId} patternUnits="userSpaceOnUse" x={0} y={0} width={256} height={256}>
+          <SvgImage href={GRAIN} x={0} y={0} width={256} height={256} />
+        </Pattern>
+      </Defs>
+      <Path d={ticketPath(box.w, box.h, radius, notch, cy, EDGE / 2)} fill={p.fill} stroke={p.edge} strokeWidth={EDGE} />
+      <Path d={ticketPath(box.w, box.h, radius, notch, cy, EDGE / 2)} fill={`url(#${grainId})`} opacity={grain} />
+      <Line x1={inset} y1={cy} x2={box.w - inset} y2={cy} stroke={p.dash} strokeWidth={1.5} strokeDasharray="4 3" />
+    </Svg>
+  );
+
   return (
     <View style={style} onLayout={onBox} testID={testID}>
       {box ? (
-        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={box.w} height={box.h} testID={part('shape')}>
-          <Defs>
-            <Pattern id={grainId} patternUnits="userSpaceOnUse" x={0} y={0} width={256} height={256}>
-              <SvgImage href={GRAIN} x={0} y={0} width={256} height={256} />
-            </Pattern>
-          </Defs>
-          <Path d={ticketPath(box.w, box.h, radius, notch, cy, EDGE / 2)} fill={fill} stroke={edge} strokeWidth={EDGE} />
-          <Path d={ticketPath(box.w, box.h, radius, notch, cy, EDGE / 2)} fill={`url(#${grainId})`} opacity={0.4} />
-          <Line x1={inset} y1={cy} x2={box.w - inset} y2={cy} stroke={dash} strokeWidth={1.5} strokeDasharray="4 3" />
-        </Svg>
+        <>
+          {was && (
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: mix.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+              {shape(was, part('was'))}
+            </Animated.View>
+          )}
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: mix }]}>
+            {shape({ fill, edge, dash }, part('shape'))}
+          </Animated.View>
+        </>
       ) : (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fill, borderRadius: radius }]} />
       )}

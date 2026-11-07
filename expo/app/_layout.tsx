@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,6 +11,7 @@ import { AppProvider } from "@/providers/AppProvider";
 import { ThemeProvider, useColors, useIsDark } from "@/providers/ThemeProvider";
 import MotionSync from "@/providers/MotionSync";
 import { LIGHT_GRADIENT_COLORS } from "@/constants/colors";
+import { RECEIPT_FONTS } from "@/constants/fonts";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -58,9 +60,20 @@ function AppShell() {
 }
 
 export default function RootLayout() {
+  // The slips' receipt face loads first, so no slip is ever drawn in another
+  // face and then jumps; if it can't load, the app goes on without it.
+  const [fontsLoaded, fontError] = useFonts(RECEIPT_FONTS);
+  // However long the face takes, the app never waits on it more than a moment.
+  const [waited, setWaited] = useState(false);
   useEffect(() => {
-    void SplashScreen.hideAsync();
+    const t = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(t);
   }, []);
+  const ready = fontsLoaded || !!fontError || waited;
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
 
   return (
     <QueryClientProvider client={queryClient}>
