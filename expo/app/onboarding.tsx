@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, DollarSign, Hash, Import, Lock, Sparkles } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -9,6 +8,7 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, BUILT_IN_SPORTS, builtInLeaguesForSport } from '@/constants/sports';
+import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
 
 const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = BUILT_IN_SPORTS
   .map(sport => ({ sport, leagues: builtInLeaguesForSport(sport) }))
@@ -637,16 +637,9 @@ export default function OnboardingScreen() {
       </Animated.View>
 
       <View style={styles.bottomSection}>
-        <Pressable onPress={handleNext} testID="onboarding-next">
-          <LinearGradient
-            colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.nextBtn}
-          >
-            <Text style={styles.nextBtnText}>{buttonLabel}</Text>
-          </LinearGradient>
-        </Pressable>
+        <RingKey onPress={handleNext} testID="onboarding-next" contentStyle={ringKeyFace}>
+          <Text style={styles.nextBtnText}>{buttonLabel}</Text>
+        </RingKey>
       </View>
     </View>
   );

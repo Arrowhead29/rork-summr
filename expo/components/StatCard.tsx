@@ -3,6 +3,9 @@ import { Text, StyleSheet, Animated } from 'react-native';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import AnimatedNumber from '@/components/AnimatedNumber';
+import LedMeter, { Segment } from '@/components/premium/LedMeter';
+import CardFace from '@/components/premium/CardFace';
+import { fadeTo, springTo } from '@/constants/motion';
 
 interface StatCardProps {
   label: string;
@@ -12,6 +15,10 @@ interface StatCardProps {
   format?: (value: number) => string;
   color?: string;
   staggerDelay?: number;
+  /** LED segments lit under the figure (the Dashboard's). */
+  meter?: Segment[];
+  /** Count up from this when the card lands. */
+  countFrom?: number;
 }
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
@@ -39,7 +46,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
-export default React.memo(function StatCard({ label, value, format, color, staggerDelay = 0 }: StatCardProps) {
+export default React.memo(function StatCard({ label, value, format, color, staggerDelay = 0, meter, countFrom }: StatCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -52,9 +59,9 @@ export default React.memo(function StatCard({ label, value, format, color, stagg
     Animated.sequence([
       Animated.delay(staggerDelay),
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
-        Animated.spring(translateY, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
-        Animated.spring(scale, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+        fadeTo(opacity, 1, 260, false),
+        springTo(translateY, 0, 'spring', { useNativeDriver: false }),
+        springTo(scale, 1, 'spring', { useNativeDriver: false }),
       ]),
     ]).start();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,12 +69,16 @@ export default React.memo(function StatCard({ label, value, format, color, stagg
 
   return (
     <Animated.View style={[styles.card, { opacity, transform: [{ translateY }, { scale }] }]}>
+      <CardFace radius={14} />
       <AnimatedNumber
         style={[styles.value, color ? { color } : undefined]}
         value={value}
         format={format ?? ((v: number) => String(v))}
+        countFrom={countFrom}
+        startDelay={staggerDelay + 260}
       />
       <Text style={styles.label}>{label}</Text>
+      {meter && <LedMeter segments={meter} delay={staggerDelay + 520} />}
     </Animated.View>
   );
 });

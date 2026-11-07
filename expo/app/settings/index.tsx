@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, TextInput, Animated } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup, Waves } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -10,6 +10,11 @@ import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DefaultTab, ThemePreference } from '@/types/bet';
+import { ANIMATION_LABELS, ANIMATION_STYLES, DEFAULT_ANIMATION, fadeTo, motionReduced, setMotion, springTo } from '@/constants/motion';
+import SegmentKeys from '@/components/premium/SegmentKeys';
+import Pop from '@/components/premium/Pop';
+import { usePremium } from '@/components/premium/tokens';
+import CardFace from '@/components/premium/CardFace';
 
 /** In tab-bar order, so the picker reads the way the app looks. */
 const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -339,8 +344,8 @@ export default function SettingsScreen() {
       Animated.sequence([
         Animated.delay(delay),
         Animated.parallel([
-          Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(translateY, { toValue: 0, duration: 300, useNativeDriver: true }),
+          fadeTo(opacity, 1, 260, false),
+          springTo(translateY, 0, 'spring', { useNativeDriver: false }),
         ]),
       ]).start();
     };
@@ -358,6 +363,13 @@ export default function SettingsScreen() {
   const [isPickingFile, setIsPickingFile] = useState(false);
 
   const isUnits = settings.trackingMode === 'units';
+  const currentAnimation = settings.animationStyle ?? DEFAULT_ANIMATION;
+  const premium = usePremium();
+  const unitOpen = useRef(new Animated.Value(isUnits ? 1 : 0)).current;
+  const [unitRowH, setUnitRowH] = useState(66);
+  useEffect(() => {
+    springTo(unitOpen, isUnits ? 1 : 0, 'spring', { useNativeDriver: false }).start();
+  }, [isUnits, unitOpen]);
   const [unitSizeInput, setUnitSizeInput] = useState(String(settings.unitSize ?? 25));
 
   useEffect(() => {
@@ -601,121 +613,143 @@ export default function SettingsScreen() {
         <Animated.View style={{ opacity: section1Opacity, transform: [{ translateY: section1TranslateY }] }}>
         <Text style={styles.sectionTitle}>Preferences</Text>
         <View style={styles.card}>
+          <CardFace />
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
-              {currentTheme === 'light'
-                ? <Sun size={18} color={Colors.gradientTeal} />
-                : currentTheme === 'dark'
-                ? <Moon size={18} color={Colors.gradientTeal} />
-                : <Smartphone size={18} color={Colors.gradientTeal} />
-              }
+              <Pop trigger={currentTheme}>
+                {currentTheme === 'light'
+                  ? <Sun size={18} color={Colors.gradientTeal} />
+                  : currentTheme === 'dark'
+                  ? <Moon size={18} color={Colors.gradientTeal} />
+                  : <Smartphone size={18} color={Colors.gradientTeal} />
+                }
+              </Pop>
               <View>
                 <Text style={styles.menuText}>Theme</Text>
-                <Text style={styles.menuSub}>
-                  {currentTheme === 'light' ? 'Light' : currentTheme === 'dark' ? 'Dark' : 'Follow Device'}
-                </Text>
+                <Pop trigger={currentTheme} kind="label">
+                  <Text style={styles.menuSub}>
+                    {currentTheme === 'light' ? 'Light' : currentTheme === 'dark' ? 'Dark' : 'Follow Device'}
+                  </Text>
+                </Pop>
               </View>
             </View>
-            <View style={styles.themeSegmentRow}>
-              <Pressable
-                style={[styles.themeBtn, currentTheme === 'system' && styles.themeBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ themePreference: 'system' as ThemePreference });
-                }}
-              >
-                <Smartphone size={15} color={currentTheme === 'system' ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-              <Pressable
-                style={[styles.themeBtn, currentTheme === 'dark' && styles.themeBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ themePreference: 'dark' as ThemePreference });
-                }}
-              >
-                <Moon size={15} color={currentTheme === 'dark' ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-              <Pressable
-                style={[styles.themeBtn, currentTheme === 'light' && styles.themeBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ themePreference: 'light' as ThemePreference });
-                }}
-              >
-                <Sun size={15} color={currentTheme === 'light' ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-            </View>
+            <SegmentKeys
+              width={36}
+              radius={9}
+              value={currentTheme}
+              onChange={value => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateSettings({ themePreference: value as ThemePreference });
+              }}
+              options={[
+                { value: 'system', accessibilityLabel: 'Follow Device', testID: 'theme-system', icon: c => <Smartphone size={15} color={c} /> },
+                { value: 'dark', accessibilityLabel: 'Dark', testID: 'theme-dark', icon: c => <Moon size={15} color={c} /> },
+                { value: 'light', accessibilityLabel: 'Light', testID: 'theme-light', icon: c => <Sun size={15} color={c} /> },
+              ]}
+            />
           </View>
 
           <View style={styles.divider} />
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
-              {(() => {
-                const Icon = DEFAULT_TAB_OPTIONS.find(o => o.value === currentDefaultTab)?.icon ?? LayoutDashboard;
-                return <Icon size={18} color={Colors.gradientTeal} />;
-              })()}
+              <Pop trigger={currentAnimation} kind="boing">
+                <Waves size={18} color={Colors.gradientTeal} />
+              </Pop>
+              <Text style={styles.menuText}>Animation</Text>
+            </View>
+            <SegmentKeys
+              width={62}
+              value={currentAnimation}
+              onChange={value => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                // The springs change at once, so the well slides over with the new one.
+                setMotion(value, motionReduced());
+                updateSettings({ animationStyle: value });
+              }}
+              options={ANIMATION_STYLES.map(value => ({ value, label: ANIMATION_LABELS[value], testID: `animation-${value}` }))}
+            />
+          </View>
+
+          <View style={styles.divider} />
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              <Pop trigger={currentDefaultTab}>
+                {(() => {
+                  const Icon = DEFAULT_TAB_OPTIONS.find(o => o.value === currentDefaultTab)?.icon ?? LayoutDashboard;
+                  return <Icon size={18} color={Colors.gradientTeal} />;
+                })()}
+              </Pop>
               <View>
                 <Text style={styles.menuText}>Default Tab</Text>
-                <Text style={styles.menuSub}>
-                  {DEFAULT_TAB_OPTIONS.find(o => o.value === currentDefaultTab)?.label ?? 'Dashboard'}
-                </Text>
+                <Pop trigger={currentDefaultTab} kind="label">
+                  <Text style={styles.menuSub}>
+                    {DEFAULT_TAB_OPTIONS.find(o => o.value === currentDefaultTab)?.label ?? 'Dashboard'}
+                  </Text>
+                </Pop>
               </View>
             </View>
-            <View style={styles.segmentRow}>
-              {DEFAULT_TAB_OPTIONS.map(({ value, icon: Icon }) => (
-                <Pressable
-                  key={value}
-                  style={[styles.segmentBtn, currentDefaultTab === value && styles.segmentBtnActive]}
-                  onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    updateSettings({ defaultTab: value });
-                  }}
-                  testID={`default-tab-${value}`}
-                >
-                  <Icon size={15} color={currentDefaultTab === value ? Colors.gradientTeal : Colors.textMuted} />
-                </Pressable>
-              ))}
-            </View>
+            <SegmentKeys
+              width={36}
+              value={currentDefaultTab}
+              onChange={value => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateSettings({ defaultTab: value });
+              }}
+              options={DEFAULT_TAB_OPTIONS.map(({ value, label, icon: Icon }) => ({
+                value,
+                accessibilityLabel: label,
+                testID: `default-tab-${value}`,
+                icon: (c: string) => <Icon size={15} color={c} />,
+              }))}
+            />
           </View>
 
           <View style={styles.divider} />
 
           <View style={styles.menuRow}>
             <View style={styles.menuLeft}>
-              {isUnits
-                ? <Hash size={18} color={Colors.gradientTeal} />
-                : <DollarSign size={18} color={Colors.gradientTeal} />
-              }
+              <Pop trigger={isUnits}>
+                {isUnits
+                  ? <Hash size={18} color={Colors.gradientTeal} />
+                  : <DollarSign size={18} color={Colors.gradientTeal} />
+                }
+              </Pop>
               <View>
                 <Text style={styles.menuText}>Tracking Mode</Text>
-                <Text style={styles.menuSub}>{isUnits ? 'Units' : 'Dollars'}</Text>
+                <Pop trigger={isUnits} kind="label">
+                  <Text style={styles.menuSub}>{isUnits ? 'Units' : 'Dollars'}</Text>
+                </Pop>
               </View>
             </View>
-            <View style={styles.segmentRow}>
-              <Pressable
-                style={[styles.segmentBtn, !isUnits && styles.segmentBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ trackingMode: 'dollars' as TrackingMode });
-                }}
-                testID="tracking-mode-toggle"
-              >
-                <DollarSign size={15} color={!isUnits ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-              <Pressable
-                style={[styles.segmentBtn, isUnits && styles.segmentBtnActive]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateSettings({ trackingMode: 'units' as TrackingMode });
-                }}
-              >
-                <Hash size={15} color={isUnits ? Colors.gradientTeal : Colors.textMuted} />
-              </Pressable>
-            </View>
+            <SegmentKeys
+              width={36}
+              value={isUnits ? 'units' : 'dollars'}
+              onChange={value => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateSettings({ trackingMode: value as TrackingMode });
+              }}
+              options={[
+                { value: 'dollars', accessibilityLabel: 'Dollars', testID: 'tracking-dollars', icon: c => <DollarSign size={15} color={c} /> },
+                { value: 'units', accessibilityLabel: 'Units', testID: 'tracking-units', icon: c => <Hash size={15} color={c} /> },
+              ]}
+            />
           </View>
 
-          {isUnits && (
-            <>
+          {/* Units opens Unit Size under it: the card grows to fit and the row eases in. */}
+          <Animated.View
+            pointerEvents={isUnits ? 'auto' : 'none'}
+            style={{ overflow: 'hidden', height: unitOpen.interpolate({ inputRange: [0, 1], outputRange: [0, unitRowH], extrapolateLeft: 'clamp' }) }}
+          >
+            <Animated.View
+              onLayout={e => {
+                const h = Math.round(e.nativeEvent.layout.height);
+                if (h > 0 && h !== unitRowH) setUnitRowH(h);
+              }}
+              style={{
+                opacity: unitOpen.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+                transform: [{ translateY: unitOpen.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
+              }}
+            >
               <View style={styles.divider} />
               <View style={styles.menuRow}>
                 <View style={styles.menuLeft}>
@@ -727,7 +761,7 @@ export default function SettingsScreen() {
                     <Text style={styles.menuSub}>Dollar value per unit</Text>
                   </View>
                 </View>
-                <View style={styles.unitSizeInputContainer}>
+                <View style={[styles.unitSizeInputContainer, { backgroundColor: premium.wellBg, borderColor: 'transparent', boxShadow: premium.well }]}>
                   <Text style={styles.unitSizeDollarSign}>$</Text>
                   <TextInput
                     style={styles.unitSizeInput}
@@ -741,8 +775,8 @@ export default function SettingsScreen() {
                   />
                 </View>
               </View>
-            </>
-          )}
+            </Animated.View>
+          </Animated.View>
 
           <View style={styles.divider} />
 
@@ -791,6 +825,7 @@ export default function SettingsScreen() {
         <Animated.View style={{ opacity: section2Opacity, transform: [{ translateY: section2TranslateY }] }}>
         <Text style={styles.sectionTitle}>General</Text>
         <View style={styles.card}>
+          <CardFace />
           <Pressable
             style={styles.menuRow}
             onPress={() => {
@@ -814,6 +849,7 @@ export default function SettingsScreen() {
         <Animated.View style={{ opacity: section3Opacity, transform: [{ translateY: section3TranslateY }] }}>
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.card}>
+          <CardFace />
           <Pressable style={styles.menuRow} onPress={openImportModal} testID="import-data-btn">
             <View style={styles.menuLeft}>
               <Download size={18} color={Colors.gradientTeal} />
@@ -889,6 +925,7 @@ export default function SettingsScreen() {
         <Animated.View style={{ opacity: section3Opacity, transform: [{ translateY: section3TranslateY }] }}>
         <Text style={styles.sectionTitle}>Danger Zone</Text>
         <View style={styles.card}>
+          <CardFace />
           <Pressable
             style={styles.menuRow}
             onPress={() => {

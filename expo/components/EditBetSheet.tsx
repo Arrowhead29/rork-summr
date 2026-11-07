@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { springTo } from '@/constants/motion';
+import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -541,7 +542,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     if (visible && bet) {
       populateFromBet();
       Animated.parallel([
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+        springTo(slideAnim, 0, 'sheet'),
         Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
       ]).start();
     } else if (!visible) {
@@ -1032,11 +1033,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 </View>
 
                 <View style={styles.saveSection}>
-                  <Pressable onPress={handleSave} testID="save-edit-bet">
-                    <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                      <Text style={styles.saveBtnText}>Save Changes</Text>
-                    </LinearGradient>
-                  </Pressable>
+                  <RingKey onPress={handleSave} testID="save-edit-bet" contentStyle={ringKeyFace}>
+                    <Text style={styles.saveBtnText}>Save Changes</Text>
+                  </RingKey>
                 </View>
               </ScrollView>
             </View>

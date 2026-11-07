@@ -1,12 +1,14 @@
 import React, { useRef, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, GestureResponderEvent } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing, Pressable, GestureResponderEvent } from 'react-native';
+import Stamp, { blendOver } from '@/components/premium/Stamp';
+import { fadeTo, springTo } from '@/constants/motion';
 import * as Haptics from 'expo-haptics';
-import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatNumber, formatOdds } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
-import TicketTear, { TICKET_EDGES, tearDash } from '@/components/TicketTear';
+import Ticket, { tearDash, ticketEdge } from '@/components/Ticket';
 
 /** How far a finger may travel between touch and release and still be a tap. */
 const TAP_SLOP = 12;
@@ -36,27 +38,17 @@ function getCardTint(status: BetResult, C: ColorScheme): string {
   }
 }
 
-function makeStyles(C: ColorScheme, isDark: boolean) {
+function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
-    // A ticket: the stub (everything about the bet) above the perforation,
-    // the pick or the legs below it.
+    // A ticket (components/Ticket): the stub, everything about the bet, above
+    // the perforation, and the pick or the legs below it. It draws its own
+    // card, edge and all, so the notches are holes.
     card: {
-      borderRadius: 16,
-      ...(isDark ? {
-        ...DarkShadows.subtle,
-        ...TICKET_EDGES,
-        marginBottom: 8,
-      } : {
-        marginBottom: 8,
-        ...Shadows.subtle,
-      }),
+      marginBottom: 8,
     },
     stub: {
       paddingHorizontal: 14,
       paddingTop: 14,
-    },
-    tear: {
-      marginVertical: 4,
     },
     body: {
       paddingHorizontal: 14,
@@ -73,6 +65,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       color: C.textMuted,
       fontSize: 11,
       fontWeight: '500' as const,
+    },
+    stamp: {
+      marginVertical: -3,
+      marginRight: 2,
     },
     statusLabel: {
       fontSize: 11,
@@ -192,7 +188,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0 }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
-  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
   // Where the finger landed, so a release can tell a tap from a short drag.
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -206,17 +202,17 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       Animated.sequence([
         Animated.delay(staggerDelay),
         Animated.parallel([
-          Animated.timing(entranceOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-          Animated.spring(entranceTranslateY, { toValue: 0, tension: 65, friction: 10, useNativeDriver: true }),
-          Animated.spring(entranceScale, { toValue: 1, tension: 65, friction: 10, useNativeDriver: true }),
+          fadeTo(entranceOpacity, 1, 220),
+          springTo(entranceTranslateY, 0, 'spring'),
+          springTo(entranceScale, 1, 'spring'),
         ]),
       ]).start();
     } else {
       Animated.sequence([
         Animated.delay(staggerDelay),
         Animated.parallel([
-          Animated.timing(entranceOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
-          Animated.timing(entranceTranslateY, { toValue: 0, duration: 260, useNativeDriver: true }),
+          fadeTo(entranceOpacity, 1, 240),
+          springTo(entranceTranslateY, 0, 'spring'),
         ]),
       ]).start();
     }
@@ -226,11 +222,11 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const handlePressIn = (e: GestureResponderEvent) => {
     const { pageX, pageY } = e.nativeEvent;
     pressOriginRef.current = Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY } : null;
-    Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 100, friction: 10 }).start();
+    Animated.timing(scaleAnim, { toValue: 0.975, duration: 110, easing: Easing.bezier(0.3, 0, 0.4, 1), useNativeDriver: true }).start();
   };
 
   const handlePressOut = () => {
-    Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 100, friction: 10 }).start();
+    springTo(scaleAnim, 1, 'spring').start();
   };
 
   const handlePress = (e: GestureResponderEvent) => {
@@ -246,6 +242,13 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       if (travelled > TAP_SLOP) return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // The slip lifts off the list as its sheet comes up, then settles back.
+    if (!reorderMode && !selectMode) {
+      Animated.sequence([
+        Animated.timing(scaleAnim, { toValue: 1.035, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        springTo(scaleAnim, 1, 'spring'),
+      ]).start();
+    }
     onPress();
   };
 
@@ -288,66 +291,75 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const selectBg = isSelected ? 'rgba(0,178,169,0.10)' : cardBg;
 
   const glowBg = selectMode ? selectBg : cardBg;
-  const dynamicCardStyle = { backgroundColor: glowBg, transform: [{ scale: scaleAnim }] };
 
   const cardInner = (
-    <Animated.View style={[styles.card, dynamicCardStyle]}>
-      <View style={styles.stub} testID={`bet-stub-${bet.id}`}>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
-          <View style={styles.infoRowRight}>
-            {selectMode && (
-              <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
-                {isSelected && <View style={styles.checkboxInner} />}
+    <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
+      <Ticket
+        fill={glowBg}
+        edge={ticketEdge(Colors, isDark)}
+        dash={tearDash(Colors, isDark, bet.status)}
+        notch={8}
+        above={4}
+        below={4}
+        inset={14}
+        stubStyle={styles.stub}
+        bodyStyle={styles.body}
+        testID={`bet-ticket-${bet.id}`}
+        stub={(
+          <>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoText}>{dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}</Text>
+              <View style={styles.infoRowRight}>
+                {selectMode && (
+                  <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
+                    {isSelected && <View style={styles.checkboxInner} />}
+                  </View>
+                )}
+                {bet.status === 'pending' ? (
+                  <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
+                ) : (
+                  // A settled slip carries its stamp.
+                  <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="sm" delay={staggerDelay + 280} paper={blendOver(glowBg, Colors.background)} style={styles.stamp} testID={`bet-stamp-${bet.id}`} />
+                )}
               </View>
-            )}
-            <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
-          </View>
-        </View>
-        <View style={styles.topRow}>
-          {freeAmount > 0 && (
-            <View style={styles.freeBadge}>
-              {/* The amount is part of the stake, so it stays hidden under
-                  privacy mode the same way the stake line does. */}
-              <Text style={styles.freeBadgeText}>
-                {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
-              </Text>
             </View>
-          )}
-          {privacyMode ? (
-            <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
-          ) : (
-            <>
-              <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
-              <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
-            </>
-          )}
-          <View style={{ flex: 1 }} />
-          {notes.length > 0 ? (
-            <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
-              {notes.slice(0, MAX_NOTE_BADGES).map(n => (
-                <View key={n} style={[styles.noteBadge, notes.length > 1 && styles.noteBadgeShared]}>
-                  <Text style={styles.noteBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
-                </View>
-              ))}
-              {notes.length > MAX_NOTE_BADGES && (
-                <View style={[styles.noteBadge, styles.noteBadgeMore]}>
-                  <Text style={styles.noteBadgeText}>+{formatNumber(notes.length - MAX_NOTE_BADGES)}</Text>
+            <View style={styles.topRow}>
+              {freeAmount > 0 && (
+                <View style={styles.freeBadge}>
+                  {/* The amount is part of the stake, so it stays hidden under
+                      privacy mode the same way the stake line does. */}
+                  <Text style={styles.freeBadgeText}>
+                    {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
+                  </Text>
                 </View>
               )}
+              {privacyMode ? (
+                <Text style={styles.oddsText} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
+              ) : (
+                <>
+                  <Text style={styles.stakeText} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)} </Text>
+                  <Text style={styles.oddsText}>({formatOdds(bet.odds)})</Text>
+                </>
+              )}
+              <View style={{ flex: 1 }} />
+              {notes.length > 0 ? (
+                <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
+                  {notes.slice(0, MAX_NOTE_BADGES).map(n => (
+                    <View key={n} style={[styles.noteBadge, notes.length > 1 && styles.noteBadgeShared]}>
+                      <Text style={styles.noteBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                    </View>
+                  ))}
+                  {notes.length > MAX_NOTE_BADGES && (
+                    <View style={[styles.noteBadge, styles.noteBadgeMore]}>
+                      <Text style={styles.noteBadgeText}>+{formatNumber(notes.length - MAX_NOTE_BADGES)}</Text>
+                    </View>
+                  )}
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
-      </View>
-      <TicketTear
-        notch={8}
-        cut={Colors.background}
-        dash={tearDash(Colors, isDark, bet.status)}
-        inset={14}
-        style={styles.tear}
-        testID={`bet-tear-${bet.id}`}
-      />
-      <View style={styles.body} testID={`bet-body-${bet.id}`}>
+          </>
+        )}
+      >
         {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
           bet.parlayLegs.map((leg) => (
             <View key={leg.id} style={styles.legRow} testID={`bet-leg-${leg.id}`}>
@@ -368,7 +380,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
             {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
           </Text>
         )}
-      </View>
+      </Ticket>
     </Animated.View>
   );
 

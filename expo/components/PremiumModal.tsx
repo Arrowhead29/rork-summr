@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
 
 interface PremiumModalProps {
   visible: boolean;
@@ -170,16 +171,9 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
             ))}
           </View>
 
-          <Pressable onPress={() => handlePurchase('monthly')} testID="purchase-monthly">
-            <LinearGradient
-              colors={[Colors.gradientTeal, Colors.gradientFuschia]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.primaryBtn}
-            >
-              <Text style={styles.primaryBtnText}>Monthly — $4.99/mo</Text>
-            </LinearGradient>
-          </Pressable>
+          <RingKey onPress={() => handlePurchase('monthly')} testID="purchase-monthly" contentStyle={ringKeyFace}>
+            <Text style={styles.primaryBtnText}>Monthly — $4.99/mo</Text>
+          </RingKey>
 
           <Pressable
             style={styles.secondaryBtn}

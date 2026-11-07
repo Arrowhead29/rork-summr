@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatCurrency, formatNumber, formatUnits, parseLocalDayKey } from '@/utils/calculations';
+import { LOOPS_OFF, motionReduced } from '@/constants/motion';
 
 interface DataPoint {
   date: string;
@@ -17,6 +18,8 @@ interface LineChartProps {
   height: number;
   trackingMode?: 'dollars' | 'units';
   unitSize?: number;
+  /** The Dashboard's: a slower draw with a glow under the line, and a slow ping at its end. */
+  draw?: boolean;
 }
 
 type RangeKey = '1M' | '3M' | '6M' | 'YTD' | 'ALL';
@@ -175,11 +178,22 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default React.memo(function LineChart({ data, width, height, trackingMode, unitSize }: LineChartProps) {
+export default React.memo(function LineChart({ data, width, height, trackingMode, unitSize, draw = false }: LineChartProps) {
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const drawAnim = useRef(new Animated.Value(0)).current;
+  const ping = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!draw || LOOPS_OFF || motionReduced()) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(ping, { toValue: 1, duration: 1400, easing: Easing.bezier(0.2, 0.6, 0.3, 1), useNativeDriver: false }),
+      Animated.delay(1400),
+      Animated.timing(ping, { toValue: 0, duration: 0, useNativeDriver: false }),
+    ]));
+    const t = setTimeout(() => loop.start(), 2400);
+    return () => { clearTimeout(t); loop.stop(); };
+  }, [draw, ping]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [rangeKey, setRangeKey] = useState<RangeKey>('ALL');
   const findClosestRef = useRef<(x: number) => void>(() => {});
@@ -233,8 +247,9 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     drawAnim.setValue(0);
     Animated.timing(drawAnim, {
       toValue: 1,
-      duration: 700,
-      easing: Easing.out(Easing.cubic),
+      duration: motionReduced() ? 0 : draw ? 1250 : 700,
+      delay: draw && !motionReduced() ? 420 : 0,
+      easing: draw ? Easing.bezier(0.45, 0.05, 0.2, 1) : Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
     setSelectedIdx(null);
@@ -413,6 +428,19 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             />
           )}
 
+          {draw && (
+            <AnimatedPath
+              d={linePath}
+              stroke="url(#lineGrad)"
+              strokeWidth={8}
+              opacity={0.16}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={`${dashLen} ${dashLen}`}
+              strokeDashoffset={drawAnim.interpolate({ inputRange: [0, 1], outputRange: [dashLen, 0] })}
+            />
+          )}
           <AnimatedPath
             d={linePath}
             stroke="url(#lineGrad)"
@@ -444,6 +472,17 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             </>
           ) : (
             <>
+              {draw && (
+                <AnimatedCircle
+                  cx={lastPoint.x}
+                  cy={lastPoint.y}
+                  r={ping.interpolate({ inputRange: [0, 1], outputRange: [4, 16] })}
+                  fill="none"
+                  stroke={isPositive ? Colors.win : Colors.loss}
+                  strokeWidth={1.5}
+                  opacity={ping.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.7, 0] })}
+                />
+              )}
               <AnimatedCircle
                 cx={lastPoint.x}
                 cy={lastPoint.y}

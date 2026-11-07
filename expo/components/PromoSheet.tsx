@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { springTo } from '@/constants/motion';
 import {
   View,
   Text,
@@ -16,17 +17,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { LinearGradient } from 'expo-linear-gradient';
-import { X, ChevronDown, Check, DollarSign, Trash2, Copy, Ticket } from 'lucide-react-native';
+import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions } from '@/constants/sports';
 import { ModalSheet, SheetGrab, SheetSlide, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
-import { promoDraft } from '@/utils/promos';
-import SunsetRing, { RING } from '@/components/SunsetRing';
+import RingKey from '@/components/premium/RingKey';
 
 type PickerMode = 'sportsbook' | 'leagues' | null;
 
@@ -41,7 +40,7 @@ export interface PromoSheetProps {
   onDelete?: (id: string) => void;
 }
 
-function makeStyles(C: ColorScheme, isDark: boolean) {
+function makeStyles(C: ColorScheme, _isDark: boolean) {
   return StyleSheet.create({
     gestureRoot: {
       flex: 1,
@@ -214,31 +213,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     saveSection: {
       marginTop: 24,
     },
-    // The sunset ring in place of its teal outline, the same width.
-    betItRing: {
-      marginBottom: 10,
-    },
-    betItBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      borderRadius: 14 - RING,
-      paddingVertical: 13.5,
-    },
-    betItText: {
-      color: C.gradientTeal,
-      fontSize: 16,
-      fontWeight: '700' as const,
-    },
-    saveBtn: {
-      borderRadius: 14,
-      paddingVertical: 15,
-      alignItems: 'center',
-      ...(isDark ? DarkShadows.button : Shadows.button),
+    // A dark key inside the sunset ring, as tall as the gradient button was.
+    saveKey: {
+      paddingVertical: 13,
     },
     saveBtnText: {
-      color: C.white,
+      color: '#F1F5F9',
       fontSize: 16,
       fontWeight: '700' as const,
     },
@@ -311,7 +291,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
-  const { addPromo, updatePromo, settings, requestAddBet } = useApp();
+  const { addPromo, updatePromo, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -344,7 +324,8 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       setSportsbook(editingPromo.sportsbook);
       setSelectedLeagues(editingPromo.leagues);
       setPercentage(String(editingPromo.percentage));
-      setMaxBetRaw(String(editingPromo.maxBet));
+      // Cents keep both places in the field too: 12.80, not 12.8.
+      setMaxBetRaw(Number.isInteger(editingPromo.maxBet) ? String(editingPromo.maxBet) : editingPromo.maxBet.toFixed(2));
       setDetails(editingPromo.details);
       setLive(!!editingPromo.live);
       setFree(!!editingPromo.free);
@@ -363,7 +344,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     if (visible) {
       resetForm();
       Animated.parallel([
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+        springTo(slideAnim, 0, 'sheet'),
         Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
       ]).start();
     } else {
@@ -423,19 +404,6 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     addPromo(buildPromoData());
     handleClose();
   }, [sportsbook, buildPromoData, addPromo, handleClose]);
-
-  // Bet It: Add Bet, filled in from the promo — saved first, as Update would,
-  // with anything changed here. Add Bet opens once this sheet's gone.
-  const handleBetIt = useCallback(() => {
-    if (!editingPromo) return;
-    if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
-
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const promoData = buildPromoData();
-    updatePromo(editingPromo.id, promoData);
-    const draft = promoDraft(promoData);
-    closeThen(() => { setTimeout(() => requestAddBet(draft), 150); });
-  }, [editingPromo, sportsbook, buildPromoData, updatePromo, closeThen, requestAddBet]);
 
   const handleLeagueSelect = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -560,19 +528,9 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                 <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
 
                 <View style={styles.saveSection}>
-                  {editingPromo && (
-                    <SunsetRing radius={14} fill={Colors.background} style={styles.betItRing} testID="promo-bet-it-ring">
-                      <Pressable style={styles.betItBtn} onPress={handleBetIt} testID="promo-bet-it">
-                        <Ticket size={18} color={Colors.gradientTeal} />
-                        <Text style={styles.betItText}>Bet It</Text>
-                      </Pressable>
-                    </SunsetRing>
-                  )}
-                  <Pressable onPress={handleSave}>
-                    <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                      <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
-                    </LinearGradient>
-                  </Pressable>
+                  <RingKey onPress={handleSave} contentStyle={styles.saveKey} testID="promo-save">
+                    <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
+                  </RingKey>
                 </View>
               </ScrollView>
             </View>

@@ -6,7 +6,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Switch,
   Platform,
   ActivityIndicator,
   Share,
@@ -20,6 +19,11 @@ import { useColors } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
+import Stamp, { blendOver } from '@/components/premium/Stamp';
+import RingKey from '@/components/premium/RingKey';
+import Toggle from '@/components/premium/Toggle';
+import Pop from '@/components/premium/Pop';
+import BetCode from '@/components/premium/BetCode';
 
 interface Props {
   visible: boolean;
@@ -79,6 +83,8 @@ interface BetShareCardProps {
   bet: Bet;
   isLast: boolean;
   privacyMode: boolean;
+  /** Sharing just this one: it carries its Summr code. */
+  withCode?: boolean;
 }
 
 function makeShareCardStyles(C: ColorScheme) {
@@ -203,7 +209,7 @@ function makeShareCardStyles(C: ColorScheme) {
   });
 }
 
-function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
+function BetShareCard({ bet, isLast, privacyMode, withCode = false }: BetShareCardProps) {
   const Colors = useColors();
   const shareCardStyles = useMemo(() => makeShareCardStyles(Colors), [Colors]);
   const d = new Date(bet.date);
@@ -233,9 +239,14 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
             <><View style={shareCardStyles.dot} /><Text style={shareCardStyles.leagueText}>{bet.league}</Text></>
           ) : null}
         </View>
-        <View style={[shareCardStyles.statusChip, { backgroundColor: statusColor + '1A' }]}>
-          <Text style={[shareCardStyles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-        </View>
+        {bet.status === 'pending' ? (
+          <View style={[shareCardStyles.statusChip, { backgroundColor: statusColor + '1A' }]}>
+            <Text style={[shareCardStyles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+          </View>
+        ) : (
+          // A settled bet goes out stamped with its result (no date on the stamp).
+          <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="md" delay={320} paper={blendOver(cardBg, Colors.background)} style={{ marginVertical: -4 }} testID={`share-stamp-${bet.id}`} />
+        )}
       </View>
 
       <View style={shareCardStyles.amountOddsRow}>
@@ -244,7 +255,7 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
             <Text style={[shareCardStyles.freeBadgeText, { color: Colors.background }]}>FREE</Text>
           </View>
         )}
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+        <Pop trigger={privacyMode} kind="label" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
           {privacyMode ? (
             <Text style={shareCardStyles.oddsText}>{formatOdds(bet.odds)}</Text>
           ) : (
@@ -253,7 +264,7 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
               <Text style={shareCardStyles.oddsText}>({formatOdds(bet.odds)})</Text>
             </>
           )}
-        </View>
+        </Pop>
         {notes.length > 0 ? (
           <View style={shareCardStyles.notesBadges}>
             {notes.map(n => (
@@ -287,6 +298,11 @@ function BetShareCard({ bet, isLast, privacyMode }: BetShareCardProps) {
           </View>
         )}
       </View>
+      {withCode && (
+        <View style={{ marginTop: 12 }}>
+          <BetCode id={bet.id} color={Colors.textSecondary} testID="share-bet-code" />
+        </View>
+      )}
     </View>
   );
 }
@@ -428,8 +444,13 @@ function makeStyles(C: ColorScheme) {
     exportBtnDisabled: {
       opacity: 0.6,
     },
+    // A dark key inside the sunset ring, as tall as the old button.
+    exportKey: {
+      paddingVertical: 13,
+      gap: 8,
+    },
     exportBtnText: {
-      color: C.white,
+      color: '#F1F5F9',
       fontSize: 15,
       fontWeight: '700' as const,
       letterSpacing: 0.3,
@@ -516,13 +537,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
             <Eye size={15} color={privacyMode ? Colors.gradientTeal : Colors.textMuted} />
             <Text style={[styles.privacyRowLabel, privacyMode && { color: Colors.gradientTeal }]}>Privacy Mode</Text>
           </View>
-          <Switch
-            value={privacyMode}
-            onValueChange={togglePrivacy}
-            trackColor={{ false: Colors.border, true: Colors.gradientTeal + '55' }}
-            thumbColor={privacyMode ? Colors.gradientTeal : Colors.textMuted}
-            testID="share-privacy-toggle"
-          />
+          <Toggle value={privacyMode} onValueChange={togglePrivacy} testID="share-privacy-toggle" />
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -543,6 +558,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
                   bet={bet}
                   isLast={idx === bets.length - 1}
                   privacyMode={privacyMode}
+                  withCode={bets.length === 1}
                 />
               ))}
             </View>
@@ -552,21 +568,23 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
             </View>
           </View>
 
-          <Pressable
-            style={[styles.exportBtn, exporting && styles.exportBtnDisabled]}
+          <RingKey
+            style={exporting ? styles.exportBtnDisabled : undefined}
+            contentStyle={styles.exportKey}
             onPress={handleExport}
             disabled={exporting}
+            sheenDelay={600}
             testID="export-btn"
           >
             {exporting ? (
-              <ActivityIndicator color={Colors.white} size="small" />
+              <ActivityIndicator color="#F1F5F9" size="small" />
             ) : (
               <>
-                <Share2 size={16} color={Colors.white} />
+                <Share2 size={16} color="#CBD5E1" />
                 <Text style={styles.exportBtnText}>Share as Image</Text>
               </>
             )}
-          </Pressable>
+          </RingKey>
         </ScrollView>
       </View>
     </Modal>

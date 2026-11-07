@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated, Dimensions, Image } from 'react-native';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Animated, Dimensions, Image, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, ChevronDown } from 'lucide-react-native';
@@ -24,6 +24,11 @@ import StatCard from '@/components/StatCard';
 import AnimatedNumber from '@/components/AnimatedNumber';
 import LineChart from '@/components/charts/LineChart';
 import ProfitCalendar from '@/components/ProfitCalendar';
+import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
+import Odometer from '@/components/premium/Odometer';
+import Rise from '@/components/premium/Rise';
+import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
+import { fadeTo, springTo } from '@/constants/motion';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CHART_W = SCREEN_W - 48;
@@ -36,6 +41,24 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     scrollContent: {
       padding: 16,
+    },
+    // The All-Time Net card stays put; everything below scrolls under its edge.
+    heroDock: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      zIndex: 2,
+    },
+    belowHero: {
+      paddingHorizontal: 16,
+      paddingTop: 12,
+    },
+    edgeShadow: {
+      position: 'absolute' as const,
+      left: 16,
+      right: 16,
+      top: 0,
+      height: 18,
+      boxShadow: 'inset 0px 14px 12px -10px rgba(0,0,0,0.55)',
     },
     heroCard: {
       borderRadius: 20,
@@ -190,10 +213,18 @@ export default function DashboardScreen() {
   }, [isLoading, settings.onboardingComplete]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const bounceAnim = useRef(new Animated.Value(0)).current;
-  const chartsOpacity = useRef(new Animated.Value(0)).current;
-  const chartsTranslateY = useRef(new Animated.Value(18)).current;
-  const calendarOpacity = useRef(new Animated.Value(0)).current;
-  const calendarTranslateY = useRef(new Animated.Value(18)).current;
+  const headerHeight = useHeaderOffset();
+  // The net rolls up once the card has landed; tap it to roll it again.
+  const [rollKey, setRollKey] = useState(0);
+  // The card stays put and the rest scrolls under its edge, with a soft shadow once it moves.
+  const edge = useRef(new Animated.Value(0)).current;
+  const edgeOn = useRef(false);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const on = e.nativeEvent.contentOffset.y > 1;
+    if (on === edgeOn.current) return;
+    edgeOn.current = on;
+    fadeTo(edge, on ? 1 : 0, 180).start();
+  };
 
   useEffect(() => {
     if (bets.length > 0) return;
@@ -208,7 +239,9 @@ export default function DashboardScreen() {
   }, [bounceAnim, bets.length]);
 
   const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
-  const heroTranslateY = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
+  const heroTranslateY = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [22, 0] });
+  const heroScale = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] });
+  const heroOpacity = fadeAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' });
 
   const totalProfit = useMemo(() => calculateTotalProfit(bets), [bets]);
   const todayProfit = useMemo(() => getTodayProfit(bets), [bets]);
@@ -218,23 +251,15 @@ export default function DashboardScreen() {
   const winRate = useMemo(() => calculateWinRate(bets), [bets]);
   const totalCount = useMemo(() => bets.length, [bets]);
   const profitOverTime = useMemo(() => getProfitOverTime(bets), [bets]);
+  const record = useMemo(() => ({
+    wins: bets.filter(b => b.status === 'win').length,
+    losses: bets.filter(b => b.status === 'loss').length,
+  }), [bets]);
 
   useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
-    Animated.sequence([
-      Animated.delay(200),
-      Animated.parallel([
-        Animated.timing(calendarOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
-        Animated.timing(calendarTranslateY, { toValue: 0, duration: 350, useNativeDriver: true }),
-      ]),
-    ]).start();
-    Animated.sequence([
-      Animated.delay(360),
-      Animated.parallel([
-        Animated.timing(chartsOpacity, { toValue: 1, duration: 400, useNativeDriver: true }),
-        Animated.timing(chartsTranslateY, { toValue: 0, duration: 400, useNativeDriver: true }),
-      ]),
-    ]).start();
+    springTo(fadeAnim, 1, 'spring', { useNativeDriver: false, delay: 40 }).start();
+    const t = setTimeout(() => setRollKey(1), 260);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -253,17 +278,20 @@ export default function DashboardScreen() {
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
   const heroCard = (
-    <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: heroTranslateY }] }}>
+    <Animated.View style={{ opacity: heroOpacity, transform: [{ translateY: heroTranslateY }, { scale: heroScale }] }}>
       <View style={styles.heroCard}>
       <LinearGradient
         colors={[Colors.cardLight, Colors.card]}
         style={styles.heroGradient}
       >
         <Text style={styles.heroSectionLabel}>All-Time Net</Text>
-        <AnimatedNumber
+        <Odometer
+          text={fmt(totalProfit)}
           style={[styles.profitValue, { color: profitColor }]}
-          value={totalProfit}
-          format={(v) => fmt(v)}
+          lineHeight={46}
+          playKey={rollKey}
+          onPress={() => setRollKey(k => k + 1)}
+          testID="dashboard-net"
         />
 
         <View style={styles.divider} />
@@ -275,6 +303,8 @@ export default function DashboardScreen() {
               style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}
               value={todayProfit}
               format={(v) => fmt(v)}
+              countFrom={0}
+              startDelay={380}
             />
           </View>
           <View style={styles.metricDivider} />
@@ -284,6 +314,8 @@ export default function DashboardScreen() {
               style={styles.metricValueNeutral}
               value={openWagers}
               format={(v) => fmt(v, false)}
+              countFrom={0}
+              startDelay={380}
             />
           </View>
           <View style={styles.metricDivider} />
@@ -293,6 +325,8 @@ export default function DashboardScreen() {
               style={[styles.metricValue, { color: Colors.textPrimary }]}
               value={potentialPayout}
               format={(v) => fmt(v, false)}
+              countFrom={0}
+              startDelay={380}
             />
           </View>
         </View>
@@ -303,6 +337,7 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.container}>
+      <LitBackground id="dash" offset={headerHeight} />
       <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
@@ -332,38 +367,43 @@ export default function DashboardScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {heroCard}
+        <View style={{ flex: 1 }}>
+          <View style={styles.heroDock}>{heroCard}</View>
+          <View style={{ flex: 1 }}>
+            <ScrollView
+              contentContainerStyle={styles.belowHero}
+              showsVerticalScrollIndicator={false}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+            >
+              <View style={styles.statsRow}>
+                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} />
+                <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} />
+                <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} />
+              </View>
 
-          <View style={styles.statsRow}>
-            <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} />
-            <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={190} />
-            <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={260} />
+              <Rise index={4} delay={60}>
+                <ProfitCalendar
+                  bets={bets}
+                  trackingMode={settings.trackingMode}
+                  unitSize={settings.unitSize}
+                />
+              </Rise>
+
+              <Rise index={5} delay={60}>
+                <View style={styles.chartCard}>
+                  <Text style={styles.chartTitle}>Profit Over Time</Text>
+                  <View style={styles.chartCenter}>
+                    <LineChart data={profitOverTime} width={CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} draw />
+                  </View>
+                </View>
+              </Rise>
+
+              <View style={styles.bottomSpacer} />
+            </ScrollView>
+            <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
           </View>
-
-          <Animated.View style={{ opacity: calendarOpacity, transform: [{ translateY: calendarTranslateY }] }}>
-            <ProfitCalendar
-              bets={bets}
-              trackingMode={settings.trackingMode}
-              unitSize={settings.unitSize}
-            />
-          </Animated.View>
-
-          <Animated.View style={{ opacity: chartsOpacity, transform: [{ translateY: chartsTranslateY }] }}>
-          <View style={styles.chartCard}>
-            <Text style={styles.chartTitle}>Profit Over Time</Text>
-            <View style={styles.chartCenter}>
-              <LineChart data={profitOverTime} width={CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} />
-            </View>
-          </View>
-
-          </Animated.View>
-
-          <View style={styles.bottomSpacer} />
-        </ScrollView>
+        </View>
       )}
     </View>
   );

@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppProvider } from "@/providers/AppProvider";
 import { ThemeProvider, useColors, useIsDark } from "@/providers/ThemeProvider";
+import MotionSync from "@/providers/MotionSync";
 import { LIGHT_GRADIENT_COLORS } from "@/constants/colors";
 
 void SplashScreen.preventAutoHideAsync();
@@ -43,6 +44,7 @@ function AppShell() {
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />
+      <MotionSync />
       <LinearGradient
         colors={gradientColors}
         start={{ x: 0, y: 0 }}

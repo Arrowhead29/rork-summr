@@ -1,0 +1,99 @@
+import React, { useState } from 'react';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Pressy, { PressyProps } from '@/components/premium/Pressy';
+import Sheen from '@/components/premium/Sheen';
+import { SUNSET, SUNSET_END, SUNSET_START, SUNSET_STOPS, usePremium } from '@/components/premium/tokens';
+
+/** How thick a ringed key's sunset edge is. */
+export const RING_KEY = 2;
+
+interface RingKeyProps extends Omit<PressyProps, 'style' | 'children'> {
+  /** The outside corner radius. */
+  radius?: number;
+  /** Size and placement of the whole key, ring included. */
+  style?: StyleProp<ViewStyle>;
+  /** Padding and layout inside the dark key. */
+  contentStyle?: StyleProp<ViewStyle>;
+  /** The highlight running round the ring. */
+  sheen?: boolean;
+  sheenDelay?: number;
+  /** No drop under it (inside a sheet that's already lifted, say). */
+  flat?: boolean;
+  children?: React.ReactNode;
+}
+
+/**
+ * The app's big actions: a dark key inside the sunset ring, with a sheen that
+ * runs round the ring now and then. The + is one; so are Save Bet, Share as
+ * Image and Update Promo.
+ */
+export default function RingKey({
+  radius = 16,
+  style,
+  contentStyle,
+  sheen = true,
+  sheenDelay = 0,
+  flat = false,
+  children,
+  onPressIn,
+  onPressOut,
+  wide = true,
+  ...rest
+}: RingKeyProps) {
+  const T = usePremium();
+  const [down, setDown] = useState(false);
+  const inner = radius - RING_KEY;
+  return (
+    <Pressy
+      {...rest}
+      wide={wide}
+      onPressIn={e => {
+        setDown(true);
+        onPressIn?.(e);
+      }}
+      onPressOut={e => {
+        setDown(false);
+        onPressOut?.(e);
+      }}
+      style={[{ borderRadius: radius, padding: RING_KEY }, !flat && { boxShadow: T.ringShadow }, style]}
+    >
+      <LinearGradient
+        colors={SUNSET}
+        locations={SUNSET_STOPS}
+        start={SUNSET_START}
+        end={SUNSET_END}
+        style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+      />
+      {sheen && <Sheen radius={radius} delay={sheenDelay} />}
+      <LinearGradient
+        colors={T.ringKey}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[styles.key, { borderRadius: inner }, contentStyle]}
+      >
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { borderRadius: inner, boxShadow: down ? 'inset 0px 2px 5px rgba(0,0,0,0.6)' : T.ringKeyInset },
+          ]}
+        />
+        {children}
+      </LinearGradient>
+    </Pressy>
+  );
+}
+
+const styles = StyleSheet.create({
+  key: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+});
+
+/** The face of a full-width ringed action (Save Bet, Save Changes): as tall as the gradient buttons were. */
+export const ringKeyFace = { paddingVertical: 14 } as const;

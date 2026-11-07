@@ -1,10 +1,15 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
+import { StyleProp, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatNumber } from '@/utils/calculations';
-import SunsetRing, { RING } from '@/components/SunsetRing';
+import { RING } from '@/components/SunsetRing';
+import SlideRing from '@/components/premium/SlideRing';
+import Pressy from '@/components/premium/Pressy';
+
+const KINDS = ['free', 'part'] as const;
+const LABELS = { free: ['Free Bet', 'free-bet-toggle'], part: ['Part Free', 'part-free-toggle'] } as const;
 
 /** A stake: all cash, all a free bet, or part of each. */
 export type StakeKind = 'cash' | 'free' | 'part';
@@ -38,22 +43,25 @@ export function FreeStakePicker({ kind, onChange }: { kind: StakeKind; onChange:
   };
   return (
     <View style={styles.pills}>
-      {([['free', 'Free Bet', 'free-bet-toggle'], ['part', 'Part Free', 'part-free-toggle']] as const).map(([k, label, testID]) => {
-        const on = kind === k;
-        return (
-          <SunsetRing key={k} on={on} radius={10} fill={Colors.background} testID={`${testID}-ring`}>
-            <Pressable
-              style={[styles.pill, on && styles.pillOn]}
-              onPress={() => pick(k)}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: on }}
-              testID={testID}
-            >
-              <Text style={[styles.pillText, on && styles.pillTextOn]}>{label}</Text>
-            </Pressable>
-          </SunsetRing>
-        );
-      })}
+      {/* One ring that slides to the one picked, stretching on the way, and shrinks away for a cash bet. */}
+      <SlideRing
+        keys={KINDS}
+        value={kind === 'cash' ? null : kind}
+        radius={10}
+        testID="stake-ring"
+        render={(k, on) => (
+          <Pressy
+            style={[styles.pill, on && styles.pillOn]}
+            onPress={() => pick(k)}
+            squash={[0.93, 0.88]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: on }}
+            testID={LABELS[k][1]}
+          >
+            <Text style={[styles.pillText, on && styles.pillTextOn]}>{LABELS[k][0]}</Text>
+          </Pressy>
+        )}
+      />
     </View>
   );
 }
@@ -104,8 +112,9 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 10 - RING,
       borderRadius: 10 - RING,
     },
+    // Picked, the ring's pressed-in well shows through it.
     pillOn: {
-      backgroundColor: 'rgba(255, 217, 61, 0.1)',
+      backgroundColor: 'transparent',
     },
     pillText: {
       color: C.textMuted,

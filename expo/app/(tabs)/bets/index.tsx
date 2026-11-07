@@ -10,6 +10,9 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard from '@/components/BetCard';
+import Collapse from '@/components/premium/Collapse';
+import PopIn from '@/components/premium/PopIn';
+import StretchOut from '@/components/premium/StretchOut';
 import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
 import UndoToast from '@/components/UndoToast';
 import { exportBackup, loadReminder, snoozeReminder, ReminderState } from '@/utils/backups';
@@ -480,7 +483,7 @@ const BetRow = React.memo(function BetRow({
           </SettleSwipe>
         </View>
         {reorderMode && (
-          <View style={styles.arrowCol}>
+          <PopIn style={styles.arrowCol} delay={Math.min(index, 8) * 30}>
             <Pressable
               style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
               onPress={() => onMove(dateKey, index, -1)}
@@ -499,7 +502,7 @@ const BetRow = React.memo(function BetRow({
             >
               <ArrowDown size={18} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
             </Pressable>
-          </View>
+          </PopIn>
         )}
       </View>
     </View>
@@ -1139,7 +1142,7 @@ export default function BetsScreen() {
 
   // Privacy mode removes the card outright rather than blanking it, so nothing
   // on screen advertises that totals are being withheld.
-  const profitCard = privacyMode ? null : (
+  const profitCardBody = (
     <View style={styles.profitCardWrap}>
       <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
         <Text style={styles.heroLabel}>All-Time Net</Text>
@@ -1178,9 +1181,11 @@ export default function BetsScreen() {
           </View>
         </View>
       </LinearGradient>
-      {cardPrivacyToggle}
+      {!privacyMode && cardPrivacyToggle}
     </View>
   );
+  // It folds away and the stakes fold into their odds; showing them brings it all back.
+  const profitCard = <Collapse open={!privacyMode}>{profitCardBody}</Collapse>;
 
   return (
     <View ref={containerViewRef} style={styles.container}>
@@ -1282,8 +1287,8 @@ export default function BetsScreen() {
               </Pressable>
             </View>
 
-            {searchOpen && (
-              <View style={styles.searchRow}>
+            <Collapse open={searchOpen}>
+              <StretchOut style={styles.searchRow}>
                 <Search size={15} color={Colors.textMuted} />
                 <TextInput
                   style={styles.searchInput}
@@ -1302,8 +1307,8 @@ export default function BetsScreen() {
                     <X size={15} color={Colors.textSecondary} />
                   </Pressable>
                 )}
-              </View>
-            )}
+              </StretchOut>
+            </Collapse>
 
             {trimmedQuery.length > 0 && (
               <Text style={styles.searchNote}>
@@ -1390,7 +1395,7 @@ export default function BetsScreen() {
               </View>
             )}
 
-            {filtersExpanded && (
+            <Collapse open={filtersExpanded}>
               <View style={styles.filtersContainer}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   {DATE_FILTERS.map(f => {
@@ -1466,7 +1471,7 @@ export default function BetsScreen() {
                   </ScrollView>
                 )}
               </View>
-            )}
+            </Collapse>
 
             {groupedBets.length === 0 ? (
               <View style={styles.filteredEmptyState}>

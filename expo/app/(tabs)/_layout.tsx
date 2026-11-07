@@ -1,54 +1,14 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, StyleSheet, Pressable, AppState } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { LayoutDashboard, Ticket, Plus, Tag, BarChart2 } from 'lucide-react-native';
+import { LayoutDashboard, Ticket, Tag, BarChart2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
 import { maybeDailyBackup } from '@/utils/backups';
-
-function AddButton() {
-  return (
-    <View style={fabStyles.wrapper}>
-      <LinearGradient
-        colors={['#00B2A9', '#EF426F', '#FF8200']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={fabStyles.button}
-      >
-        <Plus size={28} color="#FFFFFF" strokeWidth={3} />
-      </LinearGradient>
-    </View>
-  );
-}
-
-const fabStyles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    top: -22,
-    alignSelf: 'center',
-  },
-  tabTarget: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  button: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#EF426F',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-});
+import PremiumTabBar from '@/components/premium/PremiumTabBar';
 
 function TabLayoutInner() {
   const [showAddBet, setShowAddBet] = useState(false);
@@ -70,12 +30,6 @@ function TabLayoutInner() {
     setShowAddBet(false);
     clearAddBetRequest();
   };
-
-  const tabBarStyle = useMemo(() => ({
-    backgroundColor: C.tabBar,
-    borderTopColor: C.tabBarBorder,
-    borderTopWidth: 0.5,
-  }), [C]);
 
   useEffect(() => {
     if (!isLoading && !hasInitialized.current) {
@@ -114,9 +68,9 @@ function TabLayoutInner() {
   return (
     <>
       <Tabs
+        tabBar={props => <PremiumTabBar {...props} onAdd={handleFabPress} addOpen={showAddBet || showAddPromo} />}
         screenOptions={{
           headerShown: false,
-          tabBarStyle,
           tabBarActiveTintColor: C.tabActive,
           tabBarInactiveTintColor: C.tabInactive,
           tabBarLabelStyle: {
@@ -141,20 +95,7 @@ function TabLayoutInner() {
         />
         <Tabs.Screen
           name="history"
-          options={{
-            title: '',
-            tabBarIcon: () => <AddButton />,
-            tabBarLabel: () => null,
-            tabBarButton: () => (
-              <Pressable
-                style={fabStyles.tabTarget}
-                onPress={handleFabPress}
-                testID="add-fab-tab"
-              >
-                <AddButton />
-              </Pressable>
-            ),
-          }}
+          options={{ title: '' }}
         />
         <Tabs.Screen
           name="promos"

@@ -1,4 +1,5 @@
 import type { CustomLeague } from '@/constants/sports';
+import type { AnimationStyle } from '@/constants/motion';
 
 export type BetResult = 'pending' | 'win' | 'loss' | 'push';
 
@@ -59,6 +60,8 @@ export interface AppSettings {
   customSportsbooks: string[];
   defaultTab: DefaultTab;
   privacyMode: boolean;
+  /** How things move: Settings > Animation. */
+  animationStyle: AnimationStyle;
 }
 
 /** A bet to start from: what Add Bet opens with already filled in. */
@@ -113,4 +116,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enabledSportsbooks: ['bet365', 'BetMGM', 'Caesars', 'DraftKings', 'DraftKings P6', 'Fanatics', 'FanDuel', 'PrizePicks', 'theScore Bet'],
   defaultTab: 'dashboard',
   privacyMode: false,
+  animationStyle: 'jelly',
 };

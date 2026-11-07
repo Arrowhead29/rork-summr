@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView, Animated, Easing } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react-native';
@@ -11,6 +12,23 @@ import { Bet } from '@/types/bet';
 import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
 import SunsetRing, { RING } from '@/components/SunsetRing';
+import Sheen from '@/components/premium/Sheen';
+import { SUNSET, SUNSET_END, SUNSET_START, SUNSET_STOPS, usePremium } from '@/components/premium/tokens';
+import { leadingConfig, motionReduced, springConfig } from '@/constants/motion';
+
+/** The days pop in one after another, 12ms apart, each taking 400ms. */
+const POP_STEP = 12;
+const POP_EACH = 400;
+const POP_TOTAL = 42 * POP_STEP + POP_EACH;
+function popStyle(pop: Animated.Value, i: number) {
+  const a = (i * POP_STEP) / POP_TOTAL;
+  const b = (i * POP_STEP + POP_EACH * 0.6) / POP_TOTAL;
+  const c = (i * POP_STEP + POP_EACH) / POP_TOTAL;
+  return {
+    opacity: pop.interpolate({ inputRange: [0, a, b, 1], outputRange: [0, 0, 1, 1], extrapolate: 'clamp' as const }),
+    transform: [{ scale: pop.interpolate({ inputRange: [0, a, b, c, 1], outputRange: [0.6, 0.6, 1.08, 1, 1], extrapolate: 'clamp' as const }) }],
+  };
+}
 
 interface Props {
   bets: Bet[];
@@ -177,7 +195,29 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       backgroundColor: C.cardLight,
     },
     viewSwitchBtnOn: {
-      backgroundColor: C.chipActiveBg,
+      backgroundColor: 'transparent',
+    },
+    viewSwitchRow: {
+      flexDirection: 'row' as const,
+      gap: 6,
+    },
+    // The ring's room round each, so nothing shifts as the ring slides.
+    viewSwitchRoom: {
+      padding: RING,
+    },
+    viewRing: {
+      position: 'absolute' as const,
+      top: 0,
+      bottom: 0,
+      borderRadius: 9,
+    },
+    viewRingWell: {
+      position: 'absolute' as const,
+      left: RING,
+      top: RING,
+      right: RING,
+      bottom: RING,
+      borderRadius: 9 - RING,
     },
     viewSwitchText: {
       color: C.textSecondary,
@@ -404,6 +444,13 @@ const MonthPage = React.memo(function MonthPage({
   const month = monthOf(id);
 
   const weeks = useMemo(() => buildMonthCells(year, month), [year, month]);
+  const pop = useRef(new Animated.Value(motionReduced() ? 1 : 0)).current;
+  useEffect(() => {
+    if (motionReduced()) return;
+    const a = Animated.timing(pop, { toValue: 1, duration: POP_TOTAL, delay: 260, easing: Easing.linear, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [pop]);
 
   // Shading is relative to this month's biggest day, so each month is scaled to
   // its own range rather than to an all-time outlier.
@@ -497,9 +544,13 @@ const MonthPage = React.memo(function MonthPage({
                 )}
               </Pressable>
             );
-            return isToday ? (
-              <SunsetRing key={di} radius={8} fill={C.card} testID="cal-today-ring">{dayCell}</SunsetRing>
-            ) : dayCell;
+            return (
+              <Animated.View key={di} style={popStyle(pop, wi * 7 + di)}>
+                {isToday ? (
+                  <SunsetRing radius={8} fill={C.card} testID="cal-today-ring">{dayCell}</SunsetRing>
+                ) : dayCell}
+              </Animated.View>
+            );
           })}
         </View>
       ))}
@@ -623,6 +674,32 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
 
   const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
+  const premium = usePremium();
+  const [switchW, setSwitchW] = useState(0);
+  const [switchBoxes, setSwitchBoxes] = useState<Partial<Record<'month' | 'year', { x: number; w: number }>>>({});
+  const ringL = useRef(new Animated.Value(0)).current;
+  const ringR = useRef(new Animated.Value(0)).current;
+  const ringAt = useRef<'month' | 'year' | null>(null);
+  useEffect(() => {
+    const b = switchBoxes[viewMode];
+    if (!b || !switchW) return;
+    const l = b.x;
+    const r = switchW - b.x - b.w;
+    const from = ringAt.current;
+    ringAt.current = viewMode;
+    if (from === null || from === viewMode || motionReduced()) {
+      ringL.setValue(l);
+      ringR.setValue(r);
+      return;
+    }
+    const right = viewMode === 'year';
+    const anim = Animated.parallel([
+      Animated.spring(right ? ringR : ringL, { toValue: right ? r : l, ...leadingConfig('goo'), useNativeDriver: false }),
+      Animated.spring(right ? ringL : ringR, { toValue: right ? l : r, ...springConfig('goo'), delay: 40, useNativeDriver: false }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [viewMode, switchBoxes, switchW, ringL, ringR]);
   // The year page the year view opens on: the one being looked at when it's
   // switched on. Fixed while it shows; swipes and the arrows move it from there.
   const [yearOpenAt, setYearOpenAt] = useState(0);
@@ -849,25 +926,43 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize }: Props) 
     <View style={styles.container}>
       {YEAR_VIEW && (
         <View style={styles.viewSwitch}>
-          {VIEWS.map(({ mode, label, Icon }) => {
-            const on = viewMode === mode;
-            return (
-              <SunsetRing key={mode} on={on} radius={9} fill={Colors.card} testID={`cal-view-${mode}-ring`}>
-                <TouchableOpacity
-                  style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
-                  onPress={() => switchView(mode)}
-                  activeOpacity={on ? 1 : 0.6}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  testID={`cal-view-${mode}`}
+          <View style={styles.viewSwitchRow} onLayout={e => setSwitchW(Math.round(e.nativeEvent.layout.width))}>
+            {/* The ring and its pressed-in well slide to the view you pick, stretching on the way. */}
+            {switchW > 0 && (
+              <Animated.View pointerEvents="none" testID="cal-view-ring" style={[styles.viewRing, { left: ringL, right: ringR }]}>
+                <LinearGradient colors={SUNSET} locations={SUNSET_STOPS} start={SUNSET_START} end={SUNSET_END} style={[StyleSheet.absoluteFill, { borderRadius: 9 }]} />
+                <Sheen radius={9} />
+                <View style={[styles.viewRingWell, { backgroundColor: premium.pressedInBg, boxShadow: premium.pressedIn }]} />
+              </Animated.View>
+            )}
+            {VIEWS.map(({ mode, label, Icon }) => {
+              const on = viewMode === mode;
+              return (
+                <View
+                  key={mode}
+                  style={styles.viewSwitchRoom}
+                  testID={`cal-view-${mode}-ring`}
+                  onLayout={e => {
+                    const { x, width } = e.nativeEvent.layout;
+                    setSwitchBoxes(b => (b[mode]?.x === x && b[mode]?.w === width ? b : { ...b, [mode]: { x, w: width } }));
+                  }}
                 >
-                  <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
-                  <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
-                </TouchableOpacity>
-              </SunsetRing>
-            );
-          })}
+                  <TouchableOpacity
+                    style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
+                    onPress={() => switchView(mode)}
+                    activeOpacity={on ? 1 : 0.6}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    testID={`cal-view-${mode}`}
+                  >
+                    <Icon size={13} color={on ? Colors.gradientTeal : Colors.textSecondary} />
+                    <Text style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
         </View>
       )}
 

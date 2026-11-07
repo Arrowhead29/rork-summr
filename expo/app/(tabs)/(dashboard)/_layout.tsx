@@ -1,8 +1,8 @@
 import React from 'react';
-import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useColors } from '@/providers/ThemeProvider';
 import SettingsButton from '@/components/SettingsButton';
+import { GlowHeader } from '@/components/premium/LitBackground';
 
 export default function DashboardLayout() {
   const Colors = useColors();
@@ -13,9 +13,7 @@ export default function DashboardLayout() {
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
         headerRight: () => <SettingsButton />,
-        headerBackground: () => (
-          <View style={{ flex: 1, backgroundColor: Colors.background, borderBottomWidth: 0.5, borderBottomColor: Colors.tabBarBorder }} />
-        ),
+        headerBackground: () => <GlowHeader id="dash-hdr" bg={Colors.background} line={Colors.tabBarBorder} />,
       }}
     />
   );

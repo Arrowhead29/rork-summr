@@ -27,9 +27,12 @@ import UndoToast from '@/components/UndoToast';
 import { formatFigure, formatNumber } from '@/utils/calculations';
 import { insertPromo, isSavedPromo, promoLabel } from '@/utils/promos';
 
+/** Whole dollars stay whole ($25); anything with cents shows both places ($12.80, never $12.8). */
 function formatCurrency(value: number): string {
   if (!value) return '$0';
-  return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return '$' + value.toLocaleString('en-US', Number.isInteger(value)
+    ? { maximumFractionDigits: 0 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** How far a finger may travel between touch and release and still be a tap. */

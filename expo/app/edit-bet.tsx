@@ -1,7 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
@@ -10,6 +9,7 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
+import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
 
 interface BetLeg {
   id: string;
@@ -916,16 +916,9 @@ export default function EditBetScreen() {
           />
 
           <View style={styles.saveSection}>
-            <Pressable onPress={handleSave} testID="save-edit">
-              <LinearGradient
-                colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.saveBtn}
-              >
-                <Text style={styles.saveBtnText}>Save Changes</Text>
-              </LinearGradient>
-            </Pressable>
+            <RingKey onPress={handleSave} testID="save-edit" contentStyle={ringKeyFace}>
+              <Text style={styles.saveBtnText}>Save Changes</Text>
+            </RingKey>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

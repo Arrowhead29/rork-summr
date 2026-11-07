@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ColorScheme, DarkShadows, Shadows } from '@/constants/colors';
+import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
@@ -12,8 +12,10 @@ import { formatOdds, generateId } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import EditBetSheet from '@/components/EditBetSheet';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
-import TicketTear, { TICKET_EDGES, tearDash } from '@/components/TicketTear';
+import Ticket, { tearDash, ticketEdge } from '@/components/Ticket';
 import { SheetGrab, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
+import Stamp, { blendOver } from '@/components/premium/Stamp';
+import { springTo } from '@/constants/motion';
 
 /** An amount as the bet's card in the list writes it: whole dollars bare, cents when there are any. */
 function cardAmount(n: number | undefined | null): string {
@@ -23,7 +25,7 @@ function cardAmount(n: number | undefined | null): string {
     : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function makeStyles(C: ColorScheme, isDark: boolean) {
+function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
@@ -106,9 +108,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     // The bet as a bigger copy of its slip in the list: everything about it
     // above the perforation, its legs below.
     slip: {
-      borderRadius: 16,
       marginBottom: 12,
-      ...(isDark ? { ...DarkShadows.subtle, ...TICKET_EDGES } : Shadows.subtle),
     },
     slipStub: {
       paddingHorizontal: 18,
@@ -175,10 +175,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 10,
       fontWeight: '700' as const,
     },
-    slipTear: {
-      marginTop: 12,
-      marginBottom: 4,
-    },
     slipBody: {
       paddingHorizontal: 18,
       paddingBottom: 12,
@@ -243,7 +239,7 @@ export default function BetDetailScreen() {
   const { bets, updateBet, deleteBet, addBet, canAddBet, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
-  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
 
   const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -259,7 +255,7 @@ export default function BetDetailScreen() {
 
   useEffect(() => {
     Animated.parallel([
-      Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+      springTo(slideAnim, 0, 'sheet'),
       Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
     ]).start();
   }, [slideAnim, backdropAnim]);
@@ -430,86 +426,93 @@ export default function BetDetailScreen() {
             })}
           </View>
 
-          <View style={[styles.slip, { backgroundColor: slipTint }]} testID="bet-slip">
-            <View style={styles.slipStub}>
-              <View style={styles.slipInfoRow}>
-                <Text style={styles.slipInfo} numberOfLines={1}>
-                  {dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}
-                </Text>
-                <Text style={[styles.slipStatus, { color: statusColor }]} testID="bet-slip-status">{statusLabel}</Text>
-              </View>
-              <View style={styles.slipStakeRow}>
-                {freeAmount > 0 && (
-                  <View style={[styles.slipBadge, styles.slipFreeBadge]}>
-                    <Text style={styles.slipBadgeText}>{fullyFree ? 'FREE' : `$${cardAmount(freeAmount)} FREE`}</Text>
-                  </View>
-                )}
-                <Text style={styles.slipStake}>${cardAmount(bet.amount)} to win ${cardAmount(bet.toWin)} </Text>
-                <Text style={styles.slipOdds}>({formatOdds(bet.odds)})</Text>
-                {notes.length > 0 && (
-                  <View style={styles.slipNotes} testID="bet-detail-notes">
-                    {notes.map(n => (
-                      <View key={n} style={[styles.slipBadge, styles.slipNoteBadge]}>
-                        <Text style={styles.slipBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            </View>
-
-            <TicketTear
-              notch={10}
-              cut={Colors.background}
-              dash={tearDash(Colors, isDark, bet.status)}
-              inset={18}
-              style={styles.slipTear}
-              testID="bet-slip-tear"
-            />
-
-            <View style={styles.slipBody}>
-              {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
-                bet.parlayLegs.map((leg) => (
-                  <View key={leg.id} style={styles.legItem}>
-                    <Text style={styles.legTeamText} numberOfLines={1}>
-                      {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
-                    </Text>
-                    <View style={styles.legStatusRow}>
-                      {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
-                        <Pressable
-                          key={status}
-                          onPress={() => {
-                            const updatedLegs = bet.parlayLegs!.map(l =>
-                              l.id === leg.id ? { ...l, status } : l
-                            );
-                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            updateBet(bet.id, { parlayLegs: updatedLegs });
-                          }}
-                          hitSlop={4}
-                          testID={`leg-${leg.id}-${status}`}
-                        >
-                          <View style={[
-                            styles.legStatusCircle,
-                            status === 'win' ? styles.circleWin
-                              : status === 'loss' ? styles.circleLoss
-                              : status === 'push' ? styles.circlePush
-                              : styles.circleOpen,
-                            leg.status !== status && styles.circleDimmed,
-                          ]} />
-                        </Pressable>
+          <Ticket
+            fill={slipTint}
+            edge={ticketEdge(Colors, isDark)}
+            dash={tearDash(Colors, isDark, bet.status)}
+            notch={10}
+            above={12}
+            below={4}
+            inset={18}
+            style={styles.slip}
+            stubStyle={styles.slipStub}
+            bodyStyle={styles.slipBody}
+            testID="bet-slip"
+            stub={(
+              <>
+                <View style={styles.slipInfoRow}>
+                  <Text style={styles.slipInfo} numberOfLines={1}>
+                    {dateStr} - {bet.sportsbook ?? 'Unknown'}{bet.league ? ` - ${bet.league}` : ''}
+                  </Text>
+                  {bet.status === 'pending' ? (
+                    <Text style={[styles.slipStatus, { color: statusColor }]} testID="bet-slip-status">{statusLabel}</Text>
+                  ) : (
+                    // Settled, the stamp is the result: it thunks on, and again when the result changes.
+                    <Stamp label={statusLabel.toUpperCase()} color={statusColor} size="md" delay={420} playKey={bet.status} paper={blendOver(slipTint, Colors.background)} style={{ marginVertical: -6, marginRight: -2 }} testID="bet-slip-stamp" />
+                  )}
+                </View>
+                <View style={styles.slipStakeRow}>
+                  {freeAmount > 0 && (
+                    <View style={[styles.slipBadge, styles.slipFreeBadge]}>
+                      <Text style={styles.slipBadgeText}>{fullyFree ? 'FREE' : `$${cardAmount(freeAmount)} FREE`}</Text>
+                    </View>
+                  )}
+                  <Text style={styles.slipStake}>${cardAmount(bet.amount)} to win ${cardAmount(bet.toWin)} </Text>
+                  <Text style={styles.slipOdds}>({formatOdds(bet.odds)})</Text>
+                  {notes.length > 0 && (
+                    <View style={styles.slipNotes} testID="bet-detail-notes">
+                      {notes.map(n => (
+                        <View key={n} style={[styles.slipBadge, styles.slipNoteBadge]}>
+                          <Text style={styles.slipBadgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                        </View>
                       ))}
                     </View>
-                  </View>
-                ))
-              ) : (
-                <View style={styles.legItem}>
-                  <Text style={styles.legTeamText} numberOfLines={1}>
-                    {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
-                  </Text>
+                  )}
                 </View>
-              )}
-            </View>
-          </View>
+              </>
+            )}
+          >
+            {bet.isParlay && bet.parlayLegs && bet.parlayLegs.length > 0 ? (
+              bet.parlayLegs.map((leg) => (
+                <View key={leg.id} style={styles.legItem}>
+                  <Text style={styles.legTeamText} numberOfLines={1}>
+                    {leg.team}{leg.betType ? ` ${leg.betType}` : ''}
+                  </Text>
+                  <View style={styles.legStatusRow}>
+                    {(['win', 'loss', 'push', 'pending'] as BetResult[]).map((status) => (
+                      <Pressable
+                        key={status}
+                        onPress={() => {
+                          const updatedLegs = bet.parlayLegs!.map(l =>
+                            l.id === leg.id ? { ...l, status } : l
+                          );
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          updateBet(bet.id, { parlayLegs: updatedLegs });
+                        }}
+                        hitSlop={4}
+                        testID={`leg-${leg.id}-${status}`}
+                      >
+                        <View style={[
+                          styles.legStatusCircle,
+                          status === 'win' ? styles.circleWin
+                            : status === 'loss' ? styles.circleLoss
+                            : status === 'push' ? styles.circlePush
+                            : styles.circleOpen,
+                          leg.status !== status && styles.circleDimmed,
+                        ]} />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ))
+            ) : (
+              <View style={styles.legItem}>
+                <Text style={styles.legTeamText} numberOfLines={1}>
+                  {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
+                </Text>
+              </View>
+            )}
+          </Ticket>
 
           <View style={styles.bottomSpacer} />
         </ScrollView>

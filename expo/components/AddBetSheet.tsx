@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { springTo } from '@/constants/motion';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, ActivityIndicator, Image } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +29,7 @@ import {
 import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils/slipParser';
 import { canScanSlips, pickSlipImages, readSlip, SlipText } from '@/utils/slipScanner';
 import { chooseBook, loadLooks, lookOf, saveLook, SlipLook } from '@/utils/slipLooks';
+import SaveKey, { SaveKeyHandle } from '@/components/premium/SaveKey';
 
 /** A figure as it would be typed: "15", "59.60". */
 function moneyInput(n: number): string {
@@ -716,17 +717,13 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
       const anim = new Animated.Value(isNew ? 0 : 1);
       legEnterAnimsMap.current.set(id, anim);
       if (isNew) {
-        Animated.spring(anim, {
-          toValue: 1,
-          useNativeDriver: true,
-          tension: 70,
-          friction: 10,
-        }).start();
+        springTo(anim, 1, 'spring').start();
       }
     }
     return legEnterAnimsMap.current.get(id)!;
   }, []);
   const sheetRef = useRef<View | null>(null);
+  const saveKeyRef = useRef<SaveKeyHandle>(null);
   const addBetScrollRef = useRef<ScrollView>(null);
 
   /**
@@ -789,7 +786,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     if (visible) {
       resetForm();
       Animated.parallel([
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+        springTo(slideAnim, 0, 'sheet'),
         Animated.timing(backdropAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
       ]).start();
     } else {
@@ -826,12 +823,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     legEnterAnimsMap.current.set(newId, enterAnim);
     setLegs(prev => [...prev, { id: newId, team: '', betType: '', saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' }]);
     setEditingLegId(newId);
-    Animated.spring(enterAnim, {
-      toValue: 1,
-      useNativeDriver: true,
-      tension: 70,
-      friction: 10,
-    }).start();
+    springTo(enterAnim, 1, 'spring').start();
   }, []);
 
   const saveLeg = useCallback((id: string) => {
@@ -1167,7 +1159,9 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
       }
       setBatch(null);
     }
-    handleClose();
+    // The key pulls into a spinner, turns into a check, then the sheet goes.
+    if (saveKeyRef.current) saveKeyRef.current.saved(handleClose);
+    else handleClose();
   }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
 
   const getModalOptions = (): readonly string[] => {
@@ -1578,11 +1572,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                 </View>
 
                 <View style={styles.saveSection}>
-                  <Pressable onPress={handleSave} testID="save-bet">
-                    <LinearGradient colors={[Colors.gradientTeal, Colors.gradientFuschia, Colors.gradientOrange]} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
-                      <Text style={styles.saveBtnText}>{batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'}</Text>
-                    </LinearGradient>
-                  </Pressable>
+                  <SaveKey ref={saveKeyRef} onPress={handleSave} testID="save-bet" label={batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'} />
                 </View>
               </ScrollView>
 
