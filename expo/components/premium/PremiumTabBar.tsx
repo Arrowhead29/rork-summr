@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Plus } from 'lucide-react-native';
 import { motionReduced, pressIn, pressOut, springConfig, springTo } from '@/constants/motion';

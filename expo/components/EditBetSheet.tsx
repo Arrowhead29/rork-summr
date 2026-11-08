@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { springTo } from '@/constants/motion';
 import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { Text } from '@/components/MonoText';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';

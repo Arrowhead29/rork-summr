@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, TextInput, Animated } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, Animated } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { Stack, useRouter } from 'expo-router';
 import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup, Waves } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

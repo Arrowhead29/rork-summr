@@ -1,5 +1,6 @@
-import React, { useRef, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, Pressable, GestureResponderEvent } from 'react-native';
+import React, { useRef, useMemo, useEffect, useContext } from 'react';
+import { View, StyleSheet, Animated, Easing, Pressable, GestureResponderEvent } from 'react-native';
+import { Text } from '@/components/MonoText';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
 import Fold from '@/components/premium/Fold';
 import { fadeTo, springTo } from '@/constants/motion';
@@ -221,6 +222,12 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
+/**
+ * Whether the list is in Sort, read when a slip's tapped rather than drawn:
+ * turning Sort on or off then needn't redraw every slip in the list.
+ */
+export const Sorting = React.createContext<{ current: boolean }>({ current: false });
+
 export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0, landKey = 0 }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
@@ -275,7 +282,12 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     springTo(scaleAnim, 1, 'spring').start();
   };
 
+  const sortingRef = useContext(Sorting);
+  const sorting = () => reorderMode || sortingRef.current;
+
   const handlePress = (e: GestureResponderEvent) => {
+    // In Sort a tap does nothing.
+    if (sorting()) return;
     const origin = pressOriginRef.current;
     pressOriginRef.current = null;
     const { pageX, pageY } = e.nativeEvent;
@@ -289,7 +301,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // The slip lifts off the list as its sheet comes up, then settles back.
-    if (!reorderMode && !selectMode) {
+    if (!selectMode) {
       Animated.sequence([
         Animated.timing(scaleAnim, { toValue: 1.035, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
         springTo(scaleAnim, 1, 'spring'),
@@ -301,7 +313,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const handleLongPress = () => {
     if (onLongPress) {
       onLongPress();
-    } else if (!reorderMode) {
+    } else if (!sorting()) {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       onPress();
     }
@@ -445,7 +457,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
       {/* In reorder mode a tap does nothing, but pressing and holding still
           works: it's how reorder mode is left, the same way it was entered. */}
       <Pressable
-        onPress={reorderMode ? undefined : handlePress}
+        onPress={handlePress}
         onLongPress={handleLongPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { View, Text, StyleSheet, Animated, PanResponder, Easing, Pressable } from 'react-native';
+import { View, StyleSheet, Animated, PanResponder, Easing, Pressable } from 'react-native';
+import { Text, AnimatedText } from '@/components/MonoText';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle, Line, ClipPath, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
@@ -286,9 +287,9 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   if (data.length < 2) {
     return (
       <View style={[styles.empty, { width, height }]}>
-        <Animated.Text style={[styles.emptyText, { opacity: fadeAnim }]}>
+        <AnimatedText style={[styles.emptyText, { opacity: fadeAnim }]}>
           Add more bets to see trends
-        </Animated.Text>
+        </AnimatedText>
       </View>
     );
   }

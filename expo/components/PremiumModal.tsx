@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, Animated } from 'react-native';
+import { View, StyleSheet, Modal, Pressable, Animated } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Crown, X, Zap, BarChart3, Infinity as InfinityIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

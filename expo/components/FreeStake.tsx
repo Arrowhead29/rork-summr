@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, StyleProp, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
+import { Animated, StyleProp, StyleSheet, TextStyle, View } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, StyleProp, TextStyle, Keyboard, ScrollView } from 'react-native';
+import { View, Pressable, StyleSheet, StyleProp, TextStyle, Keyboard, ScrollView } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { Plus, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';

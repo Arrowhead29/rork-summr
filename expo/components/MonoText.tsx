@@ -1,0 +1,48 @@
+import React, { createContext, useContext } from 'react';
+import { Animated, StyleSheet, Text as RNText, TextInput as RNTextInput, TextStyle } from 'react-native';
+import { monoFace } from '@/constants/fonts';
+
+/**
+ * Text and TextInput in the app's type, IBM Plex Mono (constants/fonts): use
+ * these in place of React Native's. Each picks the face for the weight its
+ * style asks for.
+ */
+
+/** Inside a Text, a Text that doesn't say otherwise keeps the face round it. */
+const InText = createContext(false);
+
+/**
+ * The face for this style, laid last so it wins: the face carries the weight,
+ * so the weight goes back to normal (a browser would otherwise thicken it a
+ * second time). A style that names a Plex face already keeps it.
+ */
+function faceFor(style: unknown, nested: boolean): TextStyle | null {
+  const flat = (StyleSheet.flatten(style as TextStyle) ?? {}) as TextStyle;
+  const family = flat.fontFamily;
+  if (family && family.startsWith('PlexMono')) return null;
+  if (nested && flat.fontWeight == null && !family) return null;
+  return { fontFamily: monoFace(flat.fontWeight), fontWeight: 'normal' };
+}
+
+type MonoTextProps = React.ComponentPropsWithRef<typeof RNText>;
+type MonoTextInputProps = React.ComponentPropsWithRef<typeof RNTextInput>;
+
+export function Text(props: MonoTextProps) {
+  const nested = useContext(InText);
+  const face = faceFor(props.style, nested);
+  const text = <RNText {...props} style={face ? [props.style, face] : props.style} />;
+  return nested ? text : <InText.Provider value>{text}</InText.Provider>;
+}
+
+export function TextInput(props: MonoTextInputProps) {
+  const face = faceFor(props.style, false);
+  return <RNTextInput {...props} style={face ? [props.style, face] : props.style} />;
+}
+
+export const AnimatedText = Animated.createAnimatedComponent(Text);
+
+// So `useRef<TextInput>` and the like still name React Native's own.
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export type Text = RNText;
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export type TextInput = RNTextInput;

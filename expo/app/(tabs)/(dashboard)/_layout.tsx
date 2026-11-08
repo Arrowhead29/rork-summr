@@ -1,6 +1,7 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 import { useColors } from '@/providers/ThemeProvider';
+import { HEADER_TYPE } from '@/constants/fonts';
 import SettingsButton from '@/components/SettingsButton';
 import { GlowHeader } from '@/components/premium/LitBackground';
 
@@ -9,6 +10,7 @@ export default function DashboardLayout() {
   return (
     <Stack
       screenOptions={{
+        ...HEADER_TYPE,
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,

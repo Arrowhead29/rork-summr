@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { X, Plus, Trash2, ChevronDown, Calendar, Gift, Check, Pencil } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, View } from 'react-native';
-import { motionReduced, springTo } from '@/constants/motion';
+import { motionReduced } from '@/constants/motion';
 
 type Mode = 'plain' | 'measure' | 'moving' | 'gone';
 
@@ -23,8 +23,9 @@ export default function Fold({ folded, children, testID }: { folded: boolean; ch
   const run = (toOpen: boolean) => {
     anim.current?.stop();
     setMode('moving');
+    // Smooth both ways: a width that wobbles reads as a glitch, not a spring.
     const a = toOpen
-      ? springTo(open, 1, 'spring', { useNativeDriver: false })
+      ? Animated.timing(open, { toValue: 1, duration: 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: false })
       : Animated.timing(open, { toValue: 0, duration: 220, easing: Easing.bezier(0.4, 0, 0.2, 1), useNativeDriver: false });
     anim.current = a;
     a.start(({ finished }) => {

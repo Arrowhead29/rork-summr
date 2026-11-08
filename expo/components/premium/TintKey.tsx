@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
+import { Text } from '@/components/MonoText';
 import Pressy, { PressyProps } from '@/components/premium/Pressy';
 import KeyFace from '@/components/premium/KeyFace';
 import { usePremium } from '@/components/premium/tokens';

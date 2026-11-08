@@ -1,5 +1,6 @@
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions, Image, TextInput, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Dimensions, Image, Platform } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart2, SlidersHorizontal, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native';

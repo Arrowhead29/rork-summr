@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView, Animated, Easing } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView, Animated, Easing } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';

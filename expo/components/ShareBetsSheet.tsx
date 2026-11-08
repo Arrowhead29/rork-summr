@@ -1,7 +1,6 @@
 import React, { useRef, useState, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   Easing,
   Image,
 } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { X, Share2, Eye } from 'lucide-react-native';

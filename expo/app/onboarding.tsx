@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
+import { View, StyleSheet, Pressable, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, DollarSign, Hash, Import, Lock, Sparkles } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

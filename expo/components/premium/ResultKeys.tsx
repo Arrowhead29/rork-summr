@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import Pressy from '@/components/premium/Pressy';
 import KeyFace from '@/components/premium/KeyFace';
 import { usePremium } from '@/components/premium/tokens';
@@ -18,39 +19,81 @@ const RADIUS = 10;
  * WON, LOST, PUSHED and OPEN: raised keys, the result that's on sitting in a
  * pressed-in well tinted its colour. Picking another slides the well over, its
  * leading edge first, so it stretches on the way, and its tint follows.
+ *
+ * All of it runs on the native driver, from the moment the key's pressed: the
+ * well is a key-wide shape moved and stretched by its two edges, and the bet
+ * itself is only changed once the slide's under way, so the redraw that
+ * follows can't hold it up.
  */
 export default function ResultKeys({ value, onChange }: { value: BetResult; onChange: (v: BetResult) => void }) {
   const C = useColors();
   const T = usePremium();
   const isDark = useIsDark();
-  const at = Math.max(0, RESULTS.indexOf(value));
+  // What the keys show: the press at once, the bet once it's caught up.
+  const [shown, setShown] = useState(value);
+  const at = Math.max(0, RESULTS.indexOf(shown));
   const leftOf = (i: number) => i * (KEY_W + GAP);
+  // The well's two edges, as distances from the row's left.
   const L = useRef(new Animated.Value(leftOf(at))).current;
-  const R = useRef(new Animated.Value(TOTAL - leftOf(at) - KEY_W)).current;
+  const R = useRef(new Animated.Value(leftOf(at) + KEY_W)).current;
   const tints = useRef(RESULTS.map((r, i) => new Animated.Value(i === at ? 1 : 0))).current;
   const was = useRef(at);
+  const moving = useRef<Animated.CompositeAnimation[]>([]);
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    tints.forEach((t, i) => fadeTo(t, i === at ? 1 : 0, 300).start());
-    if (was.current === at) return;
-    const right = at > was.current;
-    was.current = at;
-    const l = leftOf(at);
-    const r = TOTAL - l - KEY_W;
+  const slideTo = useCallback((i: number) => {
+    if (i === was.current) return;
+    const right = i > was.current;
+    was.current = i;
+    moving.current.forEach(a => a.stop());
+    const l = leftOf(i);
+    const r = l + KEY_W;
+    const fades = tints.map((t, k) => fadeTo(t, k === i ? 1 : 0, 300));
     if (motionReduced()) {
       L.setValue(l);
       R.setValue(r);
+      fades.forEach(f => f.start());
       return;
     }
-    const anim = Animated.parallel([
-      Animated.spring(right ? R : L, { toValue: right ? r : l, ...leadingConfig('goo'), useNativeDriver: false }),
-      Animated.spring(right ? L : R, { toValue: right ? l : r, ...springConfig('goo'), delay: 50, useNativeDriver: false }),
-    ]);
-    anim.start();
-    return () => anim.stop();
-    // Positions follow from `at`.
+    const lead = right ? R : L;
+    const trail = right ? L : R;
+    const rest = { restDisplacementThreshold: 0.2, restSpeedThreshold: 0.2, useNativeDriver: true };
+    moving.current = [
+      Animated.spring(lead, { toValue: right ? r : l, ...leadingConfig('goo'), ...rest }),
+      Animated.spring(trail, { toValue: right ? l : r, ...springConfig('goo'), delay: 50, ...rest }),
+      ...fades,
+    ];
+    moving.current.forEach(a => a.start());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at]);
+  }, [L, R, tints]);
+
+  // The bet changed some other way: the well goes there too.
+  useEffect(() => {
+    setShown(value);
+    slideTo(Math.max(0, RESULTS.indexOf(value)));
+  }, [value, slideTo]);
+
+  useEffect(() => () => {
+    if (later.current) clearTimeout(later.current);
+    moving.current.forEach(a => a.stop());
+  }, []);
+
+  const pick = (r: BetResult, i: number) => {
+    if (r === shown) return;
+    slideTo(i);
+    setShown(r);
+    // The slide's started natively; now the bet, and everything drawn from it.
+    if (later.current) clearTimeout(later.current);
+    later.current = setTimeout(() => onChange(r), 0);
+  };
+
+  // The well's shape: key-wide, moved to sit between its edges and stretched to reach both.
+  const shape = useMemo(() => ({
+    transform: [
+      { translateX: Animated.add(Animated.multiply(Animated.add(L, R), 0.5), -KEY_W / 2) },
+      { scaleX: Animated.multiply(Animated.subtract(R, L), 1 / KEY_W) },
+    ],
+  }), [L, R]);
 
   const color: Record<BetResult, string> = { win: C.win, loss: C.loss, push: C.push, pending: C.textMuted };
   const tint: Record<BetResult, string> = isDark
@@ -62,7 +105,7 @@ export default function ResultKeys({ value, onChange }: { value: BetResult; onCh
       <Animated.View
         pointerEvents="none"
         testID="result-well"
-        style={[styles.well, { left: L, right: R, backgroundColor: isDark ? 'transparent' : T.wellBg }]}
+        style={[styles.well, { backgroundColor: isDark ? 'transparent' : T.wellBg }, shape]}
       >
         {RESULTS.map((r, i) => (
           <Animated.View key={r} style={[StyleSheet.absoluteFill, { borderRadius: RADIUS, backgroundColor: tint[r], opacity: tints[i] }]} />
@@ -70,7 +113,7 @@ export default function ResultKeys({ value, onChange }: { value: BetResult; onCh
         <View style={[StyleSheet.absoluteFill, { borderRadius: RADIUS, boxShadow: T.pressedIn }]} />
       </Animated.View>
       {RESULTS.map((r, i) => (
-        <ResultKey key={r} label={WORD[r]} on={i === at} color={color[r]} onPress={() => { if (i !== at) onChange(r); }} testID={`status-${r}`} />
+        <ResultKey key={r} label={WORD[r]} on={i === at} color={color[r]} onPress={() => pick(r, i)} testID={`status-${r}`} />
       ))}
     </View>
   );
@@ -107,7 +150,7 @@ function ResultKey({ label, on, color, onPress, testID }: { label: string; on: b
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: GAP, width: TOTAL, alignSelf: 'center' },
-  well: { position: 'absolute', top: 0, bottom: 0, borderRadius: RADIUS },
+  well: { position: 'absolute', top: 0, bottom: 0, left: 0, width: KEY_W, borderRadius: RADIUS },
   key: { width: KEY_W, paddingVertical: 8, borderRadius: RADIUS, alignItems: 'center' },
   label: { fontSize: 13, fontWeight: '800' },
 });

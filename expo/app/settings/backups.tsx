@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { Stack } from 'expo-router';
 import { ArchiveRestore, DatabaseBackup, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

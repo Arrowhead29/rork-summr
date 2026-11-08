@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated, Dimensions, Image, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { View, StyleSheet, ScrollView, Animated, Dimensions, Image, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, ChevronDown } from 'lucide-react-native';

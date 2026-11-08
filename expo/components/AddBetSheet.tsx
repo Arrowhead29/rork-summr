@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { exitTo, fadeTo, motionReduced, springTo } from '@/constants/motion';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, Keyboard, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, Image } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -692,7 +693,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   const [leavingLeg, setLeavingLeg] = useState<string | null>(null);
   // Where each leg sits, so a move can glide them past each other.
   const legBoxes = useRef<Record<string, Box | undefined>>({});
-  const { glides: legGlides, start: glideLegs } = useGlides('goo');
+  const { glideOf: legGlideOf, lifted: legsLifted, start: glideLegs } = useGlides('goo');
   const premium = usePremium();
   const shakeLeg = useCallback((id: string) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -1169,6 +1170,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
       setBatch(null);
     }
     // The key pulls into a spinner, turns into a check, then the sheet goes.
+    // The keyboard goes as it pulls in, so nothing's still typing when the sheet does.
+    Keyboard.dismiss();
     if (saveKeyRef.current) saveKeyRef.current.saved(handleClose);
     else handleClose();
   }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
@@ -1452,7 +1455,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                         return (
                           <GlideView
                             key={leg.id}
-                            glide={legGlides[leg.id]}
+                            glide={legGlideOf(leg.id)}
+                            lifted={!!legsLifted[leg.id]}
                             style={styles.legSlot}
                             onLayout={e => { legBoxes.current[leg.id] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; }}
                           >

@@ -2,10 +2,8 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { springTo } from '@/constants/motion';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   Pressable,
   Alert,
   Platform,
@@ -15,6 +13,7 @@ import {
   Animated,
   useWindowDimensions,
 } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { fadeTo, leadingConfig, motionReduced, pressIn, pressOut, springConfig } from '@/constants/motion';
 import { usePremium } from '@/components/premium/tokens';

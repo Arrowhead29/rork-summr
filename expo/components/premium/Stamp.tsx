@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
+import { Animated, Easing, Image, StyleProp, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { motionReduced } from '@/constants/motion';
 import type { BetResult } from '@/types/bet';
 

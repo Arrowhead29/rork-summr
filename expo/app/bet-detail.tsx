@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Animated, Easing, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Animated, Easing, useWindowDimensions } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

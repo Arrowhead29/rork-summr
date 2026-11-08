@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useColors } from '@/providers/ThemeProvider';
+import { HEADER_TYPE } from '@/constants/fonts';
 import SettingsButton from '@/components/SettingsButton';
 
 export default function StatsLayout() {
@@ -9,6 +10,7 @@ export default function StatsLayout() {
   return (
     <Stack
       screenOptions={{
+        ...HEADER_TYPE,
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,

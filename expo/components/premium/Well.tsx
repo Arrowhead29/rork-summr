@@ -1,5 +1,6 @@
 import React, { forwardRef, useRef } from 'react';
-import { Animated, StyleProp, StyleSheet, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { Animated, StyleProp, StyleSheet, TextInputProps, View, ViewStyle } from 'react-native';
+import { TextInput } from '@/components/MonoText';
 import Pressy, { PressyProps } from '@/components/premium/Pressy';
 import { usePremium } from '@/components/premium/tokens';
 import { fadeTo } from '@/constants/motion';

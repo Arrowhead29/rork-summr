@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleProp, ViewStyle } from 'react-native';
 import { motionReduced, springTo, SpringKind } from '@/constants/motion';
 
@@ -32,59 +32,99 @@ export function flipOffsets(before: string[], after: string[], boxes: Record<str
 }
 
 interface Glide {
+  /** How far it's drawn from its place, and how big: both 0 and 1 at rest. */
   y: Animated.Value;
   s: Animated.Value;
-  started: boolean;
+  /** Where it is now, while it glides (from the native side, a frame behind at most). */
+  now: number;
+  anim: Animated.CompositeAnimation | null;
+  listener: string | null;
 }
 
 /**
  * Rows gliding to their new places. Give `start` how far each one has moved
  * (and which one you moved, which lifts a little as it goes), in the same
  * update as the new order: each is drawn where it was, then glides home.
+ *
+ * Each row keeps its own pair of values for good (`glideOf`), and the glides
+ * run on the native driver, so a redraw of the list can't make them stutter.
+ * The offsets are set the moment the new order is committed, in the same
+ * frame as it.
  */
 export function useGlides(kind: SpringKind = 'spring') {
-  const [glides, setGlides] = useState<Record<string, Glide>>({});
-  const live = useRef(glides);
-  live.current = glides;
+  const all = useRef<Record<string, Glide>>({});
+  const [lifted, setLifted] = useState<Record<string, true>>({});
+  const pending = useRef<{ offsets: Record<string, number>; lead?: string } | null>(null);
+  const [, bump] = useState(0);
 
-  const start = useCallback((offsets: Record<string, number>, lead?: string) => {
-    if (motionReduced()) return;
-    const next: Record<string, Glide> = {};
-    Object.entries(offsets).forEach(([id, dy]) => {
-      // Still gliding from the last move: it's moving from where it is now.
-      let now = 0;
-      live.current[id]?.y.stopAnimation(v => { now = v; });
-      next[id] = { y: new Animated.Value(dy + now), s: new Animated.Value(id === lead ? 1.03 : 1), started: false };
-    });
-    if (Object.keys(next).length) setGlides(g => ({ ...g, ...next }));
+  const glideOf = useCallback((id: string): Glide => {
+    let g = all.current[id];
+    if (!g) {
+      g = { y: new Animated.Value(0), s: new Animated.Value(1), now: 0, anim: null, listener: null };
+      all.current[id] = g;
+    }
+    return g;
   }, []);
 
-  // Once they're drawn where they were, they set off.
-  useEffect(() => {
-    Object.entries(glides).forEach(([id, g]) => {
-      if (g.started) return;
-      g.started = true;
-      Animated.parallel([
-        springTo(g.y, 0, kind, { useNativeDriver: false }),
-        springTo(g.s, 1, 'spring', { useNativeDriver: false }),
-      ]).start(({ finished }) => {
-        if (!finished) return;
-        setGlides(all => {
-          if (all[id] !== g) return all;
-          const rest = { ...all };
+  const start = useCallback((offsets: Record<string, number>, lead?: string) => {
+    if (motionReduced() || Object.keys(offsets).length === 0) return;
+    pending.current = { offsets, lead };
+    // The rows on the move go over the rest while they do; and either way this
+    // draw is the one the new order lands in, so the offsets go on after it.
+    setLifted(l => ({ ...l, ...Object.fromEntries(Object.keys(offsets).map(id => [id, true as const])) }));
+    bump(n => n + 1);
+  }, []);
+
+  useLayoutEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    Object.entries(p.offsets).forEach(([id, dy]) => {
+      const g = glideOf(id);
+      // Still gliding from the last move: it goes on from where it is now.
+      const from = g.anim ? g.now : 0;
+      g.anim?.stop();
+      if (g.listener == null) g.listener = g.y.addListener(({ value }) => { g.now = value; });
+      g.now = dy + from;
+      g.y.setValue(dy + from);
+      g.s.setValue(id === p.lead ? 1.03 : 1);
+      const a = Animated.parallel([
+        springTo(g.y, 0, kind, { useNativeDriver: true }),
+        springTo(g.s, 1, 'spring', { useNativeDriver: true }),
+      ], { stopTogether: false });
+      g.anim = a;
+      a.start(({ finished }) => {
+        if (!finished || g.anim !== a) return;
+        g.anim = null;
+        g.now = 0;
+        if (g.listener != null) {
+          g.y.removeListener(g.listener);
+          g.listener = null;
+        }
+        setLifted(l => {
+          if (!l[id]) return l;
+          const rest = { ...l };
           delete rest[id];
           return rest;
         });
       });
     });
-  }, [glides, kind]);
+  });
 
-  return { glides, start };
+  useEffect(() => () => {
+    Object.values(all.current).forEach(g => {
+      g.anim?.stop();
+      if (g.listener != null) g.y.removeListener(g.listener);
+    });
+  }, []);
+
+  return { glideOf, lifted, start };
 }
 
-/** A row that glides: drawn offset by its glide, if it has one, and over its neighbours while it does. */
-export function GlideView({ glide, style, children, onLayout, testID }: {
+/** A row that glides: drawn offset by its glide, and over its neighbours while it does. */
+export function GlideView({ glide, lifted, style, children, onLayout, testID }: {
   glide?: Glide;
+  lifted?: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
   onLayout?: React.ComponentProps<typeof Animated.View>['onLayout'];
@@ -94,7 +134,7 @@ export function GlideView({ glide, style, children, onLayout, testID }: {
     <Animated.View
       onLayout={onLayout}
       testID={testID}
-      style={[style, glide ? { zIndex: 2, transform: [{ translateY: glide.y }, { scale: glide.s }] } : null]}
+      style={[style, lifted ? { zIndex: 2 } : null, glide ? { transform: [{ translateY: glide.y }, { scale: glide.s }] } : null]}
     >
       {children}
     </Animated.View>

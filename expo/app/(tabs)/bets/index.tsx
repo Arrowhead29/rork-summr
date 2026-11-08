@@ -1,5 +1,6 @@
-import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Image, TextInput, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import React, { useMemo, useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
+import { View, StyleSheet, Pressable, ScrollView, Animated, Easing, Image, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { Text, TextInput } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ArrowUpDown, ClipboardList, SlidersHorizontal, ChevronDown, ChevronUp, Clock, Eye, Search, Share2, ShieldCheck, Ticket, X } from 'lucide-react-native';
@@ -9,15 +10,16 @@ import { Shadows, DarkShadows, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult, TrackingMode } from '@/types/bet';
-import BetCard from '@/components/BetCard';
+import BetCard, { Sorting } from '@/components/BetCard';
 import Collapse from '@/components/premium/Collapse';
 import PopIn from '@/components/premium/PopIn';
 import Key from '@/components/premium/Key';
 import KeyFace from '@/components/premium/KeyFace';
 import Pressy from '@/components/premium/Pressy';
+import RingKey from '@/components/premium/RingKey';
 import SwellPanel from '@/components/premium/SwellPanel';
 import GrowField from '@/components/premium/GrowField';
-import ArrowColumn from '@/components/premium/ArrowColumn';
+import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { useTabReturn } from '@/components/premium/useTabReturn';
@@ -275,20 +277,15 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       borderTopColor: C.border,
       alignItems: 'center' as const,
     },
-    shareBarBtn: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 8,
-      backgroundColor: C.gradientTeal,
-      paddingHorizontal: 28,
+    shareBarRing: {
+      alignSelf: 'stretch' as const,
+    },
+    shareBarKey: {
       paddingVertical: 14,
-      borderRadius: 14,
-      width: '100%' as const,
-      justifyContent: 'center' as const,
-      ...(isDark ? DarkShadows.button : Shadows.button),
+      gap: 8,
     },
     shareBarBtnText: {
-      color: C.white,
+      color: '#F1F5F9',
       fontSize: 15,
       fontWeight: '700' as const,
       letterSpacing: 0.3,
@@ -374,6 +371,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     betCardWrap: {
       flex: 1,
+    },
+    betCardWrapSorting: {
+      marginRight: ARROWS_W,
     },
     arrowCol: {
       gap: 6,
@@ -489,7 +489,7 @@ const UNDO_MS = 5000;
  */
 const BetRow = React.memo(function BetRow({
   bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, privacyMode, reorderMode, selectMode, isSelected, isNew,
-  onPressBet, onLongPressBet, onMove, onSettleBet, styles, glide, onBox, landKey,
+  onPressBet, onLongPressBet, onMove, onSettleBet, styles, glide, lifted, onBox, landKey,
 }: {
   bet: Bet;
   dateKey: string;
@@ -508,8 +508,10 @@ const BetRow = React.memo(function BetRow({
   onMove: (dateKey: string, fromIdx: number, direction: -1 | 1) => void;
   onSettleBet: (bet: Bet, result: SwipeResult) => void;
   styles: Styles;
-  /** Gliding to its new place after a move. */
-  glide?: Glide;
+  /** How it glides to its new place after a move. */
+  glide: Glide;
+  /** Over its neighbours, while it glides. */
+  lifted: boolean;
   /** Where it sits in its day, so a move can glide it. */
   onBox: (id: string, box: Box) => void;
   landKey: number;
@@ -517,14 +519,42 @@ const BetRow = React.memo(function BetRow({
   const onPress = useCallback(() => onPressBet(bet), [onPressBet, bet]);
   const onLongPress = useCallback(() => onLongPressBet(bet), [onLongPressBet, bet]);
   const onSettle = useCallback((result: SwipeResult) => onSettleBet(bet, result), [onSettleBet, bet]);
+
+  // Sort on, the slip makes room for its keys; off, it has it back. The room
+  // is made at once and the slip is drawn as wide as it was, then springs to
+  // its new width, on the native driver: nothing is laid out again as it moves.
+  const [rowW, setRowW] = useState(0);
+  const squeeze = useRef(new Animated.Value(1)).current;
+  const wasSorting = useRef(reorderMode);
+  useLayoutEffect(() => {
+    if (wasSorting.current === reorderMode) return;
+    wasSorting.current = reorderMode;
+    if (motionReduced() || rowW <= ARROWS_W) return;
+    squeeze.setValue(0);
+    // One smooth move, no wobble: the slip's width settling in place.
+    Animated.timing(squeeze, { toValue: 1, duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+  }, [reorderMode, rowW, squeeze]);
+  const wide = rowW;
+  const narrow = rowW - ARROWS_W;
+  const from = reorderMode ? wide / Math.max(1, narrow) : narrow / Math.max(1, wide);
+  const squeezeStyle = rowW > ARROWS_W
+    ? {
+        transform: [
+          // Its left edge stays put as it narrows or widens.
+          { translateX: squeeze.interpolate({ inputRange: [0, 1], outputRange: [(reorderMode ? ARROWS_W : -ARROWS_W) / 2, 0] }) },
+          { scaleX: squeeze.interpolate({ inputRange: [0, 1], outputRange: [from, 1] }) },
+        ],
+      }
+    : null;
   return (
     <GlideView
       glide={glide}
+      lifted={lifted}
       style={styles.betRow}
       onLayout={e => onBox(bet.id, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
     >
-      <View style={styles.betRowInner}>
-        <View style={styles.betCardWrap}>
+      <View style={styles.betRowInner} onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}>
+        <Animated.View style={[styles.betCardWrap, reorderMode && styles.betCardWrapSorting, squeezeStyle]}>
           {/* Open bets swipe to settle: right for Won, left for Lost. Won or
               Lost, the other way takes one back to Open and the same way
               again pushes it; pushed, left is Won and right is Lost. */}
@@ -541,7 +571,6 @@ const BetRow = React.memo(function BetRow({
               onPress={onPress}
               onLongPress={onLongPress}
               privacyMode={privacyMode}
-              reorderMode={reorderMode}
               selectMode={selectMode}
               isSelected={isSelected}
               isNew={isNew}
@@ -549,8 +578,8 @@ const BetRow = React.memo(function BetRow({
               landKey={landKey}
             />
           </SettleSwipe>
-        </View>
-        {/* Sort: the up and down keys slide out beside the slip; the ends of a day stay off. */}
+        </Animated.View>
+        {/* Sort: the up and down keys pop out beside the slip; the ends of a day stay off. */}
         <ArrowColumn
           open={reorderMode}
           upOff={isFirst}
@@ -565,7 +594,36 @@ const BetRow = React.memo(function BetRow({
 });
 
 export default function BetsScreen() {
-  const { bets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
+  const { bets: savedBets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
+  // A move with Sort shows at once and is saved a moment later, once its glide
+  // is under way: saving redraws everything that reads the bets, and the glide
+  // shouldn't wait on that. Until then this list is drawn in its new order.
+  const [movedOrder, setMovedOrder] = useState<string[] | null>(null);
+  const bets = useMemo(() => {
+    if (!movedOrder) return savedBets;
+    const byId = new Map(savedBets.map(b => [b.id, b]));
+    const placed = new Set(movedOrder);
+    const ordered = movedOrder.map(id => byId.get(id)).filter((b): b is Bet => !!b);
+    // Anything added meanwhile keeps its place at the top.
+    return [...savedBets.filter(b => !placed.has(b.id)), ...ordered];
+  }, [savedBets, movedOrder]);
+  const latestBets = useRef(bets);
+  latestBets.current = bets;
+  const moved = useRef(movedOrder);
+  moved.current = movedOrder;
+  const saveMoveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveMoves = useCallback(() => {
+    if (saveMoveTimer.current) clearTimeout(saveMoveTimer.current);
+    saveMoveTimer.current = null;
+    if (moved.current) reorderBets(latestBets.current);
+    setMovedOrder(null);
+  }, [reorderBets]);
+  useEffect(() => () => {
+    if (saveMoveTimer.current) {
+      clearTimeout(saveMoveTimer.current);
+      reorderBets(latestBets.current);
+    }
+  }, [reorderBets]);
   const params = useLocalSearchParams<{ date?: string; league?: string; sport?: string; sportsbook?: string; odds?: string; legs?: string; note?: string; stake?: string; n?: string }>();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -597,6 +655,9 @@ export default function BetsScreen() {
   // Narrows the list to exactly what the banner counted.
   const [staleOnly, setStaleOnly] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
+  // The slips read Sort when they're tapped, not when they're drawn.
+  const sortingRef = useRef(reorderMode);
+  sortingRef.current = reorderMode;
   // Persisted in settings so the choice survives leaving the tab or the app.
   // While the stored value is still loading we mask rather than reveal, so a
   // user who left privacy mode on never sees their totals flash on launch.
@@ -616,7 +677,7 @@ export default function BetsScreen() {
   const headerHeight = useHeaderOffset();
 
   // A slip moved with Sort lifts and glides past its neighbour; the others make way.
-  const { glides, start: glideRows } = useGlides('spring');
+  const { glideOf, lifted, start: glideRows } = useGlides('spring');
   const rowBoxes = useRef<Record<string, Box | undefined>>({});
   const onRowBox = useCallback((id: string, box: Box) => { rowBoxes.current[id] = box; }, []);
 
@@ -968,9 +1029,12 @@ export default function BetsScreen() {
     return formatCurrencyAbs(amount);
   }, [settings.trackingMode, settings.unitSize]);
 
+  // Read at the tap, so turning Sort on or off doesn't hand every slip a new handler (and a redraw).
+  const selectingRef = useRef(selectMode);
+  selectingRef.current = selectMode;
   const handleBetPress = useCallback((bet: Bet) => {
-    if (reorderMode) return;
-    if (selectMode) {
+    if (sortingRef.current) return;
+    if (selectingRef.current) {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setSelectedBetIds(prev => {
         const next = new Set(prev);
@@ -981,7 +1045,7 @@ export default function BetsScreen() {
       return;
     }
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
-  }, [reorderMode, selectMode]);
+  }, []);
 
   // Swiping a bet: an open one settles, right for Won and left for Lost; a won
   // or lost one goes back to Open the other way, or to a Push the same way
@@ -1154,8 +1218,11 @@ export default function BetsScreen() {
     positions.forEach((pos, i) => {
       newBets[pos] = newGroupBets[i];
     });
-    reorderBets(newBets);
-  }, [bets, reorderBets]);
+    // Drawn in the new order now; saved once the glide's going.
+    setMovedOrder(newBets.map(b => b.id));
+    if (saveMoveTimer.current) clearTimeout(saveMoveTimer.current);
+    saveMoveTimer.current = setTimeout(saveMoves, 450);
+  }, [bets, saveMoves]);
 
   groupedBetsRef.current = groupedBets;
   reorderGroupRef.current = reorderGroupInBets;
@@ -1181,8 +1248,9 @@ export default function BetsScreen() {
 
   const toggleReorderMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (saveMoveTimer.current) saveMoves();
     setReorderMode(prev => !prev);
-  }, []);
+  }, [saveMoves]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -1630,7 +1698,7 @@ export default function BetsScreen() {
                 <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
               </View>
             ) : (
-              <>
+              <Sorting.Provider value={sortingRef}>
                 {shownGroups.map(group => (
                   <View key={group.dateKey} style={styles.dateGroup}>
                     <Text style={styles.dateGroupLabel}>{group.label}</Text>
@@ -1654,7 +1722,8 @@ export default function BetsScreen() {
                         onMove={moveBet}
                         onSettleBet={handleSettleBet}
                         styles={styles}
-                        glide={glides[bet.id]}
+                        glide={glideOf(bet.id)}
+                        lifted={!!lifted[bet.id]}
                         onBox={onRowBox}
                         landKey={landKey}
                       />
@@ -1666,7 +1735,7 @@ export default function BetsScreen() {
                     <ActivityIndicator color={Colors.gradientTeal} />
                   </View>
                 )}
-              </>
+              </Sorting.Provider>
             )}
           </ScrollView>
           <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
@@ -1685,14 +1754,17 @@ export default function BetsScreen() {
 
           {selectMode && selectedBetIds.size > 0 && (
             <View style={styles.shareBar}>
-              <Pressable
-                style={styles.shareBarBtn}
+              {/* The big action: the dark key in the sunset ring, as Share as Image is. */}
+              <RingKey
+                style={styles.shareBarRing}
+                contentStyle={styles.shareBarKey}
                 onPress={handleOpenShare}
+                sheenDelay={400}
                 testID="share-bets-btn"
               >
-                <Share2 size={16} color={Colors.white} />
+                <Share2 size={16} color="#CBD5E1" />
                 <Text style={styles.shareBarBtnText}>Share {formatNumber(selectedBetIds.size)} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
-              </Pressable>
+              </RingKey>
             </View>
           )}
         </>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, TextProps, Animated, Easing } from 'react-native';
+import { TextProps, Animated, Easing } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { motionReduced } from '@/constants/motion';
 
 interface AnimatedNumberProps extends TextProps {

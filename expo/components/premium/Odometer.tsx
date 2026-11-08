@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleProp, StyleSheet, TextStyle, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { motionReduced } from '@/constants/motion';
 

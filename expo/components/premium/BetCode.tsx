@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import Svg, { Rect } from 'react-native-svg';
 import { betCodeText, code128 } from '@/utils/code128';
 

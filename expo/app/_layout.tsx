@@ -11,9 +11,11 @@ import { AppProvider } from "@/providers/AppProvider";
 import { ThemeProvider, useColors, useIsDark } from "@/providers/ThemeProvider";
 import MotionSync from "@/providers/MotionSync";
 import { LIGHT_GRADIENT_COLORS } from "@/constants/colors";
-import { RECEIPT_FONTS } from "@/constants/fonts";
+import { HEADER_TYPE, MONO_FONTS } from "@/constants/fonts";
+import { installCrashNote, showCrashNote } from "@/utils/crashNote";
 
 void SplashScreen.preventAutoHideAsync();
+installCrashNote();
 
 const queryClient = new QueryClient();
 
@@ -23,6 +25,7 @@ function RootLayoutNav() {
     <Stack
       screenOptions={{
         headerBackTitle: "Back",
+        ...HEADER_TYPE,
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
@@ -60,9 +63,9 @@ function AppShell() {
 }
 
 export default function RootLayout() {
-  // The slips' receipt face loads first, so no slip is ever drawn in another
-  // face and then jumps; if it can't load, the app goes on without it.
-  const [fontsLoaded, fontError] = useFonts(RECEIPT_FONTS);
+  // The app's type loads first, so nothing is ever drawn in another face and
+  // then jumps; if it can't load, the app goes on without it.
+  const [fontsLoaded, fontError] = useFonts(MONO_FONTS);
   // However long the face takes, the app never waits on it more than a moment.
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -71,7 +74,9 @@ export default function RootLayout() {
   }, []);
   const ready = fontsLoaded || !!fontError || waited;
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
+    if (!ready) return;
+    void SplashScreen.hideAsync();
+    showCrashNote();
   }, [ready]);
   if (!ready) return null;
 

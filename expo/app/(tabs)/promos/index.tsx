@@ -2,7 +2,6 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import type { ListRenderItemInfo } from 'react-native';
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   Pressable,
   GestureResponderEvent,
 } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';

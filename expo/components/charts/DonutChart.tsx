@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, Pressable, PanResponder } from 'react-native';
+import { View, StyleSheet, Animated, Easing, Pressable, PanResponder } from 'react-native';
+import { Text } from '@/components/MonoText';
 import Svg, { Circle as SvgCircle } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';

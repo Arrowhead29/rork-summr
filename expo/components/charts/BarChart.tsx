@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, Pressable } from 'react-native';
+import { View, StyleSheet, Animated, Easing, Pressable } from 'react-native';
+import { Text, AnimatedText } from '@/components/MonoText';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
@@ -391,7 +392,7 @@ export default React.memo(function BarChart({
               testID={`bar-${item.label}`}
             >
               <View style={[styles.barWrapper, { height: barAreaHeight }]}>
-                <Animated.Text
+                <AnimatedText
                   style={[
                     styles.valueLabel,
                     {
@@ -407,7 +408,7 @@ export default React.memo(function BarChart({
                   {effectiveMetric === 'roi'
                     ? formatPercent(shownValue)
                     : formatMoney(shownValue, trackingMode, unitSize)}
-                </Animated.Text>
+                </AnimatedText>
                 <Animated.View
                   style={[
                     styles.bar,

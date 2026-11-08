@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Animated, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { Animated, LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { LucideIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';

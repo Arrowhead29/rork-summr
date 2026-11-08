@@ -134,8 +134,18 @@ export default function Ticket({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fill, edge, dash]);
 
+  // Drawn to the size it was last measured at and stretched to whatever size
+  // it is now, so a slip changing width is never a frame behind its own edge.
   const shape = (p: Paint, id?: string) => box && (
-    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={box.w} height={box.h} testID={id}>
+    <Svg
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${box.w} ${box.h}`}
+      preserveAspectRatio="none"
+      testID={id}
+    >
       <Defs>
         <Pattern id={grainId} patternUnits="userSpaceOnUse" x={0} y={0} width={256} height={256}>
           <SvgImage href={GRAIN} x={0} y={0} width={256} height={256} />
