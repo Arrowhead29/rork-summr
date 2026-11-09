@@ -3,7 +3,6 @@ import { Stack } from 'expo-router';
 import { useColors } from '@/providers/ThemeProvider';
 import { HEADER_TYPE } from '@/constants/fonts';
 import SettingsButton from '@/components/SettingsButton';
-import { GlowHeader } from '@/components/premium/LitBackground';
 
 export default function DashboardLayout() {
   const Colors = useColors();
@@ -11,11 +10,12 @@ export default function DashboardLayout() {
     <Stack
       screenOptions={{
         ...HEADER_TYPE,
-        headerStyle: { backgroundColor: Colors.background },
+        // See-through, so the screen's glow runs on up behind the logo and the gear.
+        headerTransparent: true,
+        headerStyle: { backgroundColor: 'transparent' },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
         headerRight: () => <SettingsButton />,
-        headerBackground: () => <GlowHeader id="dash-hdr" bg={Colors.background} line={Colors.tabBarBorder} />,
       }}
     />
   );

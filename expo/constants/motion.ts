@@ -89,6 +89,26 @@ export function leadingConfig(kind: SpringKind = 'goo', style: AnimationStyle = 
   return { stiffness: c.stiffness / 0.49, damping: c.damping / 0.7, mass: 1 };
 }
 
+/**
+ * Where a shape goes whose two edges spring separately (the leading one on
+ * leadingConfig): between them, but never narrower than `min`. On a long
+ * slide the trailing edge can swing past where the other's stopped; the shape
+ * then holds `min` across, centred between them, so it wobbles into place
+ * rather than pinching to nothing (or turning inside out).
+ *
+ * `left` and `right` are the edges as distances from the same side. The
+ * result's nodes run on either driver.
+ */
+export function spanOf(left: Animated.Value, right: Animated.Value, min: number) {
+  const across = Animated.subtract(right, left);
+  // |across − min|, as a line through (−1, 1), (0, 0) and (1, 1), carried on both ways.
+  const off = Animated.subtract(across, min).interpolate({ inputRange: [-1, 0, 1], outputRange: [1, 0, 1] });
+  // The larger of `across` and `min`: (across + min + |across − min|) / 2.
+  const width = Animated.multiply(Animated.add(Animated.add(across, min), off), 0.5);
+  const centre = Animated.multiply(Animated.add(left, right), 0.5);
+  return { centre, width, left: Animated.subtract(centre, Animated.multiply(width, 0.5)) };
+}
+
 type SpringOptions = Omit<Animated.SpringAnimationConfig, 'toValue' | 'stiffness' | 'damping' | 'mass' | 'tension' | 'friction' | 'speed' | 'bounciness'>;
 
 /**

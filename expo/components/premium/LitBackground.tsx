@@ -41,18 +41,6 @@ export default function LitBackground({ id = 'lit', offset = 0 }: { id?: string;
   );
 }
 
-/**
- * A header's background that carries the top of the glow, so it runs on down
- * into the screen below without a seam.
- */
-export function GlowHeader({ id = 'hdr', bg, line }: { id?: string; bg: string; line: string }) {
-  return (
-    <View style={{ flex: 1, backgroundColor: bg, borderBottomWidth: 0.5, borderBottomColor: line }}>
-      <LitBackground id={id} />
-    </View>
-  );
-}
-
 /** The header's height, or 0 outside a screen with a header. */
 export function useHeaderOffset(): number {
   return useContext(HeaderHeightContext) ?? 0;

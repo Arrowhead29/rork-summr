@@ -4,7 +4,7 @@ import { Text } from '@/components/MonoText';
 import Pressy from '@/components/premium/Pressy';
 import KeyFace from '@/components/premium/KeyFace';
 import { usePremium } from '@/components/premium/tokens';
-import { fadeTo, leadingConfig, motionReduced, springConfig } from '@/constants/motion';
+import { fadeTo, leadingConfig, motionReduced, spanOf, springConfig } from '@/constants/motion';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { BetResult } from '@/types/bet';
 
@@ -87,13 +87,17 @@ export default function ResultKeys({ value, onChange }: { value: BetResult; onCh
     later.current = setTimeout(() => onChange(r), 0);
   };
 
-  // The well's shape: key-wide, moved to sit between its edges and stretched to reach both.
-  const shape = useMemo(() => ({
-    transform: [
-      { translateX: Animated.add(Animated.multiply(Animated.add(L, R), 0.5), -KEY_W / 2) },
-      { scaleX: Animated.multiply(Animated.subtract(R, L), 1 / KEY_W) },
-    ],
-  }), [L, R]);
+  // The well's shape: key-wide, moved to sit between its edges and stretched to
+  // reach both; on a long slide, never pinched much narrower than a key (spanOf).
+  const shape = useMemo(() => {
+    const span = spanOf(L, R, KEY_W * 0.7);
+    return {
+      transform: [
+        { translateX: Animated.add(span.centre, -KEY_W / 2) },
+        { scaleX: Animated.multiply(span.width, 1 / KEY_W) },
+      ],
+    };
+  }, [L, R]);
 
   const color: Record<BetResult, string> = { win: C.win, loss: C.loss, push: C.push, pending: C.textMuted };
   const tint: Record<BetResult, string> = isDark

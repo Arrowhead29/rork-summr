@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect, useLayoutEffect, useContext } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, Animated, Easing, Image, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,6 +20,7 @@ import RingKey from '@/components/premium/RingKey';
 import SwellPanel from '@/components/premium/SwellPanel';
 import GrowField from '@/components/premium/GrowField';
 import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
+import { ListMotionContext, makeListMotion } from '@/components/premium/listMotion';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { useTabReturn } from '@/components/premium/useTabReturn';
@@ -32,6 +33,7 @@ import { exportReminderDue } from '@/utils/backupRules';
 import AnimatedNumber from '@/components/AnimatedNumber';
 import { formatCurrency, formatCurrencyAbs, formatNumber, toLocalDayKey, oddsBucketLabel, realStake, legCountLabel, calculateProfit, hasFreeStake, betLabel } from '@/utils/calculations';
 import { hasNote } from '@/utils/notes';
+import { availableLeagues as leaguesIn, leaguesOf } from '@/utils/tagging';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 
 const STATUS_FILTERS: { label: string; value: BetResult | 'all' }[] = [
@@ -70,9 +72,19 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     // The card stays put above the list, which scrolls under its edge.
     cardDock: {
+      position: 'absolute' as const,
+      left: 0,
+      right: 0,
       paddingHorizontal: 16,
       paddingTop: 16,
       zIndex: 2,
+      transformOrigin: 'top',
+    },
+    listArea: {
+      position: 'absolute' as const,
+      left: 0,
+      right: 0,
+      bottom: 0,
     },
     edgeShadow: {
       position: 'absolute' as const,
@@ -369,11 +381,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flexDirection: 'row',
       alignItems: 'center',
     },
+    // Room for Sort's keys, always: while Sort's off the rows are that much
+    // wider (rowsWide), and the keys sit past the list's clipped edge.
     betCardWrap: {
       flex: 1,
-    },
-    betCardWrapSorting: {
       marginRight: ARROWS_W,
+    },
+    rowsWide: {
+      marginRight: -ARROWS_W,
     },
     arrowCol: {
       gap: 6,
@@ -477,6 +492,12 @@ type Styles = ReturnType<typeof makeStyles>;
 
 /** Bets drawn at first, and how many more each time the list nears its end. */
 const PAGE_SIZE = 40;
+/** Part of the stake free (not all of it): its badge shows the free amount, which hiding amounts hides. */
+function partlyFree(bet: Bet): boolean {
+  const free = bet.freeBetAmount ?? 0;
+  return free > 0 && free < bet.amount;
+}
+
 /** How near the end, in screens, the next bets are drawn: before they're scrolled to. */
 const LOAD_AHEAD_SCREENS = 1.5;
 
@@ -486,9 +507,11 @@ const UNDO_MS = 5000;
 /**
  * One bet in the list, with its reorder arrows. Memoized, so drawing more of
  * the list — or ticking one bet to share — doesn't redraw every bet above it.
+ * Sort and hiding amounts don't redraw it either: what they move is driven
+ * from the list's ListMotion, on the native driver.
  */
 const BetRow = React.memo(function BetRow({
-  bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, privacyMode, reorderMode, selectMode, isSelected, isNew,
+  bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, hideFreeAmount, selectMode, isSelected, isNew,
   onPressBet, onLongPressBet, onMove, onSettleBet, styles, glide, lifted, onBox, landKey,
 }: {
   bet: Bet;
@@ -498,8 +521,8 @@ const BetRow = React.memo(function BetRow({
   isLast: boolean;
   trackingMode: TrackingMode;
   unitSize: number;
-  privacyMode: boolean;
-  reorderMode: boolean;
+  /** Amounts hidden, and this bet's partly free: its badge drops its amount (the one thing a redraw does). */
+  hideFreeAmount: boolean;
   selectMode: boolean;
   isSelected: boolean;
   isNew: boolean;
@@ -516,36 +539,13 @@ const BetRow = React.memo(function BetRow({
   onBox: (id: string, box: Box) => void;
   landKey: number;
 }) {
+  const motion = useContext(ListMotionContext);
   const onPress = useCallback(() => onPressBet(bet), [onPressBet, bet]);
   const onLongPress = useCallback(() => onLongPressBet(bet), [onLongPressBet, bet]);
   const onSettle = useCallback((result: SwipeResult) => onSettleBet(bet, result), [onSettleBet, bet]);
-
-  // Sort on, the slip makes room for its keys; off, it has it back. The room
-  // is made at once and the slip is drawn as wide as it was, then springs to
-  // its new width, on the native driver: nothing is laid out again as it moves.
-  const [rowW, setRowW] = useState(0);
-  const squeeze = useRef(new Animated.Value(1)).current;
-  const wasSorting = useRef(reorderMode);
-  useLayoutEffect(() => {
-    if (wasSorting.current === reorderMode) return;
-    wasSorting.current = reorderMode;
-    if (motionReduced() || rowW <= ARROWS_W) return;
-    squeeze.setValue(0);
-    // One smooth move, no wobble: the slip's width settling in place.
-    Animated.timing(squeeze, { toValue: 1, duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
-  }, [reorderMode, rowW, squeeze]);
-  const wide = rowW;
-  const narrow = rowW - ARROWS_W;
-  const from = reorderMode ? wide / Math.max(1, narrow) : narrow / Math.max(1, wide);
-  const squeezeStyle = rowW > ARROWS_W
-    ? {
-        transform: [
-          // Its left edge stays put as it narrows or widens.
-          { translateX: squeeze.interpolate({ inputRange: [0, 1], outputRange: [(reorderMode ? ARROWS_W : -ARROWS_W) / 2, 0] }) },
-          { scaleX: squeeze.interpolate({ inputRange: [0, 1], outputRange: [from, 1] }) },
-        ],
-      }
-    : null;
+  const onUp = useCallback(() => onMove(dateKey, index, -1), [onMove, dateKey, index]);
+  const onDown = useCallback(() => onMove(dateKey, index, 1), [onMove, dateKey, index]);
+  const arrowIDs = useMemo(() => ({ up: `move-up-${bet.id}`, down: `move-down-${bet.id}` }), [bet.id]);
   return (
     <GlideView
       glide={glide}
@@ -553,14 +553,17 @@ const BetRow = React.memo(function BetRow({
       style={styles.betRow}
       onLayout={e => onBox(bet.id, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
     >
-      <View style={styles.betRowInner} onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}>
-        <Animated.View style={[styles.betCardWrap, reorderMode && styles.betCardWrapSorting, squeezeStyle]}>
+      <View style={styles.betRowInner}>
+        {/* Sort: the slip makes room for its keys, laid out at once and drawn
+            narrowing from where it was (ListMotion), its left edge put. */}
+        <Animated.View style={[styles.betCardWrap, motion?.slipStyle]}>
           {/* Open bets swipe to settle: right for Won, left for Lost. Won or
               Lost, the other way takes one back to Open and the same way
               again pushes it; pushed, left is Won and right is Lost. */}
           <SettleSwipe
             status={bet.status}
-            enabled={!reorderMode && !selectMode}
+            enabled={!selectMode}
+            blocked={motion?.sorting}
             onSettle={onSettle}
             testID={`settle-${bet.id}`}
           >
@@ -570,7 +573,7 @@ const BetRow = React.memo(function BetRow({
               unitSize={unitSize}
               onPress={onPress}
               onLongPress={onLongPress}
-              privacyMode={privacyMode}
+              privacyMode={hideFreeAmount}
               selectMode={selectMode}
               isSelected={isSelected}
               isNew={isNew}
@@ -580,14 +583,7 @@ const BetRow = React.memo(function BetRow({
           </SettleSwipe>
         </Animated.View>
         {/* Sort: the up and down keys pop out beside the slip; the ends of a day stay off. */}
-        <ArrowColumn
-          open={reorderMode}
-          upOff={isFirst}
-          downOff={isLast}
-          onUp={() => onMove(dateKey, index, -1)}
-          onDown={() => onMove(dateKey, index, 1)}
-          testIDs={{ up: `move-up-${bet.id}`, down: `move-down-${bet.id}` }}
-        />
+        <ArrowColumn upOff={isFirst} downOff={isLast} onUp={onUp} onDown={onDown} testIDs={arrowIDs} />
       </View>
     </GlideView>
   );
@@ -661,7 +657,84 @@ export default function BetsScreen() {
   // Persisted in settings so the choice survives leaving the tab or the app.
   // While the stored value is still loading we mask rather than reveal, so a
   // user who left privacy mode on never sees their totals flash on launch.
-  const privacyMode = settingsLoading || settings.privacyMode;
+  // A tap shows at once, here, and is saved a moment later, once the screen's
+  // moved: saving redraws every screen that reads the settings.
+  const [privacyTapped, setPrivacyTapped] = useState<boolean | null>(null);
+  const privacyMode = privacyTapped ?? (settingsLoading || settings.privacyMode);
+  const privacySave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const privacyPending = useRef<boolean | null>(null);
+  useEffect(() => () => {
+    if (privacySave.current != null && privacyPending.current != null) {
+      clearTimeout(privacySave.current);
+      updateSettings({ privacyMode: privacyPending.current });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // What every slip follows when a mode changes (see ListMotion).
+  const [motion] = useState(() => makeListMotion(privacyMode, reorderMode));
+  motion.sorting.current = reorderMode;
+  motion.privacyOn.current = privacyMode;
+  // The list's width inside its padding: a slip's width, with Sort off.
+  const listW = useRef(0);
+  const firstMotion = useRef(true);
+  useLayoutEffect(() => {
+    if (firstMotion.current) return;
+    // Sort: the slips' room changes at once; each is drawn as wide as it was and
+    // eases to its new width, and the keys pop out (or shrink away) beside it.
+    const w = listW.current;
+    if (w > ARROWS_W && !motionReduced()) {
+      motion.sortInv.setValue(1 / (reorderMode ? w - ARROWS_W : w));
+      motion.sortD.setValue(reorderMode ? ARROWS_W : -ARROWS_W);
+      Animated.timing(motion.sortD, { toValue: 0, duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+    }
+    if (motionReduced()) {
+      motion.upKeys.setValue(reorderMode ? 1 : 0);
+      motion.downKeys.setValue(reorderMode ? 1 : 0);
+    } else if (reorderMode) {
+      motion.upKeys.setValue(0);
+      motion.downKeys.setValue(0);
+      springTo(motion.upKeys, 1, 'goo', { useNativeDriver: true, delay: 60 }).start();
+      springTo(motion.downKeys, 1, 'goo', { useNativeDriver: true, delay: 120 }).start();
+    } else {
+      const away = (v: Animated.Value) => Animated.timing(v, { toValue: 0, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true });
+      away(motion.upKeys).start();
+      away(motion.downKeys).start();
+    }
+  }, [reorderMode, motion]);
+  useLayoutEffect(() => {
+    if (firstMotion.current) return;
+    // Amounts: the card and the list rise together into the card's room, the
+    // card fading as it goes (or the other way), and every slip's stake folds
+    // into its odds, all at once.
+    if (motionReduced()) motion.privacy.setValue(privacyMode ? 1 : 0);
+    else Animated.timing(motion.privacy, { toValue: privacyMode ? 1 : 0, duration: 320, easing: Easing.bezier(0.3, 0.7, 0.3, 1), useNativeDriver: true }).start();
+  }, [privacyMode, motion]);
+  useLayoutEffect(() => {
+    firstMotion.current = false;
+  }, []);
+  // The card's room, which the list moves down into while the card shows.
+  const cardRoom = useRef(new Animated.Value(0)).current;
+  const [cardH, setCardH] = useState(0);
+  const measureCard = useCallback((h: number) => {
+    const next = Math.round(h);
+    if (next <= 0) return;
+    cardRoom.setValue(next);
+    setCardH(prev => (prev === next ? prev : next));
+  }, [cardRoom]);
+  const listShift = useMemo(
+    () => Animated.multiply(Animated.subtract(1, motion.privacy), cardRoom),
+    [motion, cardRoom],
+  );
+  // The card rises with the list, so the two never cross, fading as it goes up
+  // under the header (and the other way round as it comes back).
+  const cardLook = useMemo(() => ({
+    opacity: motion.privacy.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' }),
+    transform: [
+      { translateY: Animated.multiply(Animated.multiply(motion.privacy, cardRoom), -1) },
+      { scale: motion.privacy.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
+    ],
+  }), [motion, cardRoom]);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedBetIds, setSelectedBetIds] = useState<Set<string>>(new Set());
   const [shareSheetVisible, setShareSheetVisible] = useState(false);
@@ -756,14 +829,9 @@ export default function BetsScreen() {
 
   const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
-  const availableLeagues = useMemo(() => {
-    const set = new Set<string>();
-    bets.forEach(b => {
-      const l = b.league || b.sport;
-      if (l) set.add(l);
-    });
-    return Array.from(set).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  }, [bets]);
+  // One chip per league: a bet across leagues ("NFL, NCAAF") adds each of
+  // them rather than a chip of its own.
+  const availableLeagues = useMemo(() => leaguesIn(bets), [bets]);
 
   const availableSportsbooks = useMemo(() => {
     const set = new Set<string>();
@@ -851,7 +919,12 @@ export default function BetsScreen() {
     // chip row says so while a query is active.
     if (!trimmedQuery) list = list.filter(matchesSelectedDates);
     if (leagueFilter !== 'all') {
-      list = list.filter(b => (b.league || b.sport) === leagueFilter);
+      // A bet across leagues shows under each of them. (A list of leagues sent
+      // from elsewhere, as Stats can, still means that exact list.)
+      const want = leagueFilter.toLowerCase();
+      list = leagueFilter.includes(',')
+        ? list.filter(b => (b.league || b.sport) === leagueFilter)
+        : list.filter(b => leaguesOf(b).some(l => l.toLowerCase() === want));
     }
     if (sportsbookFilter !== 'all') {
       // Same 'Other' fallback the league and sport filters use: the dashboard
@@ -1273,7 +1346,17 @@ export default function BetsScreen() {
 
   const handleTogglePrivacy = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    updateSettings({ privacyMode: !settings.privacyMode });
+    const next = !privacyMode;
+    setPrivacyTapped(next);
+    privacyPending.current = next;
+    if (privacySave.current != null) clearTimeout(privacySave.current);
+    privacySave.current = setTimeout(() => {
+      privacySave.current = null;
+      privacyPending.current = null;
+      // Saved, and the setting speaks for itself again, in the same draw.
+      updateSettings({ privacyMode: next });
+      setPrivacyTapped(null);
+    }, 450);
   };
 
   // What the last swipe made the bet, for its Undo: "Marked Pushed".
@@ -1355,11 +1438,12 @@ export default function BetsScreen() {
 
   return (
     <View ref={containerViewRef} style={styles.container}>
-      <LitBackground id="bets" offset={headerHeight} />
+      {/* The header's see-through: the glow starts at the very top, behind it. */}
+      <LitBackground id="bets" />
       <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, paddingTop: headerHeight }}>
           <View style={styles.noDataTopSection}>
             {privacyMode && <View style={styles.privacyToggleRow}>{toolbarPrivacyToggle}</View>}
             {profitCard}
@@ -1387,12 +1471,18 @@ export default function BetsScreen() {
         </View>
       ) : (
         <>
-          {/* The card stays put; the toolbar and the list scroll under its edge. */}
-          <View style={styles.cardDock}>{profitCard}</View>
-          <View style={{ flex: 1 }}>
+          {/* The list, under the card: moved down into the card's room while the
+              card shows, and up into it while amounts are hidden (ListMotion). */}
+          <Animated.View
+            style={[
+              styles.listArea,
+              { top: headerHeight + 16, opacity: cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: listShift }] },
+            ]}
+          >
           <ScrollView
             ref={scrollViewRef}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 40 + (privacyMode ? 0 : cardH) }]}
+            onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onScroll={e => {
@@ -1573,6 +1663,7 @@ export default function BetsScreen() {
                         key={l}
                         style={[styles.filterChip, leagueFilter === l && styles.filterChipActive]}
                         onPress={() => handleLeagueFilter(l)}
+                        testID={`league-filter-${l}`}
                       >
                         <Text style={[styles.filterText, leagueFilter === l && styles.filterTextActive]}>{l}</Text>
                       </Pressable>
@@ -1611,7 +1702,7 @@ export default function BetsScreen() {
               </Text>
             )}
 
-            {staleOpenBets.length > 0 && !staleDismissed && !reorderMode && !selectMode && (
+            {staleOpenBets.length > 0 && !staleDismissed && !selectMode && (
               <View style={styles.staleBanner}>
                 <Clock size={16} color={Colors.pending} />
                 <Text style={styles.staleText}>
@@ -1626,7 +1717,7 @@ export default function BetsScreen() {
               </View>
             )}
 
-            {exportDue && !reorderMode && !selectMode && (
+            {exportDue && !selectMode && (
               <View style={styles.backupBanner} testID="export-reminder">
                 <ShieldCheck size={16} color={Colors.gradientTeal} />
                 <Text style={styles.staleText}>
@@ -1698,10 +1789,12 @@ export default function BetsScreen() {
                 <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
               </View>
             ) : (
+              <ListMotionContext.Provider value={motion}>
               <Sorting.Provider value={sortingRef}>
                 {shownGroups.map(group => (
                   <View key={group.dateKey} style={styles.dateGroup}>
                     <Text style={styles.dateGroupLabel}>{group.label}</Text>
+                    <View style={reorderMode ? undefined : styles.rowsWide}>
                     {group.bets.map((bet, betIdx) => (
                       <BetRow
                         key={bet.id}
@@ -1712,8 +1805,7 @@ export default function BetsScreen() {
                         isLast={betIdx === group.bets.length - 1}
                         trackingMode={settings.trackingMode}
                         unitSize={settings.unitSize}
-                        privacyMode={privacyMode}
-                        reorderMode={reorderMode}
+                        hideFreeAmount={privacyMode && partlyFree(bet)}
                         selectMode={selectMode}
                         isSelected={selectedBetIds.has(bet.id)}
                         isNew={newBetId === bet.id}
@@ -1728,6 +1820,7 @@ export default function BetsScreen() {
                         landKey={landKey}
                       />
                     ))}
+                    </View>
                   </View>
                 ))}
                 {moreToShow && (
@@ -1736,10 +1829,23 @@ export default function BetsScreen() {
                   </View>
                 )}
               </Sorting.Provider>
+              </ListMotionContext.Provider>
             )}
           </ScrollView>
           <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
-          </View>
+          </Animated.View>
+
+          {/* The card stays put over the top of the list, which scrolls under its
+              edge. Hiding amounts carries it up and fades it rather than taking
+              it out, so nothing has to be laid out again as it goes. */}
+          <Animated.View
+            style={[styles.cardDock, { top: headerHeight }, cardLook]}
+            pointerEvents={privacyMode ? 'none' : 'box-none'}
+            accessibilityElementsHidden={privacyMode}
+            importantForAccessibility={privacyMode ? 'no-hide-descendants' : 'auto'}
+          >
+            <View onLayout={e => measureCard(e.nativeEvent.layout.height)}>{profitCardBody}</View>
+          </Animated.View>
 
           {lastSwiped && swiped && !selectMode && (
             <UndoToast

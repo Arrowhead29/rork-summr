@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { exitTo, fadeTo, motionReduced, springTo } from '@/constants/motion';
-import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, Keyboard, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, Easing, useWindowDimensions, Image } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
@@ -135,6 +135,22 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 const LEG_GAP = 10;
 /** The form's rows land one after another as the sheet comes up. */
 const ROW_RISE = { delay: 150, step: 38, distance: 24 } as const;
+
+/** A row of shortcut chips coming in: it fades up into place. */
+function ChipsIn({ children }: { children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(motionReduced() ? 1 : 0)).current;
+  useEffect(() => {
+    if (motionReduced()) return;
+    const a = Animated.timing(v, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [v]);
+  return (
+    <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
 /** A leg's little arrow keys cast only a hairline. */
 const LEG_ARROW_DROP = '0px 1px 0px rgba(0,0,0,0.6)';
 
@@ -1170,8 +1186,6 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
       setBatch(null);
     }
     // The key pulls into a spinner, turns into a check, then the sheet goes.
-    // The keyboard goes as it pulls in, so nothing's still typing when the sheet does.
-    Keyboard.dismiss();
     if (saveKeyRef.current) saveKeyRef.current.saved(handleClose);
     else handleClose();
   }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
@@ -1434,8 +1448,11 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                   {!sportsbook && (
                     <SuggestionRow values={bookShortcuts} onPick={setSportsbook} testIDPrefix="book-shortcut" />
                   )}
-                  {leagues.length === 0 && (
-                    <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+                  {/* The league's shortcuts wait for the book, then take its row's place. */}
+                  {!!sportsbook && leagues.length === 0 && leagueShortcuts.length > 0 && (
+                    <ChipsIn>
+                      <SuggestionRow values={leagueShortcuts} onPick={pickLeagueShortcut} testIDPrefix="league-shortcut" />
+                    </ChipsIn>
                   )}
                 </Rise>
 

@@ -41,8 +41,10 @@ interface SettleSwipeProps {
   children: React.ReactNode;
   /** What the bet is now: what a swipe each way does follows from it. */
   status: BetResult;
-  /** Off: the row doesn't move — while reordering or picking. */
+  /** Off: the row doesn't move — while picking. */
   enabled: boolean;
+  /** While set (Sort), a swipe doesn't start; read as it would, so turning it on redraws nothing. */
+  blocked?: { current: boolean };
   onSettle: (result: SwipeResult) => void;
   /** The space under the card (its bottom margin), so the colour behind lines up with it. */
   insetBottom?: number;
@@ -55,7 +57,7 @@ interface SettleSwipeProps {
  * count; let go short of that and nothing happens. Either way the card slides
  * back, and stays in the list, tinted like any other.
  */
-export default React.memo(function SettleSwipe({ children, status, enabled, onSettle, insetBottom = 8, testID }: SettleSwipeProps) {
+export default React.memo(function SettleSwipe({ children, status, enabled, blocked, onSettle, insetBottom = 8, testID }: SettleSwipeProps) {
   const Colors = useColors();
   const targets = swipeTargets(status);
   const actions = useMemo(() => {
@@ -74,6 +76,7 @@ export default React.memo(function SettleSwipe({ children, status, enabled, onSe
       right={actions[targets?.right ?? 'win']}
       left={actions[targets?.left ?? 'loss']}
       onAction={onAction}
+      blocked={blocked}
       insetBottom={insetBottom}
       testID={testID}
     >

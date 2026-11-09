@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Alert, Animated, Easing, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -245,10 +245,37 @@ export default function BetDetailScreen() {
   // Once it's closing it's closing: a second tap mustn't go back twice.
   const closing = useRef(false);
 
+  // A leg's light moves the moment it's tapped; the legs are saved a moment
+  // later, all the taps together, once the light has settled: saving redraws
+  // everything that reads the bets. Anything else done to the bet saves them first.
+  const legPicks = useRef<Record<string, BetResult>>({});
+  const legSave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestBet = useRef(bet);
+  latestBet.current = bet;
+  const latestUpdate = useRef(updateBet);
+  latestUpdate.current = updateBet;
+  const saveLegPicks = useCallback(() => {
+    if (legSave.current != null) clearTimeout(legSave.current);
+    legSave.current = null;
+    const picks = legPicks.current;
+    legPicks.current = {};
+    const b = latestBet.current;
+    if (!b?.parlayLegs || Object.keys(picks).length === 0) return;
+    latestUpdate.current(b.id, { parlayLegs: b.parlayLegs.map(l => (picks[l.id] ? { ...l, status: picks[l.id] } : l)) });
+  }, []);
+  const pickLeg = useCallback((legId: string, status: BetResult) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    legPicks.current[legId] = status;
+    if (legSave.current != null) clearTimeout(legSave.current);
+    legSave.current = setTimeout(saveLegPicks, 900);
+  }, [saveLegPicks]);
+  useEffect(() => () => saveLegPicks(), [saveLegPicks]);
+
   /** Slides the sheet away, then does `after`, if anything, and goes back. */
   const closeThen = (after?: () => void) => {
     if (closing.current) return;
     closing.current = true;
+    saveLegPicks();
     // It drops away quickly; the list behind lights back up.
     Animated.parallel([
       exitTo(slideAnim, screenHeight, 260),
@@ -302,6 +329,7 @@ export default function BetDetailScreen() {
   };
 
   const handleDuplicate = () => {
+    saveLegPicks();
     if (!canAddBet) {
       Alert.alert('Bet Limit Reached', 'You have hit the free bet limit. Upgrade to Pro or delete a bet to add more.', [
         { text: 'OK' },
@@ -366,6 +394,7 @@ export default function BetDetailScreen() {
                 {...CAP}
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  saveLegPicks();
                   setEditSheetBetId(bet.id);
                 }}
                 accessibilityLabel="Edit bet"
@@ -380,6 +409,7 @@ export default function BetDetailScreen() {
                 {...CAP}
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  saveLegPicks();
                   setShareOpen(true);
                 }}
                 accessibilityLabel="Share bet"
@@ -467,11 +497,7 @@ export default function BetDetailScreen() {
                       value={leg.status}
                       name={name}
                       testIDPrefix={`leg-${leg.id}`}
-                      onPick={status => {
-                        const updatedLegs = bet.parlayLegs!.map(l => (l.id === leg.id ? { ...l, status } : l));
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        updateBet(bet.id, { parlayLegs: updatedLegs });
-                      }}
+                      onPick={status => pickLeg(leg.id, status)}
                     />
                   </View>
                 );

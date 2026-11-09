@@ -344,8 +344,10 @@ export default function DashboardScreen() {
   );
 
   return (
-    <View style={styles.container}>
-      <LitBackground id="dash" offset={headerHeight} />
+    // The header's see-through: the glow starts at the very top, behind it,
+    // and everything else starts below it.
+    <View style={[styles.container, { paddingTop: headerHeight }]}>
+      <LitBackground id="dash" />
       <Stack.Screen options={{ headerShown: true, headerTitle: () => <Image source={require('@/assets/images/wordmark.png')} style={{ height: 23, width: 120 }} resizeMode="contain" />, headerTitleAlign: 'left' }} />
 
       {bets.length === 0 ? (

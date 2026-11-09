@@ -1,8 +1,8 @@
-import React, { useRef, useMemo, useEffect, useContext } from 'react';
+import React, { useRef, useMemo, useEffect, useContext, useState } from 'react';
 import { View, StyleSheet, Animated, Easing, Pressable, GestureResponderEvent } from 'react-native';
 import { Text } from '@/components/MonoText';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
-import Fold from '@/components/premium/Fold';
+import { ListMotionContext } from '@/components/premium/listMotion';
 import { fadeTo, springTo } from '@/constants/motion';
 import { receipt } from '@/constants/fonts';
 import * as Haptics from 'expo-haptics';
@@ -119,6 +119,9 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       flexShrink: 1,
     },
+    unmeasured: {
+      opacity: 0,
+    },
     freeBadge: {
       backgroundColor: C.gradientFuschia,
       paddingHorizontal: 5,
@@ -223,6 +226,68 @@ function makeStyles(C: ColorScheme) {
 }
 
 /**
+ * The stake and the odds after it. Hiding amounts fades the stake and the
+ * odds' brackets and slides the odds over into the stake's place: laid out
+ * once, with everything showing, and moved by `hidden` (0 showing, 1 hidden)
+ * on the native driver, so the slip itself never redraws for it.
+ */
+function StakeLine({ stake, odds, hidden, hiddenNow, styles, testID }: {
+  stake: string;
+  odds: string;
+  hidden: Animated.Value;
+  /** Hidden as it's drawn: until it's measured, it isn't shown, rather than shown wrong. */
+  hiddenNow: boolean;
+  styles: ReturnType<typeof makeStyles>;
+  testID?: string;
+}) {
+  const [shift, setShift] = useState<number | null>(null);
+  const stakeX = useRef<number | null>(null);
+  const oddsX = useRef<number | null>(null);
+  const measured = () => {
+    if (stakeX.current == null || oddsX.current == null) return;
+    const s = Math.round(oddsX.current - stakeX.current);
+    setShift(prev => (prev === s ? prev : s));
+  };
+  // One after the other, so the odds never slide over the stake: hiding, the
+  // stake fades and then the odds move over; showing, the odds move back and
+  // then the stake fades in.
+  const fade = useMemo(() => hidden.interpolate({ inputRange: [0, 0.3], outputRange: [1, 0], extrapolate: 'clamp' }), [hidden]);
+  const slide = useMemo(
+    () => (shift == null ? null : { transform: [{ translateX: hidden.interpolate({ inputRange: [0.3, 1], outputRange: [0, -shift], extrapolate: 'clamp' }) }] }),
+    [hidden, shift],
+  );
+  return (
+    <View style={[styles.stakeLine, shift == null && hiddenNow && styles.unmeasured]}>
+      <Animated.View
+        testID={testID}
+        style={{ opacity: fade, flexShrink: 1 }}
+        onLayout={e => {
+          stakeX.current = e.nativeEvent.layout.x;
+          measured();
+        }}
+      >
+        <Text style={[styles.stakeText, styles.stakeGap]} numberOfLines={1}>{stake}</Text>
+      </Animated.View>
+      <Animated.View style={{ opacity: fade }}>
+        <Text style={styles.oddsText}>(</Text>
+      </Animated.View>
+      <Animated.View
+        style={[styles.noShrink, slide]}
+        onLayout={e => {
+          oddsX.current = e.nativeEvent.layout.x;
+          measured();
+        }}
+      >
+        <Text style={styles.oddsText} numberOfLines={1}>{odds}</Text>
+      </Animated.View>
+      <Animated.View style={[{ opacity: fade }, slide]}>
+        <Text style={styles.oddsText}>)</Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
  * Whether the list is in Sort, read when a slip's tapped rather than drawn:
  * turning Sort on or off then needn't redraw every slip in the list.
  */
@@ -281,6 +346,16 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const handlePressOut = () => {
     springTo(scaleAnim, 1, 'spring').start();
   };
+
+  // Hiding amounts: the list's own value when there's a list (it moves every
+  // slip at once, without redrawing them), or this card's, from its prop.
+  const motion = useContext(ListMotionContext);
+  const ownPrivacy = useRef(new Animated.Value(privacyMode ? 1 : 0)).current;
+  useEffect(() => {
+    ownPrivacy.setValue(privacyMode ? 1 : 0);
+  }, [privacyMode, ownPrivacy]);
+  const privacy = motion?.privacy ?? ownPrivacy;
+  const privacyNow = motion ? motion.privacyOn.current : privacyMode;
 
   const sortingRef = useContext(Sorting);
   const sorting = () => reorderMode || sortingRef.current;
@@ -391,14 +466,14 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
                 </View>
               )}
               {/* Hiding amounts folds the stake away and the odds slide into its place. */}
-              <View style={styles.stakeLine}>
-                <Fold folded={privacyMode} testID={`bet-stake-${bet.id}`}>
-                  <Text style={[styles.stakeText, styles.stakeGap]} numberOfLines={1}>${fmt(bet.amount)} to win ${fmt(toWin)}</Text>
-                </Fold>
-                <Fold folded={privacyMode}><Text style={styles.oddsText}>(</Text></Fold>
-                <Text style={[styles.oddsText, styles.noShrink]} numberOfLines={1}>{formatOdds(bet.odds)}</Text>
-                <Fold folded={privacyMode}><Text style={styles.oddsText}>)</Text></Fold>
-              </View>
+              <StakeLine
+                stake={`$${fmt(bet.amount)} to win $${fmt(toWin)}`}
+                odds={formatOdds(bet.odds)}
+                hidden={privacy}
+                hiddenNow={privacyNow}
+                styles={styles}
+                testID={`bet-stake-${bet.id}`}
+              />
               <View style={{ flex: 1 }} />
               {notes.length > 0 ? (
                 <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>

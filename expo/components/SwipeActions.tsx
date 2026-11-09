@@ -35,6 +35,8 @@ interface SwipeActionsProps {
   insetBottom?: number;
   /** The card's corner radius, for the colour behind. */
   radius?: number;
+  /** Read as a swipe starts: while it's set, the swipe doesn't happen (and nothing has to be redrawn to say so). */
+  blocked?: { current: boolean };
   testID?: string;
 }
 
@@ -48,7 +50,7 @@ interface SwipeActionsProps {
  * card still takes taps and presses.
  */
 export default React.memo(function SwipeActions({
-  children, enabled, right, left, onAction, insetBottom = 0, radius = 16, testID,
+  children, enabled, right, left, onAction, insetBottom = 0, radius = 16, blocked, testID,
 }: SwipeActionsProps) {
   const Colors = useColors();
   const x = useRef(new Animated.Value(0)).current;
@@ -74,7 +76,11 @@ export default React.memo(function SwipeActions({
       .runOnJS(true)
       .activeOffsetX([-14, 14])
       .failOffsetY([-10, 10])
+      .onTouchesDown((_e, manager) => {
+        if (blocked?.current) manager.fail();
+      })
       .onUpdate(e => {
+        if (blocked?.current) return;
         x.setValue(e.translationX);
         setSide(e.translationX > 0 ? 'right' : e.translationX < 0 ? 'left' : null);
         const over = Math.abs(e.translationX) >= threshold();
@@ -85,6 +91,10 @@ export default React.memo(function SwipeActions({
         }
       })
       .onEnd(e => {
+        if (blocked?.current) {
+          slideBack();
+          return;
+        }
         const dx = e.translationX;
         const flick = Math.abs(e.velocityX) >= FLICK_VELOCITY && Math.sign(e.velocityX) === Math.sign(dx)
           && Math.abs(dx) >= threshold() / 2;
@@ -99,7 +109,7 @@ export default React.memo(function SwipeActions({
       .onFinalize(slideBack);
     if (testID) gesture = gesture.withTestId(testID);
     return gesture;
-  }, [enabled, x, testID]);
+  }, [enabled, x, testID, blocked]);
 
   const shown = side === 'right' ? right : side === 'left' ? left : null;
 

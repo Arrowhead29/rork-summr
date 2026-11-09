@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Pressy from '@/components/premium/Pressy';
-import { fadeTo, leadingConfig, motionReduced, springConfig } from '@/constants/motion';
+import { fadeTo, leadingConfig, motionReduced, spanOf, springConfig } from '@/constants/motion';
 import { useIsDark } from '@/providers/ThemeProvider';
 import { BetResult } from '@/types/bet';
 
@@ -20,25 +20,26 @@ const SHINE = 'radial-gradient(7px 6px at 50% 34%, rgba(255,255,255,0.9) 0%, rgb
 
 /**
  * A leg's four results, as lights in a row: won, lost, pushed and open. The one
- * it's on is lit; tap another and the light slides over to it, stretching on
- * the way, and takes that result's colour.
+ * it's on is lit; tap another and the light slides over to it, its leading
+ * edge first, so it stretches into a pill on the way, as the result keys' well
+ * does, and takes that result's colour. It never gets narrower than a light:
+ * as the back edge swings in, the light wobbles into its socket (spanOf).
  *
- * The light runs on the native driver from the moment it's tapped: a dot-sized
- * light moved and stretched by its two edges. The leg itself is only changed
- * once the slide's under way, so the redraw that follows can't hold it up.
+ * The light moves the moment it's tapped. The leg itself is changed by the
+ * sheet a moment later (it gathers the taps and saves them once the light has
+ * settled), so nothing else is drawn while the light is moving.
  */
 export default function LegLights({ value, onPick, name, testIDPrefix }: { value: BetResult; onPick: (v: BetResult) => void; name: string; testIDPrefix: string }) {
   const isDark = useIsDark();
   const [shown, setShown] = useState(value);
   const at = Math.max(0, RESULTS.indexOf(shown));
   const leftOf = (i: number) => i * SLOT + (SLOT - DOT) / 2;
-  // The light's two edges, as distances from the row's left.
+  // The light's edges, as distances from the row's left.
   const L = useRef(new Animated.Value(leftOf(at))).current;
   const R = useRef(new Animated.Value(leftOf(at) + DOT)).current;
   const lit = useRef(RESULTS.map((r, i) => new Animated.Value(i === at ? 1 : 0))).current;
   const was = useRef(at);
   const moving = useRef<Animated.CompositeAnimation[]>([]);
-  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const slideTo = useCallback((i: number) => {
     if (i === was.current) return;
@@ -54,12 +55,11 @@ export default function LegLights({ value, onPick, name, testIDPrefix }: { value
       fades.forEach(f => f.start());
       return;
     }
-    const lead = right ? R : L;
-    const trail = right ? L : R;
-    const rest = { restDisplacementThreshold: 0.1, restSpeedThreshold: 0.1, useNativeDriver: true };
+    // The edge it's heading for leads; the other follows a beat behind.
+    const rest = { restDisplacementThreshold: 0.1, restSpeedThreshold: 0.1, useNativeDriver: false };
     moving.current = [
-      Animated.spring(lead, { toValue: right ? r : l, ...leadingConfig('goo'), ...rest }),
-      Animated.spring(trail, { toValue: right ? l : r, ...springConfig('goo'), delay: 50, ...rest }),
+      Animated.spring(right ? R : L, { toValue: right ? r : l, ...leadingConfig('goo'), ...rest }),
+      Animated.spring(right ? L : R, { toValue: right ? l : r, ...springConfig('goo'), delay: 50, ...rest }),
       ...fades,
     ];
     moving.current.forEach(a => a.start());
@@ -72,26 +72,20 @@ export default function LegLights({ value, onPick, name, testIDPrefix }: { value
     slideTo(Math.max(0, RESULTS.indexOf(value)));
   }, [value, slideTo]);
 
-  useEffect(() => () => {
-    if (later.current) clearTimeout(later.current);
-    moving.current.forEach(a => a.stop());
-  }, []);
+  useEffect(() => () => moving.current.forEach(a => a.stop()), []);
 
   const pick = (r: BetResult, i: number) => {
     if (r === shown) return;
     slideTo(i);
     setShown(r);
-    if (later.current) clearTimeout(later.current);
-    later.current = setTimeout(() => onPick(r), 0);
+    onPick(r);
   };
 
-  // The light's shape: dot-sized, moved to sit between its edges and stretched to reach both.
-  const shape = useMemo(() => ({
-    transform: [
-      { translateX: Animated.add(Animated.multiply(Animated.add(L, R), 0.5), -DOT / 2) },
-      { scaleX: Animated.multiply(Animated.subtract(R, L), 1 / DOT) },
-    ],
-  }), [L, R]);
+  // Between its edges, and never narrower than a light.
+  const place = useMemo(() => {
+    const span = spanOf(L, R, DOT);
+    return { left: span.left, width: span.width };
+  }, [L, R]);
 
   return (
     <View style={styles.row}>
@@ -110,8 +104,8 @@ export default function LegLights({ value, onPick, name, testIDPrefix }: { value
           <View style={[styles.dot, socket(r, isDark)]} />
         </Pressy>
       ))}
-      {/* The light itself, a drop that slides between the sockets. */}
-      <Animated.View pointerEvents="none" style={[styles.light, shape]} testID={`${testIDPrefix}-light`}>
+      {/* The light itself, a drop that slides between the sockets and stretches into a pill as it goes. */}
+      <Animated.View pointerEvents="none" style={[styles.light, place]} testID={`${testIDPrefix}-light`}>
         {RESULTS.map((r, i) => (
           <Animated.View key={r} style={[StyleSheet.absoluteFill, styles.lightFace, lightOf(r, isDark), { opacity: lit[i] }]} />
         ))}
@@ -148,6 +142,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', width: ROW, marginRight: -4 },
   slot: { width: SLOT, height: SLOT, alignItems: 'center', justifyContent: 'center' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
-  light: { position: 'absolute', top: (SLOT - DOT) / 2, left: 0, width: DOT, height: DOT, borderRadius: DOT / 2 },
+  light: { position: 'absolute', top: (SLOT - DOT) / 2, height: DOT, borderRadius: DOT / 2 },
   lightFace: { borderRadius: DOT / 2 },
 });
