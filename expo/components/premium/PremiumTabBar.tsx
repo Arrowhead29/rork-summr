@@ -4,7 +4,7 @@ import { Text } from '@/components/MonoText';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Plus } from 'lucide-react-native';
 import { motionReduced, pressIn, pressOut, springConfig, springTo } from '@/constants/motion';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 
 /** The slot the + sits in: the route that's there only to hold its place. */
@@ -176,6 +176,7 @@ function TabKey({ label, focused, color, icon, testID, onPress, onLongPress }: T
 
 /** The +: a dark key in the sunset ring. A ring bursts off it as it's pressed. */
 function AddKey({ onPress, open }: { onPress: () => void; open: boolean }) {
+  const ink = useRingInk();
   const spin = useRef(new Animated.Value(open ? 1 : 0)).current;
   const burst = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -218,7 +219,7 @@ function AddKey({ onPress, open }: { onPress: () => void; open: boolean }) {
               ],
             }}
           >
-            <Plus size={26} color="#F1F5F9" strokeWidth={3} />
+            <Plus size={26} color={ink.ink} strokeWidth={3} />
           </Animated.View>
         </RingKey>
       </View>

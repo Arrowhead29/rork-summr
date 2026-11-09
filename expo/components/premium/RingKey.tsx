@@ -30,9 +30,10 @@ interface RingKeyProps extends Omit<PressyProps, 'style' | 'children'> {
 }
 
 /**
- * The app's big actions: a dark key inside the sunset ring, with a sheen that
- * runs round the ring now and then. The + is one; so are Save Bet, Share as
- * Image and Update Promo.
+ * The app's big actions: a key inside the sunset ring, with a sheen that runs
+ * round the ring now and then. The key is dark in dark mode and light in light
+ * mode; what's on it reads in useRingInk(). The + is one; so are Save Bet,
+ * Share as Image and Update Promo.
  */
 export default function RingKey({
   radius = 16,
@@ -86,7 +87,7 @@ export default function RingKey({
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
-            { borderRadius: inner, boxShadow: down ? 'inset 0px 2px 5px rgba(0,0,0,0.6)' : T.ringKeyInset },
+            { borderRadius: inner, boxShadow: down ? T.ringKeyPressed : T.ringKeyInset },
           ]}
         />
         {children}
@@ -104,6 +105,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 });
+
+/** What's written on a ringed key, words and icons: light on the dark key, dark on the light one. */
+export function useRingInk(): { ink: string; soft: string } {
+  const T = usePremium();
+  return { ink: T.onKey, soft: T.onKeySoft };
+}
 
 /** The face of a full-width ringed action (Save Bet, Save Changes): as tall as the gradient buttons were. */
 export const ringKeyFace = { paddingVertical: 14 } as const;

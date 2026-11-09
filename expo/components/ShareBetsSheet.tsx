@@ -22,7 +22,7 @@ import { Bet, BetResult } from '@/types/bet';
 import { formatOdds } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import Toggle from '@/components/premium/Toggle';
 import Pop from '@/components/premium/Pop';
 import BetCode from '@/components/premium/BetCode';
@@ -640,6 +640,7 @@ function makeStyles(C: ColorScheme) {
 }
 
 export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyMode = false }: Props) {
+  const ink = useRingInk();
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const captureViewRef = useRef<View>(null);
@@ -801,11 +802,11 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
             testID="export-btn"
           >
             {exporting ? (
-              <ActivityIndicator color="#F1F5F9" size="small" />
+              <ActivityIndicator color={ink.ink} size="small" />
             ) : (
               <>
-                <Share2 size={16} color="#CBD5E1" />
-                <Text style={styles.exportBtnText}>Share as Image</Text>
+                <Share2 size={16} color={ink.soft} />
+                <Text style={[styles.exportBtnText, { color: ink.ink }]}>Share as Image</Text>
               </>
             )}
           </RingKey>

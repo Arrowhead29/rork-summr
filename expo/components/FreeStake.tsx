@@ -60,6 +60,25 @@ export function FreeStakePicker({ kind, onChange }: { kind: StakeKind; onChange:
 }
 
 /**
+ * A key that's on or off by itself, in the same look as Free Bet and Part Free
+ * (the promo sheet's Free and Live): raised while it's off; on, a sunset ring
+ * of its own springs up round it and its face gives way to the pressed-in
+ * well, and off again the ring shrinks away.
+ */
+export function RingToggle({ label, on, onToggle, testID }: { label: string; on: boolean; onToggle: () => void; testID: string }) {
+  const keys = useMemo(() => [label] as const, [label]);
+  return (
+    <SlideRing
+      keys={keys}
+      value={on ? label : null}
+      radius={10}
+      testID={`${testID}-ring`}
+      render={(_, isOn) => <StakeKey label={label} on={isOn} onPress={onToggle} testID={testID} />}
+    />
+  );
+}
+
+/**
  * One of the two: a raised key, until it's picked; then its face fades away
  * and the ring's pressed-in well shows where it was.
  */

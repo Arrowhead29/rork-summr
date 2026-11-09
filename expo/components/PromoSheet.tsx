@@ -24,7 +24,8 @@ import { useApp } from '@/providers/AppProvider';
 import { Promo } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions } from '@/constants/sports';
 import { ModalSheet, SheetGrab, SheetSlide, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
+import { RingToggle } from '@/components/FreeStake';
 
 type PickerMode = 'sportsbook' | 'leagues' | null;
 
@@ -120,28 +121,11 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
     fieldGap: {
       marginTop: 12,
     },
-    // The Free and Live toggles, as the Free Bet one on a bet.
+    // The Free and Live keys, side by side as Free Bet and Part Free are on a bet.
     tagRow: {
       flexDirection: 'row',
       justifyContent: 'center',
       gap: 8,
-    },
-    tagToggle: {
-      backgroundColor: C.inputBg,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 10,
-    },
-    tagToggleActive: {
-      backgroundColor: 'rgba(255, 217, 61, 0.1)',
-    },
-    tagText: {
-      color: C.textMuted,
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
-    tagTextActive: {
-      color: C.gradientOrange,
     },
     pickerBtn: {
       backgroundColor: C.inputBg,
@@ -290,6 +274,7 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
 }
 
 export default function PromoSheet({ visible, editingPromo, onClose, onDelete }: PromoSheetProps) {
+  const ink = useRingInk();
   const { addPromo, updatePromo, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -495,21 +480,19 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                   <ChevronDown size={18} color={Colors.textMuted} />
                 </Pressable>
 
+                {/* Free and Live, in the same keys as a bet's Free Bet and Part Free; each its own ring, as both can be on. */}
                 <View style={[styles.tagRow, styles.fieldGap]}>
                   {([['Free', free, setFree, 'promo-free-toggle'], ['Live', live, setLive, 'promo-live-toggle']] as const).map(([label, on, set, testID]) => (
-                    <Pressable
+                    <RingToggle
                       key={label}
-                      style={[styles.tagToggle, on && styles.tagToggleActive]}
-                      onPress={() => {
+                      label={label}
+                      on={on}
+                      onToggle={() => {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                         set(v => !v);
                       }}
-                      accessibilityRole="switch"
-                      accessibilityState={{ checked: on }}
                       testID={testID}
-                    >
-                      <Text style={[styles.tagText, on && styles.tagTextActive]}>{label}</Text>
-                    </Pressable>
+                    />
                   ))}
                 </View>
 
@@ -528,7 +511,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
                 <View style={styles.saveSection}>
                   <RingKey onPress={handleSave} contentStyle={styles.saveKey} testID="promo-save">
-                    <Text style={styles.saveBtnText}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
+                    <Text style={[styles.saveBtnText, { color: ink.ink }]}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
                   </RingKey>
                 </View>
               </ScrollView>

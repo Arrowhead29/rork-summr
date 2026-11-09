@@ -16,11 +16,11 @@ import PopIn from '@/components/premium/PopIn';
 import Key from '@/components/premium/Key';
 import KeyFace from '@/components/premium/KeyFace';
 import Pressy from '@/components/premium/Pressy';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import SwellPanel from '@/components/premium/SwellPanel';
 import GrowField from '@/components/premium/GrowField';
 import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
-import { ListMotionContext, makeListMotion } from '@/components/premium/listMotion';
+import { ListMotionContext, makeListMotion, useSortMotion } from '@/components/premium/listMotion';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { useTabReturn } from '@/components/premium/useTabReturn';
@@ -677,31 +677,10 @@ export default function BetsScreen() {
   motion.privacyOn.current = privacyMode;
   // The list's width inside its padding: a slip's width, with Sort off.
   const listW = useRef(0);
+  // Sort: the slips' room changes at once; each is drawn as wide as it was and
+  // eases to its new width, and the keys pop out (or shrink away) beside it.
+  useSortMotion(motion, reorderMode, listW);
   const firstMotion = useRef(true);
-  useLayoutEffect(() => {
-    if (firstMotion.current) return;
-    // Sort: the slips' room changes at once; each is drawn as wide as it was and
-    // eases to its new width, and the keys pop out (or shrink away) beside it.
-    const w = listW.current;
-    if (w > ARROWS_W && !motionReduced()) {
-      motion.sortInv.setValue(1 / (reorderMode ? w - ARROWS_W : w));
-      motion.sortD.setValue(reorderMode ? ARROWS_W : -ARROWS_W);
-      Animated.timing(motion.sortD, { toValue: 0, duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
-    }
-    if (motionReduced()) {
-      motion.upKeys.setValue(reorderMode ? 1 : 0);
-      motion.downKeys.setValue(reorderMode ? 1 : 0);
-    } else if (reorderMode) {
-      motion.upKeys.setValue(0);
-      motion.downKeys.setValue(0);
-      springTo(motion.upKeys, 1, 'goo', { useNativeDriver: true, delay: 60 }).start();
-      springTo(motion.downKeys, 1, 'goo', { useNativeDriver: true, delay: 120 }).start();
-    } else {
-      const away = (v: Animated.Value) => Animated.timing(v, { toValue: 0, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true });
-      away(motion.upKeys).start();
-      away(motion.downKeys).start();
-    }
-  }, [reorderMode, motion]);
   useLayoutEffect(() => {
     if (firstMotion.current) return;
     // Amounts: the card and the list rise together into the card's room, the
@@ -747,6 +726,7 @@ export default function BetsScreen() {
   const containerViewRef = useRef<View | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
   const premium = usePremium();
+  const ink = useRingInk();
   const headerHeight = useHeaderOffset();
 
   // A slip moved with Sort lifts and glides past its neighbour; the others make way.
@@ -1868,8 +1848,8 @@ export default function BetsScreen() {
                 sheenDelay={400}
                 testID="share-bets-btn"
               >
-                <Share2 size={16} color="#CBD5E1" />
-                <Text style={styles.shareBarBtnText}>Share {formatNumber(selectedBetIds.size)} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
+                <Share2 size={16} color={ink.soft} />
+                <Text style={[styles.shareBarBtnText, { color: ink.ink }]}>Share {formatNumber(selectedBetIds.size)} Bet{selectedBetIds.size !== 1 ? 's' : ''}</Text>
               </RingKey>
             </View>
           )}

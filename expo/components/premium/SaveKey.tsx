@@ -3,7 +3,8 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { AnimatedText } from '@/components/MonoText';
 import Svg, { Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
+import { useIsDark } from '@/providers/ThemeProvider';
 import Spinner from '@/components/premium/Spinner';
 import { LOOPS_OFF, fadeTo, motionReduced, springTo } from '@/constants/motion';
 
@@ -33,6 +34,9 @@ interface SaveKeyProps {
  * of their own, and the label, spinner and check each have their own values.
  */
 export default forwardRef<SaveKeyHandle, SaveKeyProps>(function SaveKey({ label, onPress, testID }, ref) {
+  const ink = useRingInk();
+  // The check's teal: bright on the dark key, deeper on the light one.
+  const checkInk = useIsDark() ? '#2EE6D9' : '#00948C';
   const [fullW, setFullW] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'busy' | 'done'>('idle');
   // JS-driven: the width (a layout prop) and the bounce on the same wrapper.
@@ -99,12 +103,12 @@ export default forwardRef<SaveKeyHandle, SaveKeyProps>(function SaveKey({ label,
           contentStyle={styles.face}
           sheenDelay={1200}
         >
-          <AnimatedText numberOfLines={1} style={[styles.label, { opacity: labelOn }]}>
+          <AnimatedText numberOfLines={1} style={[styles.label, { color: ink.ink, opacity: labelOn }]}>
             {label}
           </AnimatedText>
           {busy && (
             <Animated.View style={[styles.center, { opacity: spinOn }]} pointerEvents="none" testID={phase === 'busy' ? 'save-key-spinner' : undefined}>
-              <Spinner />
+              <Spinner color={ink.ink} />
             </Animated.View>
           )}
           {phase === 'done' && (
@@ -112,7 +116,7 @@ export default forwardRef<SaveKeyHandle, SaveKeyProps>(function SaveKey({ label,
               <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
                 <AnimatedPath
                   d="M5 12.5l4.5 4.5L19 7.5"
-                  stroke="#2EE6D9"
+                  stroke={checkInk}
                   strokeWidth={2.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -134,6 +138,6 @@ const styles = StyleSheet.create({
   full: { alignSelf: 'stretch' },
   key: { flex: 1 },
   face: { paddingHorizontal: 0 },
-  label: { color: '#F1F5F9', fontSize: 17, fontWeight: '700' },
+  label: { fontSize: 17, fontWeight: '700' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
 });

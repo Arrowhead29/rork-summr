@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
-import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 
 interface PremiumModalProps {
   visible: boolean;
@@ -109,6 +109,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
+  const ink = useRingInk();
   const { updateSettings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -173,7 +174,7 @@ export default function PremiumModal({ visible, onClose }: PremiumModalProps) {
           </View>
 
           <RingKey onPress={() => handlePurchase('monthly')} testID="purchase-monthly" contentStyle={ringKeyFace}>
-            <Text style={styles.primaryBtnText}>Monthly — $4.99/mo</Text>
+            <Text style={[styles.primaryBtnText, { color: ink.ink }]}>Monthly — $4.99/mo</Text>
           </RingKey>
 
           <Pressable

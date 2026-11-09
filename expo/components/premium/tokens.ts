@@ -41,14 +41,16 @@ export interface PremiumTokens {
   /** The pick that's on in a set of keys: pushed in further. */
   pressedIn: string;
   pressedInBg: string;
-  /** A ringed key's face and its drop. */
+  /** A ringed key's face (dark in dark mode, light in light mode), its lit edge, pushed in, and its drop. */
   ringKey: readonly [string, string];
   ringKeyInset: string;
+  ringKeyPressed: string;
   ringShadow: string;
   /** A tinted key (teal Save Leg, orange Cancel): a lit top over the tint. */
   tintEdge: string;
-  /** What text on a dark key reads in. */
+  /** What a ringed key's words read in, and its icons. */
   onKey: string;
+  onKeySoft: string;
 }
 
 const DARK: PremiumTokens = {
@@ -73,9 +75,11 @@ const DARK: PremiumTokens = {
   pressedInBg: '#0A0E1A',
   ringKey: ['#232A46', '#191E35'],
   ringKeyInset: 'inset 0px 1px 0px rgba(255,255,255,0.12), inset 0px -1px 0px rgba(0,0,0,0.35)',
+  ringKeyPressed: 'inset 0px 2px 5px rgba(0,0,0,0.6)',
   ringShadow: '0px 12px 26px rgba(0,0,0,0.45)',
   tintEdge: 'inset 0px 1px 0px rgba(255,255,255,0.10), 0px 1px 0px rgba(0,0,0,0.6), 0px 4px 10px rgba(0,0,0,0.3)',
   onKey: '#F1F5F9',
+  onKeySoft: '#CBD5E1',
 };
 
 const LIGHT: PremiumTokens = {
@@ -98,11 +102,14 @@ const LIGHT: PremiumTokens = {
   wellBg: '#EDF1F6',
   pressedIn: 'inset 0px 2px 4px rgba(15,23,42,0.18), 0px 1px 0px rgba(255,255,255,0.9)',
   pressedInBg: '#E6EBF2',
-  ringKey: ['#232A46', '#191E35'],
-  ringKeyInset: 'inset 0px 1px 0px rgba(255,255,255,0.12), inset 0px -1px 0px rgba(0,0,0,0.35)',
+  // A light key in the ring, as the raised keys are: white, lit along its top.
+  ringKey: ['#FFFFFF', '#EEF2F7'],
+  ringKeyInset: 'inset 0px 1px 0px rgba(255,255,255,0.95), inset 0px -1px 0px rgba(15,23,42,0.06)',
+  ringKeyPressed: 'inset 0px 2px 4px rgba(15,23,42,0.18)',
   ringShadow: '0px 10px 22px rgba(15,23,42,0.22)',
   tintEdge: 'inset 0px 1px 0px rgba(255,255,255,0.7), 0px 1px 0px rgba(15,23,42,0.06), 0px 3px 8px rgba(15,23,42,0.10)',
-  onKey: '#F1F5F9',
+  onKey: '#0F172A',
+  onKeySoft: '#334155',
 };
 
 /** The premium look's surfaces, for the theme in use. */

@@ -1,9 +1,10 @@
-import React from 'react';
-import { Animated } from 'react-native';
+import React, { useLayoutEffect, useRef } from 'react';
+import { Animated, Easing } from 'react-native';
+import { motionReduced, springTo } from '@/constants/motion';
 
 /**
- * What moves every slip in the Bets list at once when a mode changes: hiding
- * amounts, and Sort. It's all driven from here, on the native driver, so
+ * What moves every slip in a list (Bets, Promos) at once when a mode changes:
+ * hiding amounts, and Sort. It's all driven from here, on the native driver, so
  * turning a mode on or off redraws none of the slips; they only follow these
  * values.
  */
@@ -64,4 +65,40 @@ export function makeListMotion(privacyOn: boolean, sortOn: boolean): ListMotion 
     columnStyle,
     sorting: { current: sortOn },
   };
+}
+
+/**
+ * Sort turned on or off: each slip's room changes at once (the list lays its
+ * rows out narrower, or wider again, in the same draw), and each is drawn as
+ * wide as it was and eases to its new width while the keys pop out beside it,
+ * or shrink away. All of it on the native driver, so no slip is redrawn for it.
+ * `width` is a slip's width with Sort off: the list's, inside its padding.
+ */
+export function useSortMotion(motion: ListMotion, on: boolean, width: { current: number }) {
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const w = width.current;
+    if (w > SORT_ROOM && !motionReduced()) {
+      motion.sortInv.setValue(1 / (on ? w - SORT_ROOM : w));
+      motion.sortD.setValue(on ? SORT_ROOM : -SORT_ROOM);
+      Animated.timing(motion.sortD, { toValue: 0, duration: 300, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+    }
+    if (motionReduced()) {
+      motion.upKeys.setValue(on ? 1 : 0);
+      motion.downKeys.setValue(on ? 1 : 0);
+    } else if (on) {
+      motion.upKeys.setValue(0);
+      motion.downKeys.setValue(0);
+      springTo(motion.upKeys, 1, 'goo', { useNativeDriver: true, delay: 60 }).start();
+      springTo(motion.downKeys, 1, 'goo', { useNativeDriver: true, delay: 120 }).start();
+    } else {
+      const away = (v: Animated.Value) => Animated.timing(v, { toValue: 0, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true });
+      away(motion.upKeys).start();
+      away(motion.downKeys).start();
+    }
+  }, [on, motion, width]);
 }

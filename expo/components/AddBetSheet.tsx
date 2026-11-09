@@ -31,7 +31,7 @@ import { parseSlip, alignLegsToHistory, inferLeagues, ParsedSlip } from '@/utils
 import { canScanSlips, pickSlipImages, readSlip, SlipText } from '@/utils/slipScanner';
 import { chooseBook, loadLooks, lookOf, saveLook, SlipLook } from '@/utils/slipLooks';
 import SaveKey, { SaveKeyHandle } from '@/components/premium/SaveKey';
-import RingKey from '@/components/premium/RingKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import Key from '@/components/premium/Key';
 import TintKey from '@/components/premium/TintKey';
 import Pressy from '@/components/premium/Pressy';
@@ -711,6 +711,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   const legBoxes = useRef<Record<string, Box | undefined>>({});
   const { glideOf: legGlideOf, lifted: legsLifted, start: glideLegs } = useGlides('goo');
   const premium = usePremium();
+  const ink = useRingInk();
   const shakeLeg = useCallback((id: string) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setNope(n => ({ id, n: (n?.n ?? 0) + 1 }));
@@ -1393,9 +1394,9 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                       testID="scan-slip-btn"
                     >
                       {scanning
-                        ? <Spinner size={17} color="#CBD5E1" />
-                        : <Import size={17} color="#CBD5E1" />}
-                      <Text style={styles.scanBtnText}>
+                        ? <Spinner size={17} color={ink.soft} />
+                        : <Import size={17} color={ink.soft} />}
+                      <Text style={[styles.scanBtnText, { color: ink.ink }]}>
                         {!scanning ? 'Import Bet Slip(s)' : readProgress ? `Reading ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading slip…'}
                       </Text>
                     </RingKey>

@@ -203,9 +203,12 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center' as const,
       gap: 6,
     },
+    // Picking bets to share: the circle sits in the line it's on without making
+    // it any taller (16 high in a 14 line), so nothing on the slip moves as it shows.
     checkbox: {
       width: 16,
       height: 16,
+      marginVertical: -1,
       borderRadius: 8,
       borderWidth: 1.5,
       borderColor: C.textMuted,

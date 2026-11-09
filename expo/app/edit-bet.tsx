@@ -10,7 +10,7 @@ import { useApp } from '@/providers/AppProvider';
 import { BetResult, ParlayLeg } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, LEAGUE_TO_SPORT } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin } from '@/utils/calculations';
-import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 
 interface BetLeg {
   id: string;
@@ -452,6 +452,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function EditBetScreen() {
+  const ink = useRingInk();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bets, updateBet, settings } = useApp();
   const Colors = useColors();
@@ -918,7 +919,7 @@ export default function EditBetScreen() {
 
           <View style={styles.saveSection}>
             <RingKey onPress={handleSave} testID="save-edit" contentStyle={ringKeyFace}>
-              <Text style={styles.saveBtnText}>Save Changes</Text>
+              <Text style={[styles.saveBtnText, { color: ink.ink }]}>Save Changes</Text>
             </RingKey>
           </View>
         </ScrollView>

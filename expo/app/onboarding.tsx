@@ -9,7 +9,7 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, BUILT_IN_SPORTS, builtInLeaguesForSport } from '@/constants/sports';
-import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 
 const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = BUILT_IN_SPORTS
   .map(sport => ({ sport, leagues: builtInLeaguesForSport(sport) }))
@@ -327,6 +327,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function OnboardingScreen() {
+  const ink = useRingInk();
   const { bypass } = useLocalSearchParams<{ bypass?: string }>();
   // Opened from Settings rather than on first launch, so there is somewhere to
   // go back to and the flow doesn't have to be seen through to the end.
@@ -639,7 +640,7 @@ export default function OnboardingScreen() {
 
       <View style={styles.bottomSection}>
         <RingKey onPress={handleNext} testID="onboarding-next" contentStyle={ringKeyFace}>
-          <Text style={styles.nextBtnText}>{buttonLabel}</Text>
+          <Text style={[styles.nextBtnText, { color: ink.ink }]}>{buttonLabel}</Text>
         </RingKey>
       </View>
     </View>

@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { ArrowDown, ArrowUp } from 'lucide-react-native';
 import Key from '@/components/premium/Key';
@@ -15,6 +15,10 @@ interface ArrowColumnProps {
   onUp: () => void;
   onDown: () => void;
   testIDs: { up: string; down: string };
+  /** Room under the keys: the gap under the slip, so they sit level with it. */
+  bottom?: number;
+  /** Between the two keys. */
+  gap?: number;
 }
 
 /**
@@ -23,25 +27,34 @@ interface ArrowColumnProps {
  * beat behind, riding the slip's edge as it narrows; Sort off, they shrink
  * away past the list's edge. So turning Sort on or off makes nothing new and
  * redraws nothing; it all runs on the native driver (ListMotion). The ends of
- * a day stay off.
+ * a day stay off. On a slip too short for two full keys (a promo), the keys
+ * are as tall as fits, so the pair is no taller than the slip.
  */
-export default React.memo(function ArrowColumn({ upOff, downOff, onUp, onDown, testIDs }: ArrowColumnProps) {
+export default React.memo(function ArrowColumn({ upOff, downOff, onUp, onDown, testIDs, bottom = 8, gap = 6 }: ArrowColumnProps) {
   const C = useColors();
   const motion = useContext(ListMotionContext);
+  const [keyH, setKeyH] = useState(CAP);
   if (!motion) return null;
   const pop = (v: Animated.Value, off: boolean) => ({
     opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0, off ? 0.4 : 1], extrapolate: 'clamp' }),
     transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }],
   });
   return (
-    <Animated.View style={[styles.col, motion.columnStyle]} pointerEvents="box-none">
+    <Animated.View
+      style={[styles.col, { gap, paddingBottom: bottom }, motion.columnStyle]}
+      pointerEvents="box-none"
+      onLayout={e => {
+        const fits = Math.max(20, Math.min(CAP, Math.floor((e.nativeEvent.layout.height - bottom - gap) / 2)));
+        setKeyH(h => (h === fits ? h : fits));
+      }}
+    >
       <Animated.View style={pop(motion.upKeys, upOff)}>
-        <Key width={CAP} radius={9} hit={34} dim={1} disabled={upOff} onPress={onUp} accessibilityLabel="Move up" testID={testIDs.up}>
+        <Key width={CAP} height={keyH} radius={9} hit={keyH} hitSlop={4} dim={1} disabled={upOff} onPress={onUp} accessibilityLabel="Move up" testID={testIDs.up}>
           <ArrowUp size={18} color={upOff ? C.textMuted : C.gradientTeal} strokeWidth={2.5} />
         </Key>
       </Animated.View>
       <Animated.View style={pop(motion.downKeys, downOff)}>
-        <Key width={CAP} radius={9} hit={34} dim={1} disabled={downOff} onPress={onDown} accessibilityLabel="Move down" testID={testIDs.down}>
+        <Key width={CAP} height={keyH} radius={9} hit={keyH} hitSlop={4} dim={1} disabled={downOff} onPress={onDown} accessibilityLabel="Move down" testID={testIDs.down}>
           <ArrowDown size={18} color={downOff ? C.textMuted : C.gradientTeal} strokeWidth={2.5} />
         </Key>
       </Animated.View>
@@ -58,7 +71,5 @@ const styles = StyleSheet.create({
     width: ARROWS_W,
     alignItems: 'flex-end',
     justifyContent: 'center',
-    gap: 6,
-    paddingBottom: 8,
   },
 });

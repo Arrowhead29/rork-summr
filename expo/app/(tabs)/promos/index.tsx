@@ -1,9 +1,7 @@
-import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import type { ListRenderItemInfo } from 'react-native';
+import React, { useState, useRef, useCallback, useMemo, useEffect, useContext } from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
   ScrollView,
   Animated,
   Image,
@@ -14,7 +12,7 @@ import { Text } from '@/components/MonoText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
-import { Tag, ChevronDown, ChevronUp, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BookmarkMinus, BookmarkPlus, Trash2 } from 'lucide-react-native';
+import { Tag, ChevronDown, ChevronUp, SlidersHorizontal, ArrowUpDown, BookmarkMinus, BookmarkPlus, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -26,6 +24,10 @@ import SwipeActions, { SwipeAction } from '@/components/SwipeActions';
 import UndoToast from '@/components/UndoToast';
 import { formatFigure, formatNumber } from '@/utils/calculations';
 import { insertPromo, isSavedPromo, promoLabel } from '@/utils/promos';
+import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
+import { ListMotionContext, makeListMotion, useSortMotion } from '@/components/premium/listMotion';
+import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
+import { motionReduced } from '@/constants/motion';
 
 /** Whole dollars stay whole ($25); anything with cents shows both places ($12.80, never $12.8). */
 function formatCurrency(value: number): string {
@@ -49,13 +51,16 @@ interface PromoCardProps {
   onPress: (promo: Promo) => void;
   /** Press and hold: reorder mode on, or off again. */
   onLongPress: () => void;
-  reorderMode?: boolean;
   isNew?: boolean;
   staggerDelay?: number;
+  /** In Sort: its details keep to the lines they took, so the card stays as tall as it was. */
+  sorting?: boolean;
 }
 
-function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = false, staggerDelay = 0 }: PromoCardProps) {
+function PromoCard({ promo, onPress, onLongPress, isNew = false, staggerDelay = 0, sorting = false }: PromoCardProps) {
   const Colors = useColors();
+  // Whether the list is in Sort, read as the card's tapped: a tap in Sort does nothing.
+  const motion = useContext(ListMotionContext);
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -95,8 +100,9 @@ function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = f
     Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
 
-  /** A release more than TAP_SLOP from the touch was a scroll, not a tap. */
+  /** A release more than TAP_SLOP from the touch was a scroll, not a tap. In Sort, a tap does nothing. */
   const handlePress = useCallback((e: GestureResponderEvent) => {
+    if (motion?.sorting.current) return;
     const origin = pressOriginRef.current;
     pressOriginRef.current = null;
     const { pageX, pageY } = e.nativeEvent;
@@ -104,12 +110,13 @@ function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = f
       if (Math.hypot(pageX - origin.x, pageY - origin.y) > TAP_SLOP) return;
     }
     onPress(promo);
-  }, [onPress, promo]);
+  }, [onPress, promo, motion]);
 
   const handlePressOut = useCallback(() => {
     Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, tension: 300, friction: 20 }).start();
   }, [scaleAnim]);
 
+  const [metaLines, setMetaLines] = useState(2);
   const metaParts: string[] = [];
   if (promo.leagues.length > 0) metaParts.push(promo.leagues.join(', '));
   if (promo.percentage > 0) metaParts.push(`${formatFigure(promo.percentage)}%`);
@@ -130,7 +137,7 @@ function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = f
         style={styles.promoCard}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        onPress={reorderMode ? undefined : handlePress}
+        onPress={handlePress}
         onLongPress={onLongPress}
         delayLongPress={500}
         testID={`promo-card-${promo.id}`}
@@ -152,12 +159,98 @@ function PromoCard({ promo, onPress, onLongPress, reorderMode = false, isNew = f
           {promo.maxBet > 0 && <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>}
         </View>
         {metaParts.length > 0 && (
-          <Text style={styles.promoMetaLine} numberOfLines={2}>{metaParts.join('  ·  ')}</Text>
+          // Narrower in Sort, the details would wrap onto another line and the card
+          // would grow, shoving the list down as Sort comes on. Instead they keep the
+          // lines they had, cut short as a slip's are on Bets.
+          <Text
+            style={styles.promoMetaLine}
+            numberOfLines={sorting ? metaLines : 2}
+            onTextLayout={sorting ? undefined : e => setMetaLines(Math.min(2, Math.max(1, e.nativeEvent.lines.length)))}
+            testID={`promo-meta-${promo.id}`}
+          >
+            {metaParts.join('  ·  ')}
+          </Text>
         )}
       </Pressable>
     </Animated.View>
   );
 }
+
+/**
+ * One promo in the list, with Sort's keys beside it (none for a saved one,
+ * which keeps its place). Turning Sort on or off, the list's room changes
+ * once and every card narrows (or widens) on the native driver, as on Bets,
+ * keeping its height; the keys pop out natively. A moved promo glides to its
+ * new place. Memoized, so a move redraws only the rows it changes.
+ */
+const PromoRow = React.memo(function PromoRow({
+  promo, index, isSaved, showSavedHeader, savedCount, isFirst, isLast, isNew, staggerDelay, sorting,
+  onPress, onLongPress, onMove, onSwipe, swipeRight, swipeLeft, glide, lifted, onBox, styles,
+}: {
+  promo: Promo;
+  /** Its place among the promos that can be moved. */
+  index: number;
+  isSaved: boolean;
+  /** The first saved promo carries the divider above it. */
+  showSavedHeader: boolean;
+  savedCount: number;
+  isFirst: boolean;
+  isLast: boolean;
+  isNew: boolean;
+  staggerDelay: number;
+  /** Sort's on: the card keeps its height (its details are cut short rather than wrapped). */
+  sorting: boolean;
+  onPress: (promo: Promo) => void;
+  onLongPress: () => void;
+  onMove: (index: number, direction: -1 | 1) => void;
+  onSwipe: (promo: Promo, action: PromoSwipe) => void;
+  swipeRight: SwipeAction;
+  swipeLeft: SwipeAction;
+  glide?: Glide;
+  lifted: boolean;
+  onBox: (id: string, box: Box) => void;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  const motion = useContext(ListMotionContext);
+  const onAction = useCallback((key: string) => onSwipe(promo, key as PromoSwipe), [onSwipe, promo]);
+  const onUp = useCallback(() => onMove(index, -1), [onMove, index]);
+  const onDown = useCallback(() => onMove(index, 1), [onMove, index]);
+  const arrowIDs = useMemo(() => ({ up: `promo-move-up-${promo.id}`, down: `promo-move-down-${promo.id}` }), [promo.id]);
+  return (
+    <GlideView
+      glide={glide}
+      lifted={lifted}
+      onLayout={e => onBox(promo.id, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
+    >
+      {showSavedHeader && (
+        <View style={styles.savedHeader} testID="promo-saved-header">
+          <Text style={styles.savedHeaderText}>Saved for later · {formatNumber(savedCount)}</Text>
+        </View>
+      )}
+      <View style={styles.promoRowInner}>
+        {/* Sort: the card makes room for its keys, laid out at once and drawn
+            narrowing from where it was (ListMotion), its left edge put. */}
+        <Animated.View style={[styles.promoCardWrap, motion?.slipStyle]}>
+          <SwipeActions
+            enabled
+            blocked={motion?.sorting}
+            right={swipeRight}
+            left={swipeLeft}
+            onAction={onAction}
+            radius={14}
+            testID={`promo-swipe-${promo.id}`}
+          >
+            <PromoCard promo={promo} onPress={onPress} onLongPress={onLongPress} isNew={isNew} staggerDelay={staggerDelay} sorting={sorting} />
+          </SwipeActions>
+        </Animated.View>
+        {/* Sort's up and down keys pop out beside it, as tall as the card allows; the ends stay off. */}
+        {!isSaved && (
+          <ArrowColumn upOff={isFirst} downOff={isLast} onUp={onUp} onDown={onDown} testIDs={arrowIDs} bottom={0} gap={4} />
+        )}
+      </View>
+    </GlideView>
+  );
+});
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -230,37 +323,21 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     filterTextActive: {
       color: C.gradientTeal,
     },
+    rows: {
+      gap: 12,
+    },
+    // Room for Sort's keys, always, as on Bets: while Sort's off the rows are
+    // that much wider (rowsWide) and the keys sit past the list's clipped edge.
+    rowsWide: {
+      marginRight: -ARROWS_W,
+    },
     promoRowInner: {
       flexDirection: 'row',
       alignItems: 'center',
     },
     promoCardWrap: {
       flex: 1,
-    },
-    // As tall as the card beside it, split between the two arrows, so a row is
-    // the same height with the arrows up as without them.
-    arrowCol: {
-      alignSelf: 'stretch' as const,
-      gap: 4,
-      paddingLeft: 8,
-      paddingRight: 2,
-    },
-    arrowBtn: {
-      flex: 1,
-      width: 34,
-      borderRadius: 9,
-      alignItems: 'center' as const,
-      justifyContent: 'center' as const,
-      backgroundColor: C.card,
-      ...(isDark ? DarkShadows.subtle : Shadows.subtle),
-    },
-    arrowBtnDisabled: {
-      opacity: 0.4,
-    },
-    // Exactly as wide as the arrow column (8 + 34 + 2), so a saved promo lines
-    // up with the ones above it while they're being reordered.
-    arrowColSpacer: {
-      width: 44,
+      marginRight: ARROWS_W,
     },
     savedHeader: {
       flexDirection: 'row',
@@ -403,7 +480,36 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function PromosScreen() {
-  const { promos, settings, deletePromo, updatePromo, reorderPromos } = useApp();
+  const { promos: storedPromos, settings, deletePromo, updatePromo, reorderPromos } = useApp();
+  // A move with Sort shows at once and is saved a moment later, once its glide
+  // is under way, as on Bets: saving redraws everything that reads the promos,
+  // and the glide shouldn't wait on that. Until then they're drawn in the new order.
+  const [movedOrder, setMovedOrder] = useState<string[] | null>(null);
+  const promos = useMemo(() => {
+    if (!movedOrder) return storedPromos;
+    const byId = new Map(storedPromos.map(p => [p.id, p]));
+    const placed = new Set(movedOrder);
+    const ordered = movedOrder.map(id => byId.get(id)).filter((p): p is Promo => !!p);
+    // Anything added meanwhile keeps its place at the top.
+    return [...storedPromos.filter(p => !placed.has(p.id)), ...ordered];
+  }, [storedPromos, movedOrder]);
+  const latestPromos = useRef(promos);
+  latestPromos.current = promos;
+  const moved = useRef(movedOrder);
+  moved.current = movedOrder;
+  const saveMoveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveMoves = useCallback(() => {
+    if (saveMoveTimer.current) clearTimeout(saveMoveTimer.current);
+    saveMoveTimer.current = null;
+    if (moved.current) reorderPromos(latestPromos.current);
+    setMovedOrder(null);
+  }, [reorderPromos]);
+  useEffect(() => () => {
+    if (saveMoveTimer.current) {
+      clearTimeout(saveMoveTimer.current);
+      reorderPromos(latestPromos.current);
+    }
+  }, [reorderPromos]);
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
@@ -418,6 +524,18 @@ export default function PromosScreen() {
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportFilter, setSportFilter] = useState<string>('all');
   const [reorderMode, setReorderMode] = useState(false);
+
+  // What every card follows when Sort turns on or off (see ListMotion), as on Bets.
+  const [motion] = useState(() => makeListMotion(false, reorderMode));
+  motion.sorting.current = reorderMode;
+  // A card's width with Sort off: the list's, inside its padding.
+  const listW = useRef(0);
+  useSortMotion(motion, reorderMode, listW);
+
+  // A promo moved with Sort lifts and glides past its neighbour; the others make way.
+  const { glideOf, lifted, start: glideRows } = useGlides('spring');
+  const rowBoxes = useRef<Record<string, Box | undefined>>({});
+  const onRowBox = useCallback((id: string, box: Box) => { rowBoxes.current[id] = box; }, []);
 
   const bounceAnim = useRef(new Animated.Value(0)).current;
 
@@ -526,14 +644,16 @@ export default function PromosScreen() {
   // The last one swiped, for a few seconds, so a slip of the thumb can be taken back.
   const [lastSwiped, setLastSwiped] = useState<{ promo: Promo; index: number; action: PromoSwipe; at: number } | null>(null);
 
+  // Steady from draw to draw (the list is read when it's called), so a swipe
+  // or a move doesn't redraw every row.
   const handlePromoSwipe = useCallback((promo: Promo, action: PromoSwipe) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const index = promos.findIndex(p => p.id === promo.id);
+    const index = latestPromos.current.findIndex(p => p.id === promo.id);
     if (action === 'clear') deletePromo(promo.id);
     // Saved or not from here on; a promo once marked used is just one or the other now.
     else updatePromo(promo.id, { saved: action === 'save', used: undefined });
     setLastSwiped({ promo, index, action, at: Date.now() });
-  }, [promos, deletePromo, updatePromo]);
+  }, [deletePromo, updatePromo]);
 
   useEffect(() => {
     if (!lastSwiped) return;
@@ -574,8 +694,11 @@ export default function PromosScreen() {
     positions.forEach((pos, i) => {
       next[pos] = newActive[i];
     });
-    reorderPromos(next);
-  }, [promos, reorderPromos]);
+    // Drawn in the new order now; saved once the glide's going.
+    setMovedOrder(next.map(p => p.id));
+    if (saveMoveTimer.current) clearTimeout(saveMoveTimer.current);
+    saveMoveTimer.current = setTimeout(saveMoves, 450);
+  }, [promos, saveMoves]);
 
   const activePromosRef = useRef<Promo[]>(activePromos);
   const reorderActiveRef = useRef(reorderActive);
@@ -589,21 +712,25 @@ export default function PromosScreen() {
     if (toIdx < 0 || toIdx >= active.length) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const next = [...active];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
+    const [movedPromo] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, movedPromo);
+    // Drawn where they were, in the same update as the new order, then gliding home.
+    if (!motionReduced()) glideRows(flipOffsets(active.map(p => p.id), next.map(p => p.id), rowBoxes.current), movedPromo.id);
     reorderActiveRef.current(next);
-  }, []);
+  }, [glideRows]);
 
   const toggleReorderMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (saveMoveTimer.current) saveMoves();
     setReorderMode(prev => !prev);
-  }, []);
+  }, [saveMoves]);
 
   // Press and hold a promo, as on Bets: reorder mode on, or off again.
   const handlePromoLongPress = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (saveMoveTimer.current) saveMoves();
     setReorderMode(prev => !prev);
-  }, []);
+  }, [saveMoves]);
 
   const pickFilter = useCallback((set: (v: string) => void, value: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -717,83 +844,57 @@ export default function PromosScreen() {
             </View>
           </View>
         ) : (
-          <FlatList
-            // Not sorted: the array is already newest-first (a new promo goes on
-            // the front), and leaving it alone is what lets the arrows stick.
-            data={listData}
-            keyExtractor={item => item.id}
-            ListHeaderComponent={listHeader}
-            ListEmptyComponent={(
+          <ScrollView
+            contentContainerStyle={styles.listContent}
+            onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
+            showsVerticalScrollIndicator={false}
+          >
+            {listHeader}
+            {listData.length === 0 ? (
               <View style={styles.filteredEmptyState}>
                 <Tag size={36} color={Colors.textMuted} />
                 <Text style={styles.filteredEmptyTitle}>No promos match</Text>
                 <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
               </View>
-            )}
-            renderItem={({ item, index }: ListRenderItemInfo<Promo>) => {
-              const isSaved = isSavedPromo(item);
-              // The saved promos are appended after the active ones, so the
-              // first of them is the one that carries the divider.
-              const showSavedHeader = isSaved && index === activePromos.length;
-              const isFirst = index === 0;
-              const isLast = index === activePromos.length - 1;
-              return (
-                <View>
-                  {showSavedHeader && (
-                    <View style={styles.savedHeader} testID="promo-saved-header">
-                      <Text style={styles.savedHeaderText}>Saved for later · {formatNumber(savedPromos.length)}</Text>
-                    </View>
-                  )}
-                  <View style={styles.promoRowInner}>
-                    <View style={styles.promoCardWrap}>
-                      <SwipeActions
-                        enabled={!reorderMode}
-                        right={isSaved ? swipeUnsave : swipeSave}
-                        left={swipeClear}
-                        onAction={key => handlePromoSwipe(item, key as PromoSwipe)}
-                        radius={14}
-                        testID={`promo-swipe-${item.id}`}
-                      >
-                        <PromoCard
-                          promo={item}
-                          onPress={handleEditPromo}
-                          onLongPress={handlePromoLongPress}
-                          reorderMode={reorderMode}
-                          isNew={newPromoId === item.id}
-                          staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
-                        />
-                      </SwipeActions>
-                    </View>
-                    {reorderMode && isSaved && <View style={styles.arrowColSpacer} />}
-                    {reorderMode && !isSaved && (
-                      <View style={styles.arrowCol}>
-                        <Pressable
-                          style={[styles.arrowBtn, isFirst && styles.arrowBtnDisabled]}
-                          onPress={() => movePromo(index, -1)}
-                          disabled={isFirst}
-                          hitSlop={4}
-                          testID={`promo-move-up-${item.id}`}
-                        >
-                          <ArrowUp size={16} color={isFirst ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                        </Pressable>
-                        <Pressable
-                          style={[styles.arrowBtn, isLast && styles.arrowBtnDisabled]}
-                          onPress={() => movePromo(index, 1)}
-                          disabled={isLast}
-                          hitSlop={4}
-                          testID={`promo-move-down-${item.id}`}
-                        >
-                          <ArrowDown size={16} color={isLast ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                        </Pressable>
-                      </View>
-                    )}
-                  </View>
+            ) : (
+              <ListMotionContext.Provider value={motion}>
+                {/* Not sorted: the array is already newest-first (a new promo goes
+                    on the front), and leaving it alone is what lets the moves stick. */}
+                <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
+                  {listData.map((item, index) => {
+                    const isSaved = isSavedPromo(item);
+                    return (
+                      <PromoRow
+                        key={item.id}
+                        promo={item}
+                        index={index}
+                        isSaved={isSaved}
+                        // The saved promos come after the active ones, so the
+                        // first of them is the one that carries the divider.
+                        showSavedHeader={isSaved && index === activePromos.length}
+                        savedCount={savedPromos.length}
+                        isFirst={index === 0}
+                        isLast={index === activePromos.length - 1}
+                        isNew={newPromoId === item.id}
+                        staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
+                        sorting={reorderMode}
+                        onPress={handleEditPromo}
+                        onLongPress={handlePromoLongPress}
+                        onMove={movePromo}
+                        onSwipe={handlePromoSwipe}
+                        swipeRight={isSaved ? swipeUnsave : swipeSave}
+                        swipeLeft={swipeClear}
+                        glide={isSaved ? undefined : glideOf(item.id)}
+                        lifted={!!lifted[item.id]}
+                        onBox={onRowBox}
+                        styles={styles}
+                      />
+                    );
+                  })}
                 </View>
-              );
-            }}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
+              </ListMotionContext.Provider>
+            )}
+          </ScrollView>
         )}
       </SafeAreaView>
 

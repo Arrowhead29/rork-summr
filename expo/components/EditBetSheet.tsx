@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { springTo } from '@/constants/motion';
-import RingKey, { ringKeyFace } from '@/components/premium/RingKey';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
@@ -461,6 +461,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
+  const ink = useRingInk();
   const { bets, updateBet, settings } = useApp();
   // Notes on bets already saved, to pick from rather than type again.
   const noteChoices = useMemo(() => knownNotes(bets), [bets]);
@@ -1035,7 +1036,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
                 <View style={styles.saveSection}>
                   <RingKey onPress={handleSave} testID="save-edit-bet" contentStyle={ringKeyFace}>
-                    <Text style={styles.saveBtnText}>Save Changes</Text>
+                    <Text style={[styles.saveBtnText, { color: ink.ink }]}>Save Changes</Text>
                   </RingKey>
                 </View>
               </ScrollView>

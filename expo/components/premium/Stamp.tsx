@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleProp, StyleSheet, ViewStyle } from 'react-native';
+import { Animated, Easing, Image, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { motionReduced } from '@/constants/motion';
 import type { BetResult } from '@/types/bet';
@@ -100,11 +100,20 @@ export default function Stamp({ label, color, size = 'md', delay = 0, playKey, p
       ]}
     >
       <Text style={{ color, fontSize: s.font, lineHeight: s.line, fontWeight: '800', letterSpacing: s.spacing }}>{label}</Text>
-      {paper && <Image source={WEAR} resizeMode="stretch" style={[StyleSheet.absoluteFill, { tintColor: paper, margin: -s.border }]} />}
+      {/* The wear, over the stamp and nothing else. The image is drawn at its
+          own size, which is bigger than any stamp, so it's cut to the stamp's
+          edge: left as it was, it spilled over whatever sat beside the stamp,
+          a slip's note tag among them. */}
+      {paper && (
+        <View pointerEvents="none" style={[styles.wear, { margin: -s.border, borderRadius: s.radius }]}>
+          <Image source={WEAR} style={{ tintColor: paper }} />
+        </View>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   stamp: { alignSelf: 'flex-start' },
+  wear: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
 });
