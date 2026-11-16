@@ -332,7 +332,9 @@ export default function SettingsScreen() {
   const isUnits = settings.trackingMode === 'units';
   const currentAnimation = settings.animationStyle ?? DEFAULT_ANIMATION;
   // An iPhone SE: the three Animation keys draw a little narrower, to leave their name its room.
-  const narrow = useWindowDimensions().width < 390;
+  // The Animation keys go narrower on a small phone, or with Larger Text making the words wider.
+  const { width: screenW, fontScale } = useWindowDimensions();
+  const narrow = screenW < 390 || fontScale > 1.05;
   const premium = usePremium();
   const unitOpen = useRef(new Animated.Value(isUnits ? 1 : 0)).current;
   const [unitRowH, setUnitRowH] = useState(66);
@@ -609,7 +611,8 @@ export default function SettingsScreen() {
               <Pop trigger={currentAnimation} kind="boing">
                 <Waves size={18} color={Colors.gradientTeal} />
               </Pop>
-              <Text style={styles.menuText}>Animation</Text>
+              {/* With Larger Text on there's little room beside the keys: it shrinks a touch rather than breaking mid-word. */}
+              <Text style={styles.menuText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Animation</Text>
             </View>
             <SegmentKeys
               width={narrow ? 56 : 62}

@@ -173,3 +173,100 @@ test('Scan Slip from the home screen: Add Bet opens straight onto the screenshot
   expect(picker).toHaveBeenCalledTimes(1);
   view.unmount();
 }, 60000);
+
+test('Open Bets First is on for a fresh install', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem('@summr_settings', JSON.stringify({ onboardingComplete: true }));
+  const { DEFAULT_SETTINGS } = require('@/types/bet');
+  expect(DEFAULT_SETTINGS.openBetsFirst).toBe(true);
+});
+
+test('Add Bet: closed and opened again, nothing is marked missing', async () => {
+  await seed([]);
+  const AddBetSheet = require('@/components/AddBetSheet').default as React.ComponentType<{ visible: boolean; onClose: () => void }>;
+  const view = show(<AddBetSheet visible onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByTestId('save-bet')).toBeTruthy());
+  await press('save-bet');
+  expect(screen.getByTestId('add-bet-needed')).toBeTruthy();
+  view.rerender(
+    <QueryClientProvider client={new QueryClient()}>
+      <AppProvider><ThemeProvider><AddBetSheet visible={false} onClose={jest.fn()} /></ThemeProvider></AppProvider>
+    </QueryClientProvider>,
+  );
+  view.unmount();
+  const again = show(<AddBetSheet visible onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByTestId('save-bet')).toBeTruthy());
+  expect(screen.queryByTestId('add-bet-needed')).toBeNull();
+  await wait(400);
+  again.unmount();
+}, 60000);
+
+test('the forms hide their save key while the keyboard is up, and bring it back after', async () => {
+  const { Keyboard } = require('react-native');
+  const listeners: Record<string, (() => void)[]> = {};
+  const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation((...args: unknown[]) => {
+    const [name, fn] = args as [string, () => void];
+    (listeners[name] ??= []).push(fn);
+    return { remove: () => {} } as never;
+  });
+  await seed([]);
+  const AddBetSheet = require('@/components/AddBetSheet').default as React.ComponentType<{ visible: boolean; onClose: () => void }>;
+  const view = show(<AddBetSheet visible onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByTestId('save-bet')).toBeTruthy());
+  // Hidden (display: none) things aren't found: the key's there only while the keyboard's down.
+  const dockShown = () => screen.queryByTestId('save-bet') !== null;
+  expect(dockShown()).toBe(true);
+  await act(async () => { (listeners.keyboardWillShow ?? []).forEach(f => f()); });
+  expect(dockShown()).toBe(false);
+  await act(async () => { (listeners.keyboardWillHide ?? []).forEach(f => f()); });
+  expect(dockShown()).toBe(true);
+  spy.mockRestore();
+  await wait(400);
+  view.unmount();
+}, 60000);
+
+test('the Rafters: its own back key goes back, and its eye turns Privacy Mode on and off', async () => {
+  const { router } = require('expo-router');
+  await seed([bet('w1', { status: 'win', profit: 50, odds: '+400', amount: 12.5, toWin: 50 })]);
+  // The screen's header keys, drawn as the header would draw them.
+  const Stack = require('expo-router').Stack;
+  const keys: React.ReactNode[] = [];
+  Stack.Screen = ({ options }: { options: { headerLeft?: () => React.ReactNode; headerRight?: () => React.ReactNode } }) => {
+    keys.length = 0;
+    if (options.headerLeft) keys.push(<React.Fragment key="l">{options.headerLeft()}</React.Fragment>);
+    if (options.headerRight) keys.push(<React.Fragment key="r">{options.headerRight()}</React.Fragment>);
+    return <>{keys}</>;
+  };
+  const Rafters = require('@/app/rafters').default as React.ComponentType;
+  const view = show(<Rafters />);
+  await waitFor(() => expect(screen.getByTestId('bet-card-w1')).toBeTruthy());
+  await press('rafters-back');
+  expect(router.back).toHaveBeenCalled();
+  expect(within(screen.getByTestId('rafters-plaque-1')).getByText(/won \$50/)).toBeTruthy();
+  await press('rafters-privacy');
+  await waitFor(() => expect(screen.getByTestId('rafters-privacy').props.accessibilityState).toMatchObject({ checked: true }));
+  expect(within(screen.getByTestId('rafters-plaque-1')).queryByText(/\$/)).toBeNull();
+  await press('rafters-privacy');
+  await waitFor(() => expect(screen.getByTestId('rafters-privacy').props.accessibilityState).toMatchObject({ checked: false }));
+  await wait(400);
+  view.unmount();
+}, 60000);
+
+test('opening the app after onboarding never passes through it, even for a moment', async () => {
+  const { router } = require('expo-router');
+  (router.replace as jest.Mock).mockClear();
+  await seed([bet('b1')]);
+  const Dashboard = require('@/app/(tabs)/(dashboard)/index').default as React.ComponentType;
+  const view = show(<Dashboard />);
+  await waitFor(() => expect(screen.getByTestId('dashboard-net')).toBeTruthy());
+  await wait(600);
+  expect(router.replace).not.toHaveBeenCalledWith('/onboarding');
+  view.unmount();
+
+  // A fresh install still goes there.
+  await AsyncStorage.clear();
+  const fresh = show(<Dashboard />);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/onboarding'));
+  await wait(300);
+  fresh.unmount();
+}, 60000);

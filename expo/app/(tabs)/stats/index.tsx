@@ -907,6 +907,8 @@ export default function StatsScreen() {
             width={rowW}
             closedWidth={pillW}
             closedHeight={TOGGLE_H}
+            // The key's the only thing in its row, so it sits at the very top of it.
+            top={0}
             testID="stats-filters-panel"
             header={(
               <Pressable

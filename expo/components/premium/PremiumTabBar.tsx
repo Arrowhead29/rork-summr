@@ -169,7 +169,8 @@ function TabKey({ label, focused, color, icon, testID, onPress, onLongPress }: T
       >
         {icon}
       </Animated.View>
-      <Text style={[styles.label, { color }]} numberOfLines={1}>{label}</Text>
+      {/* A fixed size, as iOS's own tab bars keep theirs whatever the Larger Text setting: there's no room to grow. */}
+      <Text style={[styles.label, { color }]} numberOfLines={1} maxFontSizeMultiplier={1}>{label}</Text>
     </Pressable>
   );
 }

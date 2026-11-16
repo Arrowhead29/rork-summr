@@ -28,6 +28,7 @@ import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { RingToggle } from '@/components/FreeStake';
 import Key from '@/components/premium/Key';
 import { WellButton, WellInput } from '@/components/premium/Well';
+import useKeyboardUp from '@/components/premium/useKeyboardUp';
 
 /** The raised keys in the header, as on a bet's detail. */
 const CAP = { width: 36, radius: 10 } as const;
@@ -106,6 +107,11 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
       paddingBottom: 18,
     },
     // Save stays in reach under the form, as it does on Add Bet.
+    // Out of the way while the keyboard's up, where it would sit right under the
+    // form's own keys (Save Leg); back as the keyboard goes.
+    dockAway: {
+      display: 'none',
+    },
     saveDock: {
       paddingHorizontal: 20,
       paddingTop: 12,
@@ -370,6 +376,11 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
   // Saved without a sportsbook: it's marked on its field and named over the key, until one's picked.
   const [asked, setAsked] = useState(false);
+  // Opened again, nothing's marked missing until Save is tried again.
+  useEffect(() => {
+    if (visible) setAsked(false);
+  }, [visible]);
+  const keyboardUp = useKeyboardUp();
   const needBook = useCallback(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setAsked(true);
@@ -470,6 +481,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
               >
 
@@ -515,7 +527,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                 <WellInput wellStyle={styles.fieldGap} style={[styles.input, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" testID="promo-details" />
               </ScrollView>
 
-              <View style={styles.saveDock}>
+              <View style={[styles.saveDock, keyboardUp && styles.dockAway]}>
                 {asked && !sportsbook && (
                   <Text style={styles.stillNeeded} testID="promo-needed">Still needed: a sportsbook.</Text>
                 )}

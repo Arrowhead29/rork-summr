@@ -394,16 +394,12 @@ function ShareSlip({ bet, privacyMode, money }: { bet: Bet; privacyMode: boolean
               <Text style={[slip.odds, { color: P.oddsInk }]}>{formatOdds(bet.odds)}</Text>
               <Fold folded={privacyMode}><Text style={[slip.odds, { color: P.oddsInk }]}>)</Text></Fold>
             </View>
-            {/* To the right of the stake; under it, on a line of their own, when there's no room beside it. */}
-            {notes.length > 0 && (
-              <View style={slip.notes}>
-                {notes.map(n => (
-                  <View key={n} style={[slip.badge, slip.noteBadge]}>
-                    <Text style={slip.badgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
-                  </View>
-                ))}
+            <View style={{ flex: 1 }} />
+            {notes.map(n => (
+              <View key={n} style={[slip.badge, slip.noteBadge]}>
+                <Text style={slip.badgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
               </View>
-            )}
+            ))}
           </View>
           {/* Settled, it's stamped with its result once the slip has dropped in. */}
           {bet.status !== 'pending' && (
@@ -453,8 +449,7 @@ const slip = StyleSheet.create({
   tagline: { marginTop: 6, fontSize: 9, lineHeight: 11, letterSpacing: 2, ...receipt(600) },
   rule: { height: 0, marginTop: 14, marginBottom: 12, borderTopWidth: 1, borderStyle: 'dashed' },
   info: { fontSize: 11.5, lineHeight: 15, ...receipt(500) },
-  stakeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 6, minHeight: 17, marginTop: 8 },
-  notes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, marginLeft: 'auto', maxWidth: '100%' },
+  stakeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 17, marginTop: 8 },
   stakeLine: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   stake: { fontSize: 13, lineHeight: 17, marginRight: 8, ...receipt(500) },
   odds: { fontSize: 13, lineHeight: 17, ...receipt(700) },

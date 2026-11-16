@@ -4,6 +4,7 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
+  useWindowDimensions,
   Image,
   Pressable,
   GestureResponderEvent,
@@ -27,7 +28,7 @@ import { insertPromo, isSavedPromo, promoLabel } from '@/utils/promos';
 import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
 import { ListMotionContext, makeListMotion, useSortMotion } from '@/components/premium/listMotion';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
-import { motionReduced } from '@/constants/motion';
+import { fadeTo, motionReduced } from '@/constants/motion';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import Pressy from '@/components/premium/Pressy';
 import Key from '@/components/premium/Key';
@@ -269,7 +270,29 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     listContent: {
       padding: 16,
+      paddingTop: 12,
       gap: 12,
+    },
+    // Where the toolbar's pinned, over the top of the list.
+    toolbarDock: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      zIndex: 1,
+    },
+    // While the filter panel's out it lies over the promos.
+    toolbarDockOver: {
+      zIndex: 5,
+    },
+    scrollWell: {
+      flex: 1,
+    },
+    edgeShadow: {
+      position: 'absolute',
+      left: 16,
+      right: 16,
+      top: 0,
+      height: 18,
+      boxShadow: 'inset 0px 14px 12px -10px rgba(0,0,0,0.55)',
     },
     toolbarRow: {
       flexDirection: 'row',
@@ -544,9 +567,19 @@ export default function PromosScreen() {
   const headerHeight = useHeaderOffset();
   // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
   const [rowW, setRowW] = useState(0);
+  const screenW = useWindowDimensions().width;
   const [pillW, setPillW] = useState(104);
   // A tap on the Promos tab while it's showing: back to the top.
   const scrollRef = useRef<ScrollView>(null);
+  // A shade along the list's top edge once it's scrolled under the pinned toolbar, as on Bets.
+  const edge = useRef(new Animated.Value(0)).current;
+  const edgeOn = useRef(false);
+  const showEdge = useCallback((y: number) => {
+    const on = y > 1;
+    if (on === edgeOn.current) return;
+    edgeOn.current = on;
+    fadeTo(edge, on ? 1 : 0, 180).start();
+  }, [edge]);
   useTabTop(scrollRef);
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
@@ -846,7 +879,8 @@ export default function PromosScreen() {
       <SwellPanel
         open={filtersExpanded}
         onClose={() => setFiltersExpanded(false)}
-        width={rowW}
+        // The row's measured width, or until it's measured, the screen less its margins (which is what it is).
+        width={rowW || screenW - 32}
         closedWidth={pillW}
         closedHeight={TOGGLE_H}
         testID="promo-filters-panel"
@@ -910,13 +944,20 @@ export default function PromosScreen() {
             </View>
           </View>
         ) : (
+          <>
+          {/* Filters and sort stay at the top; the promos scroll under them. */}
+          <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
+            {listHeader}
+          </View>
+          <View style={styles.scrollWell}>
           <ScrollView
             ref={scrollRef}
             contentContainerStyle={styles.listContent}
             onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
+            onScroll={e => showEdge(e.nativeEvent.contentOffset.y)}
+            scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >
-            {listHeader}
             {listData.length === 0 ? (
               <View style={styles.filteredEmptyState}>
                 <Tag size={36} color={Colors.textMuted} />
@@ -962,6 +1003,9 @@ export default function PromosScreen() {
               </ListMotionContext.Provider>
             )}
           </ScrollView>
+          <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+          </View>
+          </>
         )}
       </SafeAreaView>
 

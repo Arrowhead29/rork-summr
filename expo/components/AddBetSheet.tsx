@@ -39,6 +39,7 @@ import Spinner from '@/components/premium/Spinner';
 import SmoothHeight from '@/components/premium/SmoothHeight';
 import { Well, WellButton, WellInput } from '@/components/premium/Well';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
+import useKeyboardUp from '@/components/premium/useKeyboardUp';
 import { EnterSpring, RowShell } from '@/components/premium/RowMotion';
 import { Box, flipOffsets, GlideView, useGlides } from '@/components/premium/glide';
 import { usePremium } from '@/components/premium/tokens';
@@ -249,6 +250,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     scrollContent: {
       padding: 20,
       paddingBottom: 18,
+    },
+    // Out of the way while the keyboard's up, where it would sit right under the
+    // form's own keys (Save Leg); back as the keyboard goes.
+    dockAway: {
+      display: 'none',
     },
     saveDock: {
       paddingHorizontal: 20,
@@ -761,6 +767,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   customLeaguesRef.current = settings.customLeagues;
 
   /** Every field back to empty — or to the draft — ready for a bet: typed, or the next slip. */
+  // Save Bet tried with something missing: each missing field is marked until the form's cleared.
+  const [asked, setAsked] = useState(false);
   const clearForm = useCallback(() => {
     const seeded = draft?.date ? new Date(draft.date) : null;
     setPlacedDate(seeded && !isNaN(seeded.getTime()) ? seeded : new Date());
@@ -785,6 +793,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     setShowScanText(false);
     scannedLook.current = null;
     scanNotes.current = [];
+    setAsked(false);
   }, [draft]);
 
   const resetForm = useCallback(() => {
@@ -839,8 +848,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     wager: stake,
     toWin: toWinInput,
   }), [sports.length, legs, stake, toWinInput]);
-  const [asked, setAsked] = useState(false);
   const marked = (field: MissingField) => asked && lacking.includes(field);
+  const keyboardUp = useKeyboardUp();
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1395,6 +1404,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 onScrollEndDrag={e => { if (pulledPastTop(e)) closeByPull(); }}
               >
                 {/* The form lands row by row as the sheet comes up. */}
@@ -1687,7 +1697,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
               </ScrollView>
 
               {/* Save Bet stays in reach under the form, however long it gets or small the phone. */}
-              <View style={styles.saveDock}>
+              <View style={[styles.saveDock, keyboardUp && styles.dockAway]}>
                 {asked && lacking.length > 0 && (
                   <Text style={styles.stillNeeded} testID="add-bet-needed">{stillNeeded(lacking)}</Text>
                 )}

@@ -483,7 +483,10 @@ export const [AppProvider, useApp] = createContextHook(() => {
     deleteAllBets,
     editBets,
     restoreData,
-    isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading,
+    // Loading until the saved settings are actually in use, not just read: in
+    // the render between the two, settings are still the defaults, which say
+    // onboarding isn't done and would send the app there for a moment.
+    isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading || !settingsHydrated,
     // Exposed separately so screens that render persisted settings (e.g. privacy
     // mode) can hold off until the stored value is in, instead of briefly
     // rendering the DEFAULT_SETTINGS fallback.

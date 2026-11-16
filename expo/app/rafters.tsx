@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/MonoText';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Line } from 'react-native-svg';
-import { Share2 } from 'lucide-react-native';
+import { ChevronLeft, Eye, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorScheme } from '@/constants/colors';
@@ -215,6 +215,14 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '700' as const,
       letterSpacing: 0.3,
     },
+    // Header keys: a fixed square with the icon centred, so iOS's glass round
+    // each sits evenly (as Settings' back and the gear do).
+    headerKey: {
+      width: 40,
+      height: 40,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+    },
   });
 }
 
@@ -335,7 +343,7 @@ const OpenSpot = React.memo(function OpenSpot({ rank, styles }: { rank: number; 
  * no amounts show, on the slips or their plates.
  */
 export default function RaftersScreen() {
-  const { bets, settings } = useApp();
+  const { bets, settings, updateSettings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const T = usePremium();
@@ -463,6 +471,13 @@ export default function RaftersScreen() {
     settings.trackingMode === 'units' ? formatUnits(v, settings.unitSize ?? 25) : formatCurrency(v)
   ), [settings.trackingMode, settings.unitSize]);
 
+  // Privacy Mode, right here: the same setting the eye on Bets turns on and off.
+  const hideAmounts = settings.privacyMode;
+  const togglePrivacy = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    updateSettings({ privacyMode: !hideAmounts });
+  }, [updateSettings, hideAmounts]);
+
   const openBet = useCallback((id: string) => {
     router.push({ pathname: '/bet-detail', params: { id } } as never);
   }, []);
@@ -486,6 +501,30 @@ export default function RaftersScreen() {
   return (
     // The header's see-through: the glow that lights the slips starts at the very top, behind it.
     <View style={[styles.container, { paddingTop: headerHeight }]}>
+      {/* Its own back key (as Settings has) and, opposite, the eye for Privacy Mode. */}
+      <Stack.Screen
+        options={{
+          headerBackVisible: false,
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} hitSlop={6} style={styles.headerKey} accessibilityRole="button" accessibilityLabel="Back" testID="rafters-back">
+              <ChevronLeft size={24} color={Colors.textPrimary} />
+            </Pressable>
+          ),
+          headerRight: () => (
+            <Pressable
+              onPress={togglePrivacy}
+              hitSlop={6}
+              style={styles.headerKey}
+              accessibilityRole="switch"
+              accessibilityLabel="Privacy Mode"
+              accessibilityState={{ checked: hideAmounts }}
+              testID="rafters-privacy"
+            >
+              <Eye size={20} color={hideAmounts ? Colors.gradientTeal : Colors.textSecondary} />
+            </Pressable>
+          ),
+        }}
+      />
       <LitBackground id="rafters" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: dockBottom + dockH + 28 }]}

@@ -363,8 +363,22 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     listContent: {
       padding: 16,
-      paddingTop: 8,
+      paddingTop: 0,
       paddingBottom: 40,
+    },
+    // Where the toolbar's pinned, over the top of the list.
+    toolbarDock: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      zIndex: 1,
+    },
+    // While the filter panel's out it lies over the list.
+    toolbarDockOver: {
+      zIndex: 5,
+    },
+    // The list, and the shade along its top edge once it's scrolled.
+    scrollWell: {
+      flex: 1,
     },
     dateGroup: {
       marginBottom: 8,
@@ -1509,19 +1523,9 @@ export default function BetsScreen() {
               { top: headerHeight + 16, opacity: cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: listShift }] },
             ]}
           >
-          <ScrollView
-            ref={scrollViewRef}
-            contentContainerStyle={[styles.listContent, { paddingBottom: 40 + (privacyMode ? 0 : cardH) }]}
-            onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            onScroll={e => {
-              showEdge(e.nativeEvent.contentOffset.y);
-              handleScroll(e);
-            }}
-            scrollEventThrottle={16}
-            testID="bets-scroll"
-          >
+          {/* Filters, the eye, share, sort and search stay at the top; the list scrolls
+              under them (and moves with them while amounts are hidden). */}
+          <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
             <View
               style={[styles.toolbarRow, filtersExpanded && styles.toolbarRowOver]}
               onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}
@@ -1727,150 +1731,166 @@ export default function BetsScreen() {
               </View>
               </SwellPanel>
             </View>
+          </View>
+          <View style={styles.scrollWell}>
+            <ScrollView
+              ref={scrollViewRef}
+              contentContainerStyle={[styles.listContent, { paddingBottom: 40 + (privacyMode ? 0 : cardH) }]}
+              onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              onScroll={e => {
+                showEdge(e.nativeEvent.contentOffset.y);
+                handleScroll(e);
+              }}
+              scrollEventThrottle={16}
+              testID="bets-scroll"
+            >
 
-            {trimmedQuery.length > 0 && (
-              <Text style={styles.searchNote}>
-                {filteredBets.length === 0
-                  ? 'No bets match, searching all dates'
-                  : `${formatNumber(filteredBets.length)} match${filteredBets.length === 1 ? '' : 'es'} across all dates`}
-              </Text>
-            )}
-
-            {/* One nudge at a time: bets to settle first; the backup reminder once that's dealt with. */}
-            {staleBannerOn && (
-              <View style={styles.staleBanner}>
-                <Clock size={16} color={Colors.pending} />
-                <Text style={styles.staleText}>
-                  {formatNumber(staleOpenBets.length)} bet{staleOpenBets.length === 1 ? '' : 's'} from earlier {staleOpenBets.length === 1 ? 'needs' : 'need'} settling
+              {trimmedQuery.length > 0 && (
+                <Text style={styles.searchNote}>
+                  {filteredBets.length === 0
+                    ? 'No bets match, searching all dates'
+                    : `${formatNumber(filteredBets.length)} match${filteredBets.length === 1 ? '' : 'es'} across all dates`}
                 </Text>
-                <Pressable onPress={reviewStaleBets} hitSlop={6} testID="review-stale-bets">
-                  <Text style={styles.staleAction}>Review</Text>
-                </Pressable>
-                <Pressable onPress={() => setStaleDismissed(true)} hitSlop={8} testID="dismiss-stale-bets">
-                  <X size={14} color={Colors.textMuted} />
-                </Pressable>
-              </View>
-            )}
+              )}
 
-            {exportDue && !staleBannerOn && !selectMode && (
-              <View style={styles.backupBanner} testID="export-reminder">
-                <ShieldCheck size={16} color={Colors.gradientTeal} />
-                <Text style={styles.staleText}>
-                  Save a copy of your bets to Files, so they’re safe if the app is ever deleted
-                </Text>
-                <Pressable onPress={saveCopy} hitSlop={6} testID="export-reminder-save">
-                  <Text style={styles.staleAction}>Save</Text>
-                </Pressable>
-                <Pressable onPress={notNow} hitSlop={8} testID="export-reminder-dismiss">
-                  <X size={14} color={Colors.textMuted} />
-                </Pressable>
-              </View>
-            )}
-
-            {(specificDate || sportFilter || oddsFilter || legsFilter || noteFilter || stakeFilter || staleOnly) && (
-              <View style={styles.activeChipsRow}>
-                {specificDate && (
-                  <Pressable style={styles.dayChip} onPress={clearSpecificDate} testID="clear-day-filter">
-                    <Text style={styles.dayChipText}>{specificDateLabel}</Text>
-                    <X size={13} color={Colors.textSecondary} />
+              {/* One nudge at a time: bets to settle first; the backup reminder once that's dealt with. */}
+              {staleBannerOn && (
+                <View style={styles.staleBanner}>
+                  <Clock size={16} color={Colors.pending} />
+                  <Text style={styles.staleText}>
+                    {formatNumber(staleOpenBets.length)} bet{staleOpenBets.length === 1 ? '' : 's'} from earlier {staleOpenBets.length === 1 ? 'needs' : 'need'} settling
+                  </Text>
+                  <Pressable onPress={reviewStaleBets} hitSlop={6} testID="review-stale-bets">
+                    <Text style={styles.staleAction}>Review</Text>
                   </Pressable>
-                )}
-                {sportFilter && (
-                  <Pressable style={styles.dayChip} onPress={clearSportFilter} testID="clear-sport-filter">
-                    <Text style={styles.dayChipText}>{sportFilter}</Text>
-                    <X size={13} color={Colors.textSecondary} />
+                  <Pressable onPress={() => setStaleDismissed(true)} hitSlop={8} testID="dismiss-stale-bets">
+                    <X size={14} color={Colors.textMuted} />
                   </Pressable>
-                )}
-                {oddsFilter && (
-                  <Pressable style={styles.dayChip} onPress={clearOddsFilter} testID="clear-odds-filter">
-                    <Text style={styles.dayChipText}>{oddsFilter}</Text>
-                    <X size={13} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                {legsFilter && (
-                  <Pressable style={styles.dayChip} onPress={clearLegsFilter} testID="clear-legs-filter">
-                    <Text style={styles.dayChipText}>{legsFilter}</Text>
-                    <X size={13} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                {noteFilter && (
-                  <Pressable style={styles.dayChip} onPress={clearNoteFilter} testID="clear-note-filter">
-                    <Text style={styles.dayChipText}>{noteFilter}</Text>
-                    <X size={13} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                {stakeFilter && (
-                  <Pressable style={styles.dayChip} onPress={clearStakeFilter} testID="clear-stake-filter">
-                    <Text style={styles.dayChipText}>{stakeFilter === 'free' ? 'Free Bets' : 'Cash Bets'}</Text>
-                    <X size={13} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                {staleOnly && (
-                  <Pressable style={styles.dayChip} onPress={clearStaleOnly} testID="clear-stale-filter">
-                    <Text style={styles.dayChipText}>Needs settling</Text>
-                    <X size={13} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-              </View>
-            )}
-
-
-            {groupedBets.length === 0 ? (
-              <View style={styles.filteredEmptyState}>
-                <View style={styles.filteredEmptyIcon}>
-                  <ClipboardList size={36} color={Colors.textMuted} />
                 </View>
-                <Text style={styles.filteredEmptyTitle}>{emptyTitle}</Text>
-                <Text style={styles.filteredEmptySubtitle}>
-                  {emptyByDate ? 'Tap + to add one, or pick other dates in Filters' : 'Try adjusting your filters'}
-                </Text>
-              </View>
-            ) : (
-              <ListMotionContext.Provider value={motion}>
-              <Sorting.Provider value={sortingRef}>
-                {shownGroups.map(group => (
-                  <View key={group.dateKey} style={styles.dateGroup}>
-                    <Text style={styles.dateGroupLabel}>{group.label}</Text>
-                    <View style={reorderMode ? undefined : styles.rowsWide}>
-                    {group.bets.map((bet, betIdx) => (
-                      <BetRow
-                        key={bet.id}
-                        bet={bet}
-                        dateKey={group.dateKey}
-                        index={betIdx}
-                        // Open Bets First: the open ones and the settled ones each have their own ends.
-                        isFirst={betIdx === 0 || (openFirst && bet.status !== 'pending' && group.bets[betIdx - 1].status === 'pending')}
-                        isLast={betIdx === group.bets.length - 1 || (openFirst && bet.status === 'pending' && group.bets[betIdx + 1].status !== 'pending')}
-                        trackingMode={settings.trackingMode}
-                        unitSize={settings.unitSize}
-                        hideFreeAmount={privacyMode && partlyFree(bet)}
-                        selectMode={selectMode}
-                        isSelected={selectedBetIds.has(bet.id)}
-                        isNew={newBetId === bet.id}
-                        onPressBet={handleBetPress}
-                        onLongPressBet={handleBetLongPress}
-                        onMove={moveBet}
-                        onSettleBet={handleSettleBet}
-                        styles={styles}
-                        glide={glideOf(bet.id)}
-                        lifted={!!lifted[bet.id]}
-                        onBox={onRowBox}
-                        landKey={landKey}
-                      />
-                    ))}
+              )}
+
+              {exportDue && !staleBannerOn && !selectMode && (
+                <View style={styles.backupBanner} testID="export-reminder">
+                  <ShieldCheck size={16} color={Colors.gradientTeal} />
+                  <Text style={styles.staleText}>
+                    Save a copy of your bets to Files, so they’re safe if the app is ever deleted
+                  </Text>
+                  <Pressable onPress={saveCopy} hitSlop={6} testID="export-reminder-save">
+                    <Text style={styles.staleAction}>Save</Text>
+                  </Pressable>
+                  <Pressable onPress={notNow} hitSlop={8} testID="export-reminder-dismiss">
+                    <X size={14} color={Colors.textMuted} />
+                  </Pressable>
+                </View>
+              )}
+
+              {(specificDate || sportFilter || oddsFilter || legsFilter || noteFilter || stakeFilter || staleOnly) && (
+                <View style={styles.activeChipsRow}>
+                  {specificDate && (
+                    <Pressable style={styles.dayChip} onPress={clearSpecificDate} testID="clear-day-filter">
+                      <Text style={styles.dayChipText}>{specificDateLabel}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {sportFilter && (
+                    <Pressable style={styles.dayChip} onPress={clearSportFilter} testID="clear-sport-filter">
+                      <Text style={styles.dayChipText}>{sportFilter}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {oddsFilter && (
+                    <Pressable style={styles.dayChip} onPress={clearOddsFilter} testID="clear-odds-filter">
+                      <Text style={styles.dayChipText}>{oddsFilter}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {legsFilter && (
+                    <Pressable style={styles.dayChip} onPress={clearLegsFilter} testID="clear-legs-filter">
+                      <Text style={styles.dayChipText}>{legsFilter}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {noteFilter && (
+                    <Pressable style={styles.dayChip} onPress={clearNoteFilter} testID="clear-note-filter">
+                      <Text style={styles.dayChipText}>{noteFilter}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {stakeFilter && (
+                    <Pressable style={styles.dayChip} onPress={clearStakeFilter} testID="clear-stake-filter">
+                      <Text style={styles.dayChipText}>{stakeFilter === 'free' ? 'Free Bets' : 'Cash Bets'}</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {staleOnly && (
+                    <Pressable style={styles.dayChip} onPress={clearStaleOnly} testID="clear-stale-filter">
+                      <Text style={styles.dayChipText}>Needs settling</Text>
+                      <X size={13} color={Colors.textSecondary} />
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+
+              {groupedBets.length === 0 ? (
+                <View style={styles.filteredEmptyState}>
+                  <View style={styles.filteredEmptyIcon}>
+                    <ClipboardList size={36} color={Colors.textMuted} />
+                  </View>
+                  <Text style={styles.filteredEmptyTitle}>{emptyTitle}</Text>
+                  <Text style={styles.filteredEmptySubtitle}>
+                    {emptyByDate ? 'Tap + to add one, or pick other dates in Filters' : 'Try adjusting your filters'}
+                  </Text>
+                </View>
+              ) : (
+                <ListMotionContext.Provider value={motion}>
+                <Sorting.Provider value={sortingRef}>
+                  {shownGroups.map(group => (
+                    <View key={group.dateKey} style={styles.dateGroup}>
+                      <Text style={styles.dateGroupLabel}>{group.label}</Text>
+                      <View style={reorderMode ? undefined : styles.rowsWide}>
+                      {group.bets.map((bet, betIdx) => (
+                        <BetRow
+                          key={bet.id}
+                          bet={bet}
+                          dateKey={group.dateKey}
+                          index={betIdx}
+                          // Open Bets First: the open ones and the settled ones each have their own ends.
+                          isFirst={betIdx === 0 || (openFirst && bet.status !== 'pending' && group.bets[betIdx - 1].status === 'pending')}
+                          isLast={betIdx === group.bets.length - 1 || (openFirst && bet.status === 'pending' && group.bets[betIdx + 1].status !== 'pending')}
+                          trackingMode={settings.trackingMode}
+                          unitSize={settings.unitSize}
+                          hideFreeAmount={privacyMode && partlyFree(bet)}
+                          selectMode={selectMode}
+                          isSelected={selectedBetIds.has(bet.id)}
+                          isNew={newBetId === bet.id}
+                          onPressBet={handleBetPress}
+                          onLongPressBet={handleBetLongPress}
+                          onMove={moveBet}
+                          onSettleBet={handleSettleBet}
+                          styles={styles}
+                          glide={glideOf(bet.id)}
+                          lifted={!!lifted[bet.id]}
+                          onBox={onRowBox}
+                          landKey={landKey}
+                        />
+                      ))}
+                      </View>
                     </View>
-                  </View>
-                ))}
-                {moreToShow && (
-                  <View style={styles.loadMore} testID="bets-load-more">
-                    <ActivityIndicator color={Colors.gradientTeal} />
-                  </View>
-                )}
-              </Sorting.Provider>
-              </ListMotionContext.Provider>
-            )}
-          </ScrollView>
-          <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+                  ))}
+                  {moreToShow && (
+                    <View style={styles.loadMore} testID="bets-load-more">
+                      <ActivityIndicator color={Colors.gradientTeal} />
+                    </View>
+                  )}
+                </Sorting.Provider>
+                </ListMotionContext.Provider>
+              )}
+            </ScrollView>
+            <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+          </View>
           </Animated.View>
 
           {/* The card stays put over the top of the list, which scrolls under its

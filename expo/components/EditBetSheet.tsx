@@ -25,6 +25,7 @@ import Pressy from '@/components/premium/Pressy';
 import { Well, WellButton, WellInput } from '@/components/premium/Well';
 import { usePremium } from '@/components/premium/tokens';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
+import useKeyboardUp from '@/components/premium/useKeyboardUp';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -150,6 +151,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingBottom: 18,
     },
     // Save Changes stays in reach under the form, as Save Bet does on Add Bet.
+    // Out of the way while the keyboard's up, where it would sit right under the
+    // form's own keys (Save Leg); back as the keyboard goes.
+    dockAway: {
+      display: 'none',
+    },
     saveDock: {
       paddingHorizontal: 20,
       paddingTop: 12,
@@ -616,6 +622,13 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
   // A leg saved with nothing in it: its two fields are marked, until one's filled in.
   const [emptyLeg, setEmptyLeg] = useState<string | null>(null);
+  // Opened again, nothing's marked missing until Save Changes is tried again.
+  useEffect(() => {
+    if (!visible) return;
+    setAsked(false);
+    setEmptyLeg(null);
+  }, [visible]);
+  const keyboardUp = useKeyboardUp();
   const saveLeg = useCallback((id: string) => {
     const leg = legs.find(l => l.id === id);
     if (!leg?.team.trim() && !leg?.betType.trim()) {
@@ -839,6 +852,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
               >
 
@@ -1032,7 +1046,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 </View>
               </ScrollView>
 
-              <View style={styles.saveDock}>
+              <View style={[styles.saveDock, keyboardUp && styles.dockAway]}>
                 {asked && lacking.length > 0 && (
                   <Text style={styles.stillNeeded} testID="edit-bet-needed">{stillNeeded(lacking)}</Text>
                 )}

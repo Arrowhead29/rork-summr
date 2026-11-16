@@ -13,6 +13,11 @@ interface SwellPanelProps {
   /** The button it grows out of, as it sits in the row. */
   closedWidth: number;
   closedHeight: number;
+  /**
+   * How far down the row the button sits: the panel starts there, so it lies
+   * exactly over the button (a key centred in a taller row sits lower).
+   */
+  top?: number;
   /** Its top row: the button's own face, which stays put as it grows. */
   header: React.ReactNode;
   children: React.ReactNode;
@@ -27,7 +32,7 @@ const EASE_OUT = Easing.bezier(0.4, 0, 0.2, 1);
  * folds it back into the button. Laid over what's below, in the row's own
  * room, so nothing under it moves.
  */
-export default function SwellPanel({ open, onClose, width, closedWidth, closedHeight, header, children, testID }: SwellPanelProps) {
+export default function SwellPanel({ open, onClose, width, closedWidth, closedHeight, top = 6.5, header, children, testID }: SwellPanelProps) {
   const T = usePremium();
   const [contentH, setContentH] = useState(0);
   const [shown, setShown] = useState(open);
@@ -101,7 +106,7 @@ export default function SwellPanel({ open, onClose, width, closedWidth, closedHe
       {open && <Pressable style={styles.catcher} onPress={onClose} testID={testID ? `${testID}-outside` : undefined} />}
       <Animated.View
         testID={testID}
-        style={[styles.panel, { width: w, height: h, borderRadius: r, opacity: o, boxShadow: T.isDark ? DROP : DROP_LIGHT }]}
+        style={[styles.panel, { top, width: w, height: h, borderRadius: r, opacity: o, boxShadow: T.isDark ? DROP : DROP_LIGHT }]}
         pointerEvents={open ? 'auto' : 'none'}
       >
         <LinearGradient pointerEvents="none" colors={T.isDark ? FACE : FACE_LIGHT} style={StyleSheet.absoluteFill} />
@@ -126,7 +131,7 @@ const DROP = '0px 1px 0px rgba(0,0,0,0.6), 0px 18px 40px rgba(0,0,0,0.55)';
 const DROP_LIGHT = '0px 1px 0px rgba(15,23,42,0.08), 0px 14px 30px rgba(15,23,42,0.18)';
 
 const styles = StyleSheet.create({
-  panel: { position: 'absolute', left: 0, top: 6.5, overflow: 'hidden', zIndex: 3 },
+  panel: { position: 'absolute', left: 0, overflow: 'hidden', zIndex: 3 },
   content: { position: 'absolute', left: 0 },
   // Over the list below the row and out to the screen's edges.
   catcher: { position: 'absolute', left: -16, right: -16, top: -400, height: 4000, zIndex: 2 },

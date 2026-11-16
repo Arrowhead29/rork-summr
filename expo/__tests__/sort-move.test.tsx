@@ -41,7 +41,8 @@ const savedOrder = async () => (JSON.parse((await AsyncStorage.getItem('@summr_b
 
 beforeEach(async () => {
   await AsyncStorage.clear();
-  await AsyncStorage.setItem('@summr_settings', JSON.stringify({ onboardingComplete: true }));
+  // Open Bets First off: this is about the order as moved by hand.
+  await AsyncStorage.setItem('@summr_settings', JSON.stringify({ onboardingComplete: true, openBetsFirst: false }));
   await AsyncStorage.setItem('@summr_bets', JSON.stringify(bets));
 });
 

@@ -117,5 +117,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultTab: 'dashboard',
   privacyMode: false,
   animationStyle: 'jelly',
-  openBetsFirst: false,
+  openBetsFirst: true,
 };
