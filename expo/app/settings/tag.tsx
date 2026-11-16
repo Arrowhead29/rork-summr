@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 import BetCard from '@/components/BetCard';
 import { applyChanges, revertChanges, betsIn } from '@/utils/reformat';
 import {
@@ -86,8 +87,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       padding: 16, paddingBottom: 28, backgroundColor: C.background,
       borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.tabBarBorder,
     },
-    applyBtn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', backgroundColor: C.gradientTeal },
-    applyText: { color: C.white, fontSize: 15, fontWeight: '700' as const },
+    applyText: { fontSize: 16, fontWeight: '700' as const },
     disabled: { opacity: 0.5 },
   });
 }
@@ -117,6 +117,7 @@ function Chip({ label, on, onPress, testID, styles }: { label: string; on: boole
 
 export default function TagScreen() {
   const Colors = useColors();
+  const ink = useRingInk();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const { bets, editBets, isLoading, settings } = useApp();
@@ -330,7 +331,7 @@ export default function TagScreen() {
               testID={replace ? 'tag-mode-replace' : 'tag-mode-add'}
             >
               <Text style={[styles.modeText, search.replace === replace && styles.modeTextOn]}>
-                {replace ? 'Replace notes' : 'Add to notes'}
+                {replace ? 'Replace Notes' : 'Add to Notes'}
               </Text>
             </Pressable>
           ))}
@@ -479,14 +480,16 @@ export default function TagScreen() {
         }}
       />
       <View style={styles.footer}>
-        <Pressable
-          style={[styles.applyBtn, (busy || !ready) && styles.disabled]}
+        <RingKey
           onPress={() => { void apply(); }}
           disabled={busy || !ready}
+          unavailable={!busy && !ready}
+          contentStyle={ringKeyFace}
+          accessibilityRole="button"
           testID="tag-apply"
         >
-          {busy ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.applyText} testID="tag-apply-label">{applyLabel}</Text>}
-        </Pressable>
+          {busy ? <ActivityIndicator color={ink.soft} /> : <Text style={[styles.applyText, { color: ink.ink }]} testID="tag-apply-label">{applyLabel}</Text>}
+        </RingKey>
       </View>
     </View>
   );

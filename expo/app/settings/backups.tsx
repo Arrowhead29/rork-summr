@@ -7,6 +7,8 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import TintKey from '@/components/premium/TintKey';
+import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { BackupEntry, KEEP_DAILY, REASON_LABELS, backupWhen } from '@/utils/backupRules';
 import {
   createBackup, exportBackup, listBackups, loadReminder, readBackup, ReminderState,
@@ -28,13 +30,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     card: { ...card, padding: 16 },
     cardText: { color: C.textSecondary, fontSize: 13, lineHeight: 19 },
     cardStrong: { color: C.textPrimary, fontSize: 15, fontWeight: '600' as const, marginBottom: 4 },
-    button: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14,
-      borderRadius: 12, paddingVertical: 12, backgroundColor: C.gradientTeal,
-    },
-    buttonText: { color: C.white, fontSize: 15, fontWeight: '700' as const },
-    buttonQuiet: { backgroundColor: C.cardLight },
-    buttonQuietText: { color: C.gradientTeal },
+    keyGap: { marginTop: 14 },
+    ringFace: { paddingVertical: 12, gap: 8 },
+    buttonText: { fontSize: 15, fontWeight: '700' as const },
     row: { ...card, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8 },
     rowText: { flex: 1 },
     rowTitle: { color: C.textPrimary, fontSize: 15, fontWeight: '600' as const },
@@ -51,6 +49,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 export default function BackupsScreen() {
   const Colors = useColors();
+  const ink = useRingInk();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const { restoreData, isLoading } = useApp();
@@ -157,19 +156,15 @@ export default function BackupsScreen() {
           Summr saves a copy of your bets, promos and settings here once a day, and before big changes like Reformat
           Bets, Tag Bets, imports and Delete All. The last {KEEP_DAILY} daily copies are kept. They’re deleted along with the app.
         </Text>
-        <Pressable
-          style={[styles.button, styles.buttonQuiet, !!busy && styles.disabled]}
+        <TintKey
+          label={busy === 'now' ? 'Backing Up…' : 'Back Up Now'}
+          icon={c => <DatabaseBackup size={16} color={c} />}
           onPress={() => { void backUpNow(); }}
           disabled={!!busy}
+          height={44}
+          style={styles.keyGap}
           testID="backup-now"
-        >
-          {busy === 'now' ? <ActivityIndicator color={Colors.gradientTeal} /> : (
-            <>
-              <DatabaseBackup size={16} color={Colors.gradientTeal} />
-              <Text style={[styles.buttonText, styles.buttonQuietText]}>Back Up Now</Text>
-            </>
-          )}
-        </Pressable>
+        />
       </View>
 
       <Text style={styles.sectionTitle}>Off this phone</Text>
@@ -181,19 +176,22 @@ export default function BackupsScreen() {
           Save a copy to Files or iCloud Drive so your bets are safe if the app is deleted or the phone is lost. To
           bring it back, choose it in Settings → Import Bets.
         </Text>
-        <Pressable
-          style={[styles.button, !!busy && styles.disabled]}
+        {/* The one that keeps them safe from losing the phone: the page's main action. */}
+        <RingKey
           onPress={() => { void saveCopy(); }}
           disabled={!!busy}
+          style={styles.keyGap}
+          contentStyle={styles.ringFace}
+          accessibilityRole="button"
           testID="backup-save-copy"
         >
-          {busy === 'copy' ? <ActivityIndicator color={Colors.white} /> : (
+          {busy === 'copy' ? <ActivityIndicator color={ink.soft} /> : (
             <>
-              <Share2 size={16} color={Colors.white} />
-              <Text style={styles.buttonText}>Save a Copy</Text>
+              <Share2 size={16} color={ink.soft} />
+              <Text style={[styles.buttonText, { color: ink.ink }]}>Save a Copy</Text>
             </>
           )}
-        </Pressable>
+        </RingKey>
       </View>
 
       <Text style={styles.sectionTitle}>Backups</Text>
@@ -221,6 +219,8 @@ export default function BackupsScreen() {
               onPress={() => { void saveCopy(item.name); }}
               disabled={!!busy}
               hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Share this backup"
               testID={`backup-share-${index}`}
             >
               <Share2 size={17} color={Colors.textSecondary} />

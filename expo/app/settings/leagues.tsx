@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import TintKey from '@/components/premium/TintKey';
 import {
   LEAGUES,
   LEAGUE_TO_SPORT,
@@ -51,10 +52,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 10,
       alignItems: 'center',
     },
-    actionBtnText: {
-      color: C.white,
-      fontSize: 14,
-      fontWeight: '600' as const,
+    flexKey: {
+      flex: 1,
     },
     actionBtnOutline: {
       backgroundColor: C.cardLight,
@@ -195,23 +194,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     sportChipTextActive: {
       color: C.textPrimary,
     },
-    submitBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      backgroundColor: C.gradientTeal,
-      borderRadius: 10,
-      paddingVertical: 11,
+    submitKey: {
       marginTop: 2,
-    },
-    submitBtnDisabled: {
-      opacity: 0.35,
-    },
-    submitText: {
-      color: C.white,
-      fontSize: 14,
-      fontWeight: '700' as const,
     },
     hint: {
       color: C.textMuted,
@@ -363,7 +347,7 @@ export default function LeaguesScreen() {
       : '';
 
     Alert.alert(
-      'Remove league',
+      'Remove this league?',
       `Remove "${entry.name}" from your pickers? Bets already saved under it keep their league.${warning}`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -400,9 +384,7 @@ export default function LeaguesScreen() {
         </Text>
 
         <View style={styles.actionRow}>
-          <Pressable style={styles.actionBtn} onPress={selectAll}>
-            <Text style={styles.actionBtnText}>Select All</Text>
-          </Pressable>
+          <TintKey label="Select All" onPress={selectAll} style={styles.flexKey} testID="select-all" />
           <Pressable style={[styles.actionBtn, styles.actionBtnOutline]} onPress={clearAll}>
             <Text style={styles.actionBtnOutlineText}>Clear All</Text>
           </Pressable>
@@ -465,14 +447,7 @@ export default function LeaguesScreen() {
                     </Pressable>
                   ))}
                 </View>
-                <Pressable
-                  style={[styles.submitBtn, !canAddLeague && styles.submitBtnDisabled]}
-                  onPress={addLeague}
-                  disabled={!canAddLeague}
-                  testID="custom-league-add"
-                >
-                  <Text style={styles.submitText}>Save</Text>
-                </Pressable>
+                <TintKey label="Save League" onPress={addLeague} disabled={!canAddLeague} style={styles.submitKey} testID="custom-league-add" />
               </View>
             ) : (
               <View style={styles.formBody}>
@@ -507,14 +482,7 @@ export default function LeaguesScreen() {
                   A sport only exists while it holds at least one league, so it starts with one.
                   You can add more to it afterwards.
                 </Text>
-                <Pressable
-                  style={[styles.submitBtn, !canAddSport && styles.submitBtnDisabled]}
-                  onPress={addSport}
-                  disabled={!canAddSport}
-                  testID="custom-sport-add"
-                >
-                  <Text style={styles.submitText}>Save</Text>
-                </Pressable>
+                <TintKey label="Save Sport" onPress={addSport} disabled={!canAddSport} style={styles.submitKey} testID="custom-sport-add" />
               </View>
             )}
           </View>

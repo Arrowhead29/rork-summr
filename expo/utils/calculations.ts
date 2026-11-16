@@ -1,4 +1,4 @@
-import { Bet } from '@/types/bet';
+import { Bet, TrackingMode } from '@/types/bet';
 import { boostPercent } from '@/utils/notes';
 
 export function calculateToWin(odds: string, stake: number): number {
@@ -422,6 +422,46 @@ export function formatCurrency(amount: number): string {
   const sign = amount > 0 ? '+' : '-';
   const formatted = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return sign + '$' + formatted;
+}
+
+/**
+ * An amount as a slip writes it, with no sign (a stake, or what it would win):
+ * "$25" and "$9.09" in dollars, "1u" and "0.36u" in units. Whole amounts go
+ * bare; anything else shows both places.
+ */
+export function formatSlipAmount(amount: number | null | undefined, trackingMode: TrackingMode = 'dollars', unitSize: number = 25): string {
+  const n = amount == null || isNaN(amount) ? 0 : Math.abs(amount);
+  const written = (v: number) => v.toLocaleString('en-US', Number.isInteger(v)
+    ? { maximumFractionDigits: 0 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (trackingMode === 'units') {
+    // To the hundredth of a unit.
+    const units = unitSize > 0 ? Math.round((n / unitSize) * 100) / 100 : 0;
+    return `${written(units)}u`;
+  }
+  return `$${written(n)}`;
+}
+
+/**
+ * An amount for a small space (a day on the calendar, the top of a bar), with
+ * its sign: cents while it's small, whole once it's in the hundreds or
+ * thousands (`wholeFrom`), and from ten thousand shortened, "+$12.3K",
+ * "-$1.2M". In units the same, "+12.3Ku".
+ */
+export function formatTightAmount(amount: number, trackingMode: TrackingMode = 'dollars', unitSize: number = 25, wholeFrom: number = 1000): string {
+  const units = trackingMode === 'units';
+  const value = units ? (unitSize > 0 ? amount / unitSize : 0) : amount;
+  const abs = Math.abs(value);
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  const short = (v: number) => {
+    const s = v.toFixed(1);
+    return s.endsWith('.0') ? s.slice(0, -2) : s;
+  };
+  let number: string;
+  if (abs >= 999_950) number = `${short(abs / 1_000_000)}M`;
+  else if (abs >= 10_000) number = `${short(abs / 1_000)}K`;
+  else number = formatNumber(abs, abs >= wholeFrom ? 0 : 2);
+  return units ? `${sign}${number}u` : `${sign}$${number}`;
 }
 
 export function formatCurrencyAbs(amount: number): string {

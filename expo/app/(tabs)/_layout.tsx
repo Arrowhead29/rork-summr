@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AppState } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { LayoutDashboard, Ticket, Tag, BarChart2 } from 'lucide-react-native';
@@ -9,13 +9,21 @@ import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
 import { maybeDailyBackup } from '@/utils/backups';
 import PremiumTabBar from '@/components/premium/PremiumTabBar';
+import * as QuickActions from 'expo-quick-actions';
+import { useQuickActionCallback } from 'expo-quick-actions/hooks';
+
+/** Pressing and holding the app's icon on the home screen: straight to a new bet, or to reading one off a slip. */
+const QUICK_ACTIONS: QuickActions.Action[] = [
+  { id: 'add-bet', title: 'Add Bet', icon: 'symbol:plus.circle' },
+  { id: 'scan-slip', title: 'Scan Slip', subtitle: 'From a screenshot', icon: 'symbol:doc.text.viewfinder' },
+];
 
 function TabLayoutInner() {
   const [showAddBet, setShowAddBet] = useState(false);
   const [showAddPromo, setShowAddPromo] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { settings, isLoading, addBetRequest, clearAddBetRequest } = useApp();
+  const { settings, isLoading, addBetRequest, clearAddBetRequest, requestAddBet } = useApp();
   const hasInitialized = useRef(false);
   const C = useColors();
 
@@ -25,6 +33,19 @@ function TabLayoutInner() {
   useEffect(() => {
     if (addBetRequest) setShowAddBet(true);
   }, [addBetRequest]);
+
+  // The home-screen quick actions. The callback stays the same function, so the
+  // action that opened the app is only acted on once.
+  useEffect(() => {
+    void QuickActions.setItems(QUICK_ACTIONS).catch(() => undefined);
+  }, []);
+  const askRef = useRef(requestAddBet);
+  askRef.current = requestAddBet;
+  const onQuickAction = useCallback((action: QuickActions.Action) => {
+    if (action.id === 'add-bet') askRef.current({});
+    else if (action.id === 'scan-slip') askRef.current({ scan: true });
+  }, []);
+  useQuickActionCallback(onQuickAction);
 
   const handleCloseAddBet = () => {
     setShowAddBet(false);

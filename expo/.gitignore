@@ -37,12 +37,5 @@ yarn-error.*
 
 # typescript
 *.tsbuildinfo
-.vercel
-
-.rork
 
 .env
-rork-eslint.config.js
-core
-node_modules
-.expo

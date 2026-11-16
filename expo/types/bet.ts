@@ -49,8 +49,6 @@ export interface AppSettings {
   trackingMode: TrackingMode;
   unitSize: number;
   themePreference: ThemePreference;
-  hasLifetimeUnlock: boolean;
-  subscriptionActive: boolean;
   onboardingComplete: boolean;
   enabledLeagues: string[];
   /** Leagues the user typed in themselves, each filed under a sport. */
@@ -62,6 +60,8 @@ export interface AppSettings {
   privacyMode: boolean;
   /** How things move: Settings > Animation. */
   animationStyle: AnimationStyle;
+  /** On Bets, each day lists its open bets over its settled ones: Settings > Open Bets First. */
+  openBetsFirst: boolean;
 }
 
 /** A bet to start from: what Add Bet opens with already filled in. */
@@ -74,6 +74,8 @@ export interface BetDraft {
   note?: string;
   /** The whole stake a free bet. */
   free?: boolean;
+  /** Opened to read a slip: the picker for its screenshot comes straight up (the Scan Slip quick action). */
+  scan?: boolean;
 }
 
 export interface Promo {
@@ -107,8 +109,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   trackingMode: 'dollars',
   unitSize: 25,
   themePreference: 'system',
-  hasLifetimeUnlock: false,
-  subscriptionActive: false,
   onboardingComplete: false,
   enabledLeagues: ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'WBC', 'NHL'],
   customLeagues: [],
@@ -117,4 +117,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultTab: 'dashboard',
   privacyMode: false,
   animationStyle: 'jelly',
+  openBetsFirst: false,
 };

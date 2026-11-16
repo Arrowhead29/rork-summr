@@ -9,7 +9,7 @@ import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { BetResult } from '@/types/bet';
-import { formatOdds, generateId } from '@/utils/calculations';
+import { formatOdds, formatSlipAmount, generateId } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import EditBetSheet from '@/components/EditBetSheet';
 import ShareBetsSheet from '@/components/ShareBetsSheet';
@@ -28,13 +28,6 @@ const PART_RISE = { delay: 140, step: 60, distance: 22 } as const;
 /** Each of the toolbar's keys. */
 const CAP = { width: 36, radius: 10 } as const;
 
-/** An amount as the bet's card in the list writes it: whole dollars bare, cents when there are any. */
-function cardAmount(n: number | undefined | null): string {
-  if (n == null || isNaN(n)) return '0.00';
-  return Number.isInteger(n)
-    ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
-    : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -202,7 +195,7 @@ function makeStyles(C: ColorScheme) {
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { bets, updateBet, deleteBet, addBet, canAddBet, settings } = useApp();
+  const { bets, updateBet, deleteBet, addBet, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -313,7 +306,7 @@ export default function BetDetailScreen() {
 
   // Asked first: a bet deleted is gone for good.
   const handleDelete = () => {
-    Alert.alert('Delete Bet', 'Are you sure you want to delete this bet?', [
+    Alert.alert('Delete this bet?', 'It can’t be brought back.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -330,12 +323,6 @@ export default function BetDetailScreen() {
 
   const handleDuplicate = () => {
     saveLegPicks();
-    if (!canAddBet) {
-      Alert.alert('Bet Limit Reached', 'You have hit the free bet limit. Upgrade to Pro or delete a bet to add more.', [
-        { text: 'OK' },
-      ]);
-      return;
-    }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     addBet({
       ...bet,
@@ -360,6 +347,8 @@ export default function BetDetailScreen() {
     : Colors.card;
   const freeAmount = bet.freeBetAmount ?? (bet.isFreeBet ? bet.amount : 0);
   const fullyFree = freeAmount > 0 && freeAmount >= bet.amount;
+  // As the bet's card in the list writes it: in dollars, or in units with Tracking Mode on units.
+  const cardAmount = (n: number | undefined | null) => formatSlipAmount(n, settings.trackingMode, settings.unitSize ?? 25);
 
   return (
     <View style={styles.overlay}>
@@ -468,10 +457,10 @@ export default function BetDetailScreen() {
                 <View style={styles.slipStakeRow}>
                   {freeAmount > 0 && (
                     <View style={[styles.slipBadge, styles.slipFreeBadge]}>
-                      <Text style={styles.slipBadgeText}>{fullyFree ? 'FREE' : `$${cardAmount(freeAmount)} FREE`}</Text>
+                      <Text style={styles.slipBadgeText}>{fullyFree ? 'FREE' : `${cardAmount(freeAmount)} FREE`}</Text>
                     </View>
                   )}
-                  <Text style={styles.slipStake}>${cardAmount(bet.amount)} to win ${cardAmount(bet.toWin)} </Text>
+                  <Text style={styles.slipStake}>{cardAmount(bet.amount)} to win {cardAmount(bet.toWin)} </Text>
                   <Text style={styles.slipOdds}>({formatOdds(bet.odds)})</Text>
                   {notes.length > 0 && (
                     <View style={styles.slipNotes} testID="bet-detail-notes">
@@ -491,7 +480,8 @@ export default function BetDetailScreen() {
                 const name = `${leg.team}${leg.betType ? ` ${leg.betType}` : ''}`;
                 return (
                   <View key={leg.id} style={styles.legItem}>
-                    <Text style={styles.legTeamText} numberOfLines={1}>{name}</Text>
+                    {/* Here a leg's read in full: a long one runs on to a second or third line, its lights beside it. */}
+                    <Text style={styles.legTeamText} numberOfLines={3}>{name}</Text>
                     {/* Its four results as lights: the lit one is a drop of light that slides to the one tapped. */}
                     <LegLights
                       value={leg.status}
@@ -504,7 +494,7 @@ export default function BetDetailScreen() {
               })
             ) : (
               <View style={styles.legItem}>
-                <Text style={styles.legTeamText} numberOfLines={1}>
+                <Text style={styles.legTeamText} numberOfLines={3}>
                   {bet.team ?? bet.sport}{bet.betType ? ` ${bet.betType}` : ''}
                 </Text>
               </View>

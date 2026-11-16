@@ -22,20 +22,22 @@ import { Promo } from '@/types/bet';
 import PromoSheet from '@/components/PromoSheet';
 import SwipeActions, { SwipeAction } from '@/components/SwipeActions';
 import UndoToast from '@/components/UndoToast';
-import { formatFigure, formatNumber } from '@/utils/calculations';
+import { formatFigure, formatNumber, formatSlipAmount } from '@/utils/calculations';
 import { insertPromo, isSavedPromo, promoLabel } from '@/utils/promos';
 import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
 import { ListMotionContext, makeListMotion, useSortMotion } from '@/components/premium/listMotion';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { motionReduced } from '@/constants/motion';
+import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
+import Pressy from '@/components/premium/Pressy';
+import Key from '@/components/premium/Key';
+import KeyFace from '@/components/premium/KeyFace';
+import SwellPanel from '@/components/premium/SwellPanel';
+import { usePremium } from '@/components/premium/tokens';
+import { useTabTop } from '@/components/premium/useTabReturn';
 
-/** Whole dollars stay whole ($25); anything with cents shows both places ($12.80, never $12.8). */
-function formatCurrency(value: number): string {
-  if (!value) return '$0';
-  return '$' + value.toLocaleString('en-US', Number.isInteger(value)
-    ? { maximumFractionDigits: 0 }
-    : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+/** The Filters key's height, and the panel's top row once it's grown out of it. */
+const TOGGLE_H = 31;
 
 /** How far a finger may travel between touch and release and still be a tap. */
 const TAP_SLOP = 12;
@@ -59,6 +61,10 @@ interface PromoCardProps {
 
 function PromoCard({ promo, onPress, onLongPress, isNew = false, staggerDelay = 0, sorting = false }: PromoCardProps) {
   const Colors = useColors();
+  // The most it can be bet with, as a slip writes a stake: whole dollars stay
+  // whole ($25), cents show both places ($12.80), and in units it's units.
+  const { settings } = useApp();
+  const maxBet = formatSlipAmount(promo.maxBet, settings.trackingMode, settings.unitSize ?? 25);
   // Whether the list is in Sort, read as the card's tapped: a tap in Sort does nothing.
   const motion = useContext(ListMotionContext);
   const isDark = useIsDark();
@@ -156,7 +162,7 @@ function PromoCard({ promo, onPress, onLongPress, isNew = false, staggerDelay = 
               </View>
             )}
           </View>
-          {promo.maxBet > 0 && <Text style={styles.promoMaxBet}>{formatCurrency(promo.maxBet)}</Text>}
+          {promo.maxBet > 0 && <Text style={styles.promoMaxBet}>{maxBet}</Text>}
         </View>
         {metaParts.length > 0 && (
           // Narrower in Sort, the details would wrap onto another line and the card
@@ -268,14 +274,35 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     toolbarRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      zIndex: 1,
+    },
+    // While the filter panel's out it lies over the promos below.
+    toolbarRowOver: {
+      zIndex: 5,
     },
     filtersToggle: {
+      height: TOGGLE_H,
+      paddingLeft: 11,
+      paddingRight: 10,
+      borderRadius: 10,
+      justifyContent: 'center',
+    },
+    filtersFace: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 4,
-      paddingVertical: 8,
-      flex: 1,
+    },
+    filtersHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: TOGGLE_H,
+      paddingLeft: 11,
+      alignSelf: 'flex-start',
+    },
+    filtersPanelBody: {
+      paddingHorizontal: 8,
+      paddingBottom: 10,
     },
     filtersToggleText: {
       color: C.textSecondary,
@@ -284,13 +311,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,
-    },
-    iconBtn: {
-      padding: 8,
-    },
-    filtersContainer: {
-      gap: 2,
-      marginTop: 2,
     },
     filterGroupLabel: {
       color: C.textMuted,
@@ -520,6 +540,14 @@ export default function PromosScreen() {
   const isFirstPromoRenderRef = useRef(true);
 
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const premium = usePremium();
+  const headerHeight = useHeaderOffset();
+  // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
+  const [rowW, setRowW] = useState(0);
+  const [pillW, setPillW] = useState(104);
+  // A tap on the Promos tab while it's showing: back to the top.
+  const scrollRef = useRef<ScrollView>(null);
+  useTabTop(scrollRef);
   const [sportsbookFilter, setSportsbookFilter] = useState<string>('all');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [sportFilter, setSportFilter] = useState<string>('all');
@@ -773,45 +801,83 @@ export default function PromosScreen() {
   // Held as an element rather than as a component, so FlatList reconciles it in
   // place — a fresh component type each render would reset the filter rows'
   // horizontal scroll every time any state changed.
+  const filterTint = activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary;
+  const filtersLabel = `Filters${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}`;
   const listHeader = (
-    <View>
-      <View style={styles.toolbarRow}>
-        <Pressable
-          style={styles.filtersToggle}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setFiltersExpanded(e => !e);
-          }}
-          testID="promo-filters-toggle"
-        >
-          <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-          <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
-            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-          </Text>
-          {filtersExpanded
-            ? <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-            : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-          }
-        </Pressable>
+    <View
+      style={[styles.toolbarRow, filtersExpanded && styles.toolbarRowOver]}
+      onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}
+    >
+      {/* A raised key, as on Bets and Stats, that swells into the filter panel. */}
+      <Pressy
+        wide
+        style={[styles.filtersToggle, { boxShadow: premium.raisedDrop }]}
+        onLayout={e => setPillW(Math.round(e.nativeEvent.layout.width))}
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setFiltersExpanded(e => !e);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: filtersExpanded }}
+        testID="promo-filters-toggle"
+      >
+        <KeyFace radius={10} />
+        {/* In a view of its own, so it's drawn over the key's face everywhere. */}
+        <View style={styles.filtersFace}>
+          <SlidersHorizontal size={14} color={filterTint} />
+          <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+          <ChevronDown size={14} color={filterTint} />
+        </View>
+      </Pressy>
 
-        <Pressable style={styles.iconBtn} onPress={toggleReorderMode} testID="promo-reorder-btn">
-          {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
-          <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
-        </Pressable>
-      </View>
+      <View style={{ flex: 1 }} />
 
-      {filtersExpanded && (
-        <View style={styles.filtersContainer}>
+      <Key
+        onPress={toggleReorderMode}
+        accessibilityLabel="Reorder promos"
+        accessibilityState={{ selected: reorderMode }}
+        testID="promo-reorder-btn"
+      >
+        {/* Teal while reordering, so it reads as on; tapping it again ends it. */}
+        <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
+      </Key>
+
+      {/* The panel lies over the promos below; a tap anywhere else folds it back. */}
+      <SwellPanel
+        open={filtersExpanded}
+        onClose={() => setFiltersExpanded(false)}
+        width={rowW}
+        closedWidth={pillW}
+        closedHeight={TOGGLE_H}
+        testID="promo-filters-panel"
+        header={(
+          <Pressable
+            style={styles.filtersHeader}
+            onPress={() => setFiltersExpanded(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close filters"
+            testID="promo-filters-close"
+          >
+            <SlidersHorizontal size={14} color={filterTint} />
+            <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+            <ChevronUp size={14} color={filterTint} />
+          </Pressable>
+        )}
+      >
+        <View style={styles.filtersPanelBody}>
           {renderFilterRow('Sportsbook', availableSportsbooks, sportsbookFilter, setSportsbookFilter, 'promo-filter-book')}
           {renderFilterRow('Sport', availableSports, sportFilter, setSportFilter, 'promo-filter-sport')}
           {renderFilterRow('League', availableLeagues, leagueFilter, setLeagueFilter, 'promo-filter-league')}
         </View>
-      )}
+      </SwellPanel>
     </View>
   );
 
   return (
-    <View style={styles.container}>
+    // The header's see-through, as on the other tabs: the glow starts at the
+    // very top, behind the logo and the gear, and the page starts below it.
+    <View style={[styles.container, { paddingTop: headerHeight }]}>
+      <LitBackground id="promos" />
       <Stack.Screen
         options={{
           headerShown: true,
@@ -845,6 +911,7 @@ export default function PromosScreen() {
           </View>
         ) : (
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={styles.listContent}
             onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
             showsVerticalScrollIndicator={false}

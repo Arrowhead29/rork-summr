@@ -1,16 +1,19 @@
+import React from "react";
 import { Link, Stack } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/MonoText";
-import { Colors } from "@/constants/colors";
+import { useColors } from "@/providers/ThemeProvider";
 
+/** A link that leads nowhere in the app: say so, in the theme in use, with the way back. */
 export default function NotFoundScreen() {
+  const Colors = useColors();
   return (
     <>
-      <Stack.Screen options={{ title: "Oops!" }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
+      <Stack.Screen options={{ title: "Not Found" }} />
+      <View style={[styles.container, { backgroundColor: Colors.background }]}>
+        <Text style={[styles.title, { color: Colors.textPrimary }]}>Nothing’s here.</Text>
         <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen</Text>
+          <Text style={[styles.linkText, { color: Colors.gradientTeal }]}>Back to Summr</Text>
         </Link>
       </View>
     </>
@@ -23,12 +26,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    backgroundColor: Colors.background,
   },
   title: {
     fontSize: 20,
     fontWeight: "bold" as const,
-    color: Colors.textPrimary,
   },
   link: {
     marginTop: 15,
@@ -36,6 +37,5 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    color: Colors.gradientTeal,
   },
 });

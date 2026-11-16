@@ -1,10 +1,15 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { View, StyleSheet, Animated, Easing, Pressable } from 'react-native';
+import { View, StyleSheet, Animated, Pressable } from 'react-native';
 import { Text, AnimatedText } from '@/components/MonoText';
 import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
-import { formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
+import { formatCurrency, formatNumber, formatTightAmount, formatUnits } from '@/utils/calculations';
+import SegmentKeys from '@/components/premium/SegmentKeys';
+import Pressy from '@/components/premium/Pressy';
+import KeyFace from '@/components/premium/KeyFace';
+import { usePremium } from '@/components/premium/tokens';
+import { motionReduced, springTo } from '@/constants/motion';
 
 interface BarData {
   label: string;
@@ -39,6 +44,8 @@ interface BarChartProps {
   rateLabel?: string;
   /** When set, the tooltip offers a jump to this category's bets. */
   onInspect?: (label: string) => void;
+  /** Changed, the bars grow in again (back from another tab). */
+  replayKey?: number;
 }
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -58,6 +65,8 @@ function formatMoney(val: number, trackingMode?: 'dollars' | 'units', unitSize?:
 function formatPercent(val: number): string {
   return `${val >= 0 ? '+' : ''}${formatNumber(val, 1)}%`;
 }
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const CONTROLS_H = 30;
 const VALUE_LABEL_H = 18;
@@ -84,32 +93,12 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'space-between',
     },
-    chipGroup: {
-      flexDirection: 'row',
-      gap: 4,
-    },
-    chip: {
+    // A raised key that steps through the orders.
+    sortKey: {
+      height: 26,
       paddingHorizontal: 10,
-      paddingVertical: 4,
       borderRadius: 8,
-      backgroundColor: C.card,
-    },
-    chipActive: {
-      backgroundColor: C.chipActiveBg,
-    },
-    chipText: {
-      color: C.textMuted,
-      fontSize: 11,
-      fontWeight: '600' as const,
-    },
-    chipTextActive: {
-      color: C.textPrimary,
-    },
-    sortChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 8,
-      backgroundColor: C.card,
+      justifyContent: 'center',
     },
     sortText: {
       color: C.textSecondary,
@@ -132,15 +121,18 @@ function makeStyles(C: ColorScheme) {
     },
     valueLabel: {
       position: 'absolute',
+      bottom: 0,
       fontSize: 8,
       fontWeight: '600' as const,
       textAlign: 'center',
       height: VALUE_LABEL_H,
     },
+    // Grown from its foot (scaled, on the native driver), so it springs up and settles.
     bar: {
       minHeight: 4,
       borderTopLeftRadius: 6,
       borderTopRightRadius: 6,
+      transformOrigin: 'bottom',
     },
     barColDimmed: {
       opacity: 0.4,
@@ -205,10 +197,13 @@ function makeStyles(C: ColorScheme) {
 }
 
 export default React.memo(function BarChart({
-  data, width, height, trackingMode, unitSize, active, onInspect, rateLabel = 'ROI',
+  data, width, height, trackingMode, unitSize, active, onInspect, rateLabel = 'ROI', replayKey = 0,
 }: BarChartProps) {
   const Colors = useColors();
+  const T = usePremium();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  // The tooltip pops up with a little spring when a bar's picked.
+  const pop = useRef(new Animated.Value(0)).current;
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>('profit');
   const [sortKey, setSortKey] = useState<SortKey>('value');
@@ -249,29 +244,25 @@ export default React.memo(function BarChart({
     animsRef.current.push(new Animated.Value(0));
   }
 
+  // Each bar springs up from its foot in turn, overshooting a touch and
+  // settling with the style's bounce, on the native driver.
   const runAnimation = useCallback(() => {
     const anims = animsRef.current.slice(0, shown.length);
+    if (motionReduced()) {
+      anims.forEach(v => v.setValue(1));
+      return;
+    }
     anims.forEach(v => v.setValue(0));
-    Animated.stagger(
-      60,
-      anims.map(v =>
-        Animated.timing(v, {
-          toValue: 1,
-          duration: 550,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        })
-      )
-    ).start();
+    Animated.stagger(55, anims.map(v => springTo(v, 1, 'spring', { useNativeDriver: true }))).start();
   }, [shown.length]);
 
   // Re-sorting or switching metric reshuffles the bars, so replay the grow-in
-  // and drop any selection whose position just moved.
+  // and drop any selection whose position just moved. Back from another tab too.
   useEffect(() => {
     setSelectedLabel(null);
     runAnimation();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, sortKey, effectiveMetric]);
+  }, [data, sortKey, effectiveMetric, replayKey]);
 
   useEffect(() => {
     if (active === undefined) return;
@@ -292,36 +283,40 @@ export default React.memo(function BarChart({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (dismissTimer.current) clearTimeout(dismissTimer.current);
     setSelectedLabel(prev => (prev === label ? null : label));
+    pop.setValue(0);
+    springTo(pop, 1, 'spring', { useNativeDriver: true }).start();
     dismissTimer.current = setTimeout(() => setSelectedLabel(null), 5000);
-  }, []);
+  }, [pop]);
 
   const cycleSort = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSortKey(prev => SORT_ORDER[(SORT_ORDER.indexOf(prev) + 1) % SORT_ORDER.length]);
   }, []);
 
+  // Profit or its rate, in keys whose pressed-in well slides between them; and
+  // the order, a raised key that steps on to the next each tap.
   const controls = (
     <View style={styles.controlsRow}>
-      <View style={styles.chipGroup}>
-        {canShowRoi && (['profit', 'roi'] as Metric[]).map(m => (
-          <Pressable
-            key={m}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setMetric(m);
-            }}
-            style={[styles.chip, effectiveMetric === m && styles.chipActive]}
-            testID={`bar-metric-${m}`}
-          >
-            <Text style={[styles.chipText, effectiveMetric === m && styles.chipTextActive]}>
-              {m === 'profit' ? 'Profit' : rateLabel}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <Pressable onPress={cycleSort} style={styles.sortChip} testID="bar-sort">
+      {canShowRoi ? (
+        <SegmentKeys
+          width={58}
+          height={26}
+          radius={8}
+          value={effectiveMetric}
+          onChange={m => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setMetric(m);
+          }}
+          options={[
+            { value: 'profit' as Metric, label: 'Profit', testID: 'bar-metric-profit' },
+            { value: 'roi' as Metric, label: rateLabel, testID: 'bar-metric-roi' },
+          ]}
+        />
+      ) : <View />}
+      <Pressy onPress={cycleSort} style={[styles.sortKey, { boxShadow: T.raisedDrop }]} accessibilityRole="button" accessibilityLabel={`Order: ${SORT_LABELS[sortKey]}`} testID="bar-sort">
+        <KeyFace radius={8} />
         <Text style={styles.sortText}>{SORT_LABELS[sortKey]}</Text>
-      </Pressable>
+      </Pressy>
     </View>
   );
 
@@ -370,14 +365,10 @@ export default React.memo(function BarChart({
           const isSelected = selectedLabel === item.label;
           const isDimmed = selectedLabel !== null && !isSelected;
           const animVal = animsRef.current[i];
-
-          const animHeight = animVal.interpolate({
+          // The figure rides the bar's top, overshoot and all.
+          const labelRise = animVal.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, barH],
-          });
-          const animLabelBottom = animVal.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, barH + 2],
+            outputRange: [0, -(barH + 2)],
           });
 
           return (
@@ -398,8 +389,8 @@ export default React.memo(function BarChart({
                     {
                       width: valueLabelW,
                       color: isPositive ? Colors.win : Colors.loss,
-                      bottom: animLabelBottom,
-                      opacity: animVal,
+                      opacity: animVal.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+                      transform: [{ translateY: labelRise }],
                     },
                   ]}
                   numberOfLines={1}
@@ -407,15 +398,16 @@ export default React.memo(function BarChart({
                 >
                   {effectiveMetric === 'roi'
                     ? formatPercent(shownValue)
-                    : formatMoney(shownValue, trackingMode, unitSize)}
+                    : formatTightAmount(shownValue, trackingMode, unitSize && unitSize > 0 ? unitSize : 25, 100)}
                 </AnimatedText>
                 <Animated.View
                   style={[
                     styles.bar,
                     {
                       width: barWidth,
-                      height: animHeight,
+                      height: barH,
                       backgroundColor: isPositive ? Colors.win : Colors.loss,
+                      transform: [{ scaleY: animVal }],
                     },
                   ]}
                 />
@@ -434,12 +426,17 @@ export default React.memo(function BarChart({
       </View>
 
       {selected && (
-        <Pressable
+        <AnimatedPressable
           style={[
             styles.tooltip,
             {
               left: tooltipLeft,
               top: tooltipTop,
+              opacity: pop.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+              transform: [
+                { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+                { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) },
+              ],
             },
           ]}
           onPress={() => {
@@ -469,7 +466,7 @@ export default React.memo(function BarChart({
             </Text>
           )}
           {onInspect && <Text style={styles.tooltipAction}>View bets ›</Text>}
-        </Pressable>
+        </AnimatedPressable>
       )}
     </View>
   );

@@ -44,7 +44,7 @@ const IMPORT_POINTS = [
   {
     Icon: Import,
     title: 'Tap Import Bet Slip(s)',
-    body: 'On Add Bet, pick a screenshot, or several at once. The picks, odds, risk and to win are filled in for you to check, one slip at a time.',
+    body: 'On Add Bet, pick a screenshot, or several at once. The picks, odds, wager and to win are filled in for you to check, one slip at a time.',
   },
   {
     Icon: Sparkles,
@@ -457,7 +457,7 @@ export default function OnboardingScreen() {
               resizeMode="contain"
             />
             <Text style={styles.heading}>Welcome to Summr</Text>
-            <Text style={styles.subheading}>Track your bets. Analyze your edge. Win more.</Text>
+            <Text style={styles.subheading}>Track your bets. Know your numbers.</Text>
           </View>
         );
       case STEP.leagues:

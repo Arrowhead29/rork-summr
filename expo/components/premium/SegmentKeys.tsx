@@ -76,6 +76,8 @@ export default function SegmentKeys<T extends string>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
 
+  const reach = Math.max(0, Math.round((44 - height) / 2));
+
   return (
     <View style={{ width: total, height }}>
       {options.map((o, i) => (
@@ -117,6 +119,8 @@ export default function SegmentKeys<T extends string>({
             accessibilityState={{ selected: on }}
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             testID={o.testID}
+            // Short keys reach up and down to a full fingertip; side to side they meet their neighbours.
+            hitSlop={{ top: reach, bottom: reach }}
             style={[styles.hit, { left: leftOf(i), width }]}
           >
             <Animated.View style={[styles.face, { transform: squash(presses[i]) }]}>

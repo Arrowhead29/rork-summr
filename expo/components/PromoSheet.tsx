@@ -13,7 +13,7 @@ import {
   Animated,
   useWindowDimensions,
 } from 'react-native';
-import { Text, TextInput } from '@/components/MonoText';
+import { Text } from '@/components/MonoText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';
@@ -26,6 +26,11 @@ import { buildLeagueOptions, buildSportsbookOptions } from '@/constants/sports';
 import { ModalSheet, SheetGrab, SheetSlide, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
 import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { RingToggle } from '@/components/FreeStake';
+import Key from '@/components/premium/Key';
+import { WellButton, WellInput } from '@/components/premium/Well';
+
+/** The raised keys in the header, as on a bet's detail. */
+const CAP = { width: 36, radius: 10 } as const;
 
 type PickerMode = 'sportsbook' | 'leagues' | null;
 
@@ -83,33 +88,37 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
       fontSize: 17,
       fontWeight: '700' as const,
     },
+    // Raised keys, each with a full-size target round it.
     closeBtn: {
       position: 'absolute',
-      right: 20,
-      top: 12,
-      padding: 4,
+      right: 8,
+      top: 1,
     },
     headerLeft: {
       position: 'absolute',
-      left: 20,
-      top: 12,
+      left: 8,
+      top: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-    },
-    headerIconBtn: {
-      padding: 4,
-    },
-    headerLeftPlaceholder: {
-      position: 'absolute',
-      left: 20,
-      top: 12,
-      width: 28,
-      height: 28,
     },
     scrollContent: {
       padding: 20,
-      paddingBottom: 30,
+      paddingBottom: 18,
+    },
+    // Save stays in reach under the form, as it does on Add Bet.
+    saveDock: {
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 14,
+      borderTopWidth: 0.5,
+      borderTopColor: C.border,
+    },
+    stillNeeded: {
+      color: C.loss,
+      fontSize: 12,
+      lineHeight: 16,
+      textAlign: 'center',
+      marginBottom: 8,
     },
     row: {
       flexDirection: 'row',
@@ -128,15 +137,12 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
       gap: 8,
     },
     pickerBtn: {
-      backgroundColor: C.inputBg,
       borderRadius: 12,
       paddingHorizontal: 16,
       paddingVertical: 14,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: C.inputBorder,
     },
     pickerValue: {
       color: C.inputText,
@@ -192,9 +198,6 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
     detailsInput: {
       minHeight: 90,
       paddingTop: 14,
-    },
-    saveSection: {
-      marginTop: 24,
     },
     // A dark key inside the sunset ring, as tall as the gradient button was.
     saveKey: {
@@ -365,8 +368,15 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     free,
   }), [sportsbook, selectedLeagues, percentage, maxBetRaw, details, live, free]);
 
+  // Saved without a sportsbook: it's marked on its field and named over the key, until one's picked.
+  const [asked, setAsked] = useState(false);
+  const needBook = useCallback(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    setAsked(true);
+  }, []);
+
   const handleSave = useCallback(() => {
-    if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
+    if (!sportsbook) { needBook(); return; }
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const promoData = buildPromoData();
@@ -377,17 +387,17 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
       addPromo(promoData);
     }
     handleClose();
-  }, [sportsbook, buildPromoData, editingPromo, addPromo, updatePromo, handleClose]);
+  }, [sportsbook, needBook, buildPromoData, editingPromo, addPromo, updatePromo, handleClose]);
 
   // Saves a second copy of whatever is currently in the form and leaves the
   // promo being edited untouched, so "same offer, different book" is two taps.
   const handleDuplicate = useCallback(() => {
-    if (!sportsbook) { Alert.alert('Required', 'Please select a sportsbook'); return; }
+    if (!sportsbook) { needBook(); return; }
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     addPromo(buildPromoData());
     handleClose();
-  }, [sportsbook, buildPromoData, addPromo, handleClose]);
+  }, [sportsbook, needBook, buildPromoData, addPromo, handleClose]);
 
   const handleLeagueSelect = useCallback((league: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -415,15 +425,16 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                   {editingPromo ? (
                     <View style={styles.headerLeft}>
                       {onDelete && (
-                        <Pressable
+                        <Key
+                          {...CAP}
                           onPress={() => {
                             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                             // Confirm first — this sits right next to Duplicate, and
                             // the sheet closes before the delete fires, so a misplaced
                             // tap would destroy the promo with nothing to undo it.
                             Alert.alert(
-                              'Delete promo',
-                              'Are you sure you want to delete this promo? This cannot be undone.',
+                              'Delete this promo?',
+                              'It can’t be brought back.',
                               [
                                 { text: 'Cancel', style: 'cancel' },
                                 {
@@ -437,27 +448,21 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                               ]
                             );
                           }}
-                          style={styles.headerIconBtn}
-                          hitSlop={4}
+                          accessibilityLabel="Delete promo"
                           testID="delete-promo"
                         >
-                          <Trash2 size={20} color={Colors.loss} />
-                        </Pressable>
+                          <Trash2 size={18} color={Colors.loss} />
+                        </Key>
                       )}
-                      <Pressable
-                        onPress={handleDuplicate}
-                        style={styles.headerIconBtn}
-                        hitSlop={4}
-                        testID="duplicate-promo"
-                      >
-                        <Copy size={20} color={Colors.gradientTeal} />
-                      </Pressable>
+                      <Key {...CAP} onPress={handleDuplicate} accessibilityLabel="Duplicate promo" testID="duplicate-promo">
+                        <Copy size={18} color={Colors.gradientTeal} />
+                      </Key>
                     </View>
-                  ) : <View style={styles.headerLeftPlaceholder} />}
+                  ) : null}
                   <Text style={styles.sheetTitle}>{editingPromo ? 'Edit Promo' : 'Add Promo'}</Text>
-                  <Pressable onPress={handleClose} style={styles.closeBtn}>
-                    <X size={20} color={Colors.textMuted} />
-                  </Pressable>
+                  <Key onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close" testID="close-promo">
+                    <X size={18} color={Colors.textMuted} />
+                  </Key>
                 </View>
               </SheetGrab>
 
@@ -469,16 +474,16 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
               >
 
                 <View style={styles.row}>
-                  <Pressable style={[styles.pickerBtn, styles.flex]} onPress={() => setActiveModal('sportsbook')}>
+                  <WellButton style={[styles.pickerBtn, styles.flex]} missing={asked && !sportsbook} onPress={() => setActiveModal('sportsbook')} accessibilityLabel="Sportsbook" testID="promo-sportsbook-picker">
                     <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
                     <ChevronDown size={18} color={Colors.textMuted} />
-                  </Pressable>
+                  </WellButton>
                 </View>
 
-                <Pressable style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')}>
+                <WellButton style={[styles.pickerBtn, styles.fieldGap]} onPress={() => setActiveModal('leagues')} accessibilityLabel="Leagues" testID="promo-league-picker">
                   <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
                   <ChevronDown size={18} color={Colors.textMuted} />
-                </Pressable>
+                </WellButton>
 
                 {/* Free and Live, in the same keys as a bet's Free Bet and Part Free; each its own ring, as both can be on. */}
                 <View style={[styles.tagRow, styles.fieldGap]}>
@@ -498,23 +503,26 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
                 <View style={[styles.row, styles.fieldGap]}>
                   <View style={[styles.inputWrapper, styles.flex]}>
-                    <TextInput style={[styles.input, styles.inputWithSuffix]} value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
-                    <View style={styles.inputSuffix}><Text style={styles.inputSuffixText}>%</Text></View>
+                    <WellInput style={[styles.input, styles.inputWithSuffix]} label="Percentage" value={percentage} onChangeText={v => setPercentage(v.replace(/[^0-9.]/g, ''))} placeholder="Percentage" placeholderTextColor={Colors.placeholder} keyboardType="decimal-pad" testID="promo-percentage" />
+                    <View style={styles.inputSuffix} pointerEvents="none"><Text style={styles.inputSuffixText}>%</Text></View>
                   </View>
                   <View style={[styles.inputWrapper, styles.flex]}>
-                    <View style={styles.inputPrefix}><DollarSign size={15} color={Colors.textMuted} /></View>
-                    <TextInput style={[styles.input, styles.inputWithPrefix]} value={maxBetRaw} onChangeText={v => setMaxBetRaw(parseCurrencyInput(v))} placeholder="Max Bet" placeholderTextColor={Colors.placeholder} keyboardType="numeric" />
+                    <WellInput style={[styles.input, styles.inputWithPrefix]} label="Max Bet" value={maxBetRaw} onChangeText={v => setMaxBetRaw(parseCurrencyInput(v))} placeholder="Max Bet" placeholderTextColor={Colors.placeholder} keyboardType="decimal-pad" testID="promo-max-bet" />
+                    <View style={styles.inputPrefix} pointerEvents="none"><DollarSign size={15} color={Colors.textMuted} /></View>
                   </View>
                 </View>
 
-                <TextInput style={[styles.input, styles.fieldGap, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" />
-
-                <View style={styles.saveSection}>
-                  <RingKey onPress={handleSave} contentStyle={styles.saveKey} testID="promo-save">
-                    <Text style={[styles.saveBtnText, { color: ink.ink }]}>{editingPromo ? 'Update Promo' : 'Save Promo'}</Text>
-                  </RingKey>
-                </View>
+                <WellInput wellStyle={styles.fieldGap} style={[styles.input, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" testID="promo-details" />
               </ScrollView>
+
+              <View style={styles.saveDock}>
+                {asked && !sportsbook && (
+                  <Text style={styles.stillNeeded} testID="promo-needed">Still needed: a sportsbook.</Text>
+                )}
+                <RingKey onPress={handleSave} contentStyle={styles.saveKey} testID="promo-save">
+                  <Text style={[styles.saveBtnText, { color: ink.ink }]}>{editingPromo ? 'Save Changes' : 'Save Promo'}</Text>
+                </RingKey>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </SheetSlide>

@@ -19,7 +19,7 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
-import { formatOdds } from '@/utils/calculations';
+import { formatOdds, formatSlipAmount } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import Stamp, { blendOver } from '@/components/premium/Stamp';
 import RingKey, { useRingInk } from '@/components/premium/RingKey';
@@ -105,14 +105,8 @@ function getCardBorder(status: BetResult, C: ColorScheme): string {
   }
 }
 
-function fmt(n: number): string {
-  if (Number.isInteger(n)) return n.toLocaleString('en-US');
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function fmtWithDollar(n: number): string {
-  return '$' + fmt(n);
-}
+/** Writes an amount as the slips do: in dollars, or in units with Tracking Mode on units. */
+type Money = (n: number) => string;
 
 interface BetShareCardProps {
   bet: Bet;
@@ -120,6 +114,7 @@ interface BetShareCardProps {
   privacyMode: boolean;
   /** Sharing just this one: it carries its Summr code. */
   withCode?: boolean;
+  money: Money;
 }
 
 function makeShareCardStyles(C: ColorScheme) {
@@ -244,7 +239,7 @@ function makeShareCardStyles(C: ColorScheme) {
   });
 }
 
-function BetShareCard({ bet, isLast, privacyMode, withCode = false }: BetShareCardProps) {
+function BetShareCard({ bet, isLast, privacyMode, withCode = false, money }: BetShareCardProps) {
   const Colors = useColors();
   const shareCardStyles = useMemo(() => makeShareCardStyles(Colors), [Colors]);
   const d = new Date(bet.date);
@@ -295,7 +290,7 @@ function BetShareCard({ bet, isLast, privacyMode, withCode = false }: BetShareCa
             <Text style={shareCardStyles.oddsText}>{formatOdds(bet.odds)}</Text>
           ) : (
             <>
-              <Text style={shareCardStyles.amountText}>{fmtWithDollar(bet.amount) + ' to win ' + fmtWithDollar(bet.toWin)} </Text>
+              <Text style={shareCardStyles.amountText}>{money(bet.amount) + ' to win ' + money(bet.toWin)} </Text>
               <Text style={shareCardStyles.oddsText}>({formatOdds(bet.odds)})</Text>
             </>
           )}
@@ -350,7 +345,7 @@ const WORD: Record<Exclude<BetResult, 'pending'>, string> = { win: 'WON', loss: 
  * bet; it's stamped with its result (no date on the stamp), and under its legs
  * is its Summr code, to import it straight into someone else's Summr.
  */
-function ShareSlip({ bet, privacyMode }: { bet: Bet; privacyMode: boolean }) {
+function ShareSlip({ bet, privacyMode, money }: { bet: Bet; privacyMode: boolean; money: Money }) {
   const isDark = useIsDark();
   const P = isDark ? SLIP_DARK : SLIP_LIGHT;
   const d = new Date(bet.date);
@@ -392,19 +387,23 @@ function ShareSlip({ bet, privacyMode }: { bet: Bet; privacyMode: boolean }) {
             <View style={slip.stakeLine}>
               <Fold folded={privacyMode}>
                 <Text style={[slip.stake, { color: P.stakeInk }]} numberOfLines={1}>
-                  {fmtWithDollar(bet.amount)} to win {fmtWithDollar(bet.toWin)}
+                  {money(bet.amount)} to win {money(bet.toWin)}
                 </Text>
               </Fold>
               <Fold folded={privacyMode}><Text style={[slip.odds, { color: P.oddsInk }]}>(</Text></Fold>
               <Text style={[slip.odds, { color: P.oddsInk }]}>{formatOdds(bet.odds)}</Text>
               <Fold folded={privacyMode}><Text style={[slip.odds, { color: P.oddsInk }]}>)</Text></Fold>
             </View>
-            <View style={{ flex: 1 }} />
-            {notes.map(n => (
-              <View key={n} style={[slip.badge, slip.noteBadge]}>
-                <Text style={slip.badgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+            {/* To the right of the stake; under it, on a line of their own, when there's no room beside it. */}
+            {notes.length > 0 && (
+              <View style={slip.notes}>
+                {notes.map(n => (
+                  <View key={n} style={[slip.badge, slip.noteBadge]}>
+                    <Text style={slip.badgeText} numberOfLines={1}>{n.toUpperCase()}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
+            )}
           </View>
           {/* Settled, it's stamped with its result once the slip has dropped in. */}
           {bet.status !== 'pending' && (
@@ -454,7 +453,8 @@ const slip = StyleSheet.create({
   tagline: { marginTop: 6, fontSize: 9, lineHeight: 11, letterSpacing: 2, ...receipt(600) },
   rule: { height: 0, marginTop: 14, marginBottom: 12, borderTopWidth: 1, borderStyle: 'dashed' },
   info: { fontSize: 11.5, lineHeight: 15, ...receipt(500) },
-  stakeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 17, marginTop: 8 },
+  stakeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 6, minHeight: 17, marginTop: 8 },
+  notes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, marginLeft: 'auto', maxWidth: '100%' },
   stakeLine: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   stake: { fontSize: 13, lineHeight: 17, marginRight: 8, ...receipt(500) },
   odds: { fontSize: 13, lineHeight: 17, ...receipt(700) },
@@ -639,7 +639,8 @@ function makeStyles(C: ColorScheme) {
   });
 }
 
-export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyMode = false }: Props) {
+export default function ShareBetsSheet({ visible, onClose, bets, trackingMode, unitSize, initialPrivacyMode = false }: Props) {
+  const money = useCallback<Money>(n => formatSlipAmount(n, trackingMode, unitSize), [trackingMode, unitSize]);
   const ink = useRingInk();
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -693,7 +694,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
             const book = b.sportsbook ?? '';
             const league = b.league ?? '';
             const status = getStatusLabel(b.status);
-            return dStr + '  ' + label + '  ' + formatOdds(b.odds) + '  ' + fmtWithDollar(b.amount) + ' to win ' + fmtWithDollar(b.toWin) + '  [' + book + (league ? ' \u00b7 ' + league : '') + ']  ' + status;
+            return dStr + '  ' + label + '  ' + formatOdds(b.odds) + '  ' + money(b.amount) + ' to win ' + money(b.toWin) + '  [' + book + (league ? ' \u00b7 ' + league : '') + ']  ' + status;
           }),
         ];
         await Share.share({ message: lines.join('\n') });
@@ -715,7 +716,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
     } finally {
       setExporting(false);
     }
-  }, [bets, dateStr, snap]);
+  }, [bets, dateStr, snap, money]);
 
   const togglePrivacy = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -758,7 +759,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
               >
                 <Animated.View pointerEvents="none" style={[styles.liftShadow, { opacity: lift }]} />
                 <View ref={captureViewRef} collapsable={false}>
-                  <ShareSlip bet={bets[0]} privacyMode={privacyMode} />
+                  <ShareSlip bet={bets[0]} privacyMode={privacyMode} money={money} />
                 </View>
                 <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flash }]} />
               </Animated.View>
@@ -782,6 +783,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, initialPrivacyM
                   isLast={idx === bets.length - 1}
                   privacyMode={privacyMode}
                   withCode={bets.length === 1}
+                  money={money}
                 />
               ))}
             </View>

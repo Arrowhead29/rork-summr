@@ -1,9 +1,9 @@
-import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Dimensions, Image, Platform } from 'react-native';
-import { Text, TextInput } from '@/components/MonoText';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { View, StyleSheet, ScrollView, Pressable, Dimensions, Image, Platform, Animated, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { Text } from '@/components/MonoText';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BarChart2, SlidersHorizontal, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native';
+import { BarChart2, SlidersHorizontal, ChevronDown, ChevronUp, ChevronRight, Search, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -32,17 +32,35 @@ import {
   hasFreeStake,
   CategoryPick,
   formatCurrency,
+  formatSlipAmount,
   formatNumber,
   formatUnits,
 } from '@/utils/calculations';
 import { DateRange, DATE_FILTERS, isInDateRange } from '@/utils/dateFilters';
 import { noteSpeller, splitNotes } from '@/utils/notes';
-import SunsetRing, { RING } from '@/components/SunsetRing';
+import { rafters, RaftersList } from '@/utils/rafters';
+import AnimatedNumber from '@/components/AnimatedNumber';
+import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
+import Odometer from '@/components/premium/Odometer';
+import Rise from '@/components/premium/Rise';
+import Scope, { SCOPE_PAD } from '@/components/premium/Scope';
+import SwellPanel from '@/components/premium/SwellPanel';
+import SlideRing from '@/components/premium/SlideRing';
+import PickKey from '@/components/premium/PickKey';
+import Pressy from '@/components/premium/Pressy';
+import KeyFace from '@/components/premium/KeyFace';
+import PressRow, { RowChevron } from '@/components/premium/PressRow';
+import { WellInput } from '@/components/premium/Well';
+import { usePremium } from '@/components/premium/tokens';
+import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
+import { fadeTo } from '@/constants/motion';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = SCREEN_W - 32;
 const CHART_W = CARD_W - 36;
 const BAR_CHART_H = 230;
+/** The Filters key's height: the panel grows out of it and keeps it as its top row. */
+const TOGGLE_H = 31;
 
 /**
  * The dimensions a breakdown can be cut by. Each one carries the function that
@@ -66,6 +84,17 @@ const DIMENSIONS: {
   { key: 'legs', label: 'Legs', noun: 'Leg Count', pick: b => legCountLabel(b) },
 ];
 
+/** One standout in the Highlights card; a row with somewhere to go opens it. */
+interface Highlight {
+  key: string;
+  label: string;
+  sub: string;
+  value: string;
+  color: string;
+  onPress?: () => void;
+  testID: string;
+}
+
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
     container: {
@@ -76,13 +105,48 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       padding: 16,
       paddingBottom: 40,
     },
+    // Scrolled, the page's top edge casts a soft shadow under the header.
+    edgeShadow: {
+      position: 'absolute' as const,
+      left: 0,
+      right: 0,
+      height: 18,
+      boxShadow: 'inset 0px 14px 12px -10px rgba(0,0,0,0.55)',
+    },
+    // The Filters key, as on Bets: it swells into a panel over what's below.
+    toolbarRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      marginBottom: 10,
+      zIndex: 1,
+    },
+    // While the panel's out it lies over the cards below.
+    toolbarRowOver: {
+      zIndex: 5,
+    },
     filtersToggle: {
+      height: TOGGLE_H,
+      paddingLeft: 11,
+      paddingRight: 10,
+      borderRadius: 10,
+      justifyContent: 'center' as const,
+    },
+    filtersFace: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
       gap: 6,
-      paddingHorizontal: 4,
-      paddingVertical: 8,
+    },
+    filtersHeader: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+      height: TOGGLE_H,
+      paddingLeft: 11,
       alignSelf: 'flex-start' as const,
+    },
+    filtersPanelBody: {
+      paddingHorizontal: 8,
+      paddingBottom: 10,
     },
     filtersToggleText: {
       color: C.textSecondary,
@@ -91,10 +155,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     filtersToggleTextActive: {
       color: C.gradientTeal,
-    },
-    filtersContainer: {
-      gap: 2,
-      marginBottom: 8,
     },
     filterGroupLabel: {
       color: C.textMuted,
@@ -133,7 +193,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flexDirection: 'row' as const,
       flexWrap: 'wrap' as const,
       gap: 6,
-      marginBottom: 4,
+      marginBottom: 6,
     },
     activeChip: {
       flexDirection: 'row' as const,
@@ -158,28 +218,32 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 6,
       paddingHorizontal: 4,
     },
-    noteRow: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: 8,
-      backgroundColor: C.inputBg,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: Platform.OS === 'ios' ? 9 : 2,
+    // The note search, pressed into the panel as Add Bet's fields are.
+    noteField: {
       marginTop: 4,
-      borderWidth: 1,
-      borderColor: C.inputBorder,
+      marginHorizontal: 2,
     },
     noteInput: {
-      flex: 1,
       color: C.inputText,
       fontSize: 14,
-      padding: 0,
+      paddingLeft: 34,
+      paddingRight: 12,
+      paddingVertical: Platform.OS === 'ios' ? 10 : 6,
     },
+    noteIcon: {
+      position: 'absolute' as const,
+      left: 12,
+      top: 0,
+      bottom: 0,
+      justifyContent: 'center' as const,
+    },
+    // Lit from above, as on the Dashboard: its top edge catches the glow.
     heroCard: {
       borderRadius: 20,
       marginBottom: 12,
-      ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
+      ...(isDark
+        ? { ...DARK_CARD_BORDER, borderTopColor: 'rgba(255,186,140,0.24)', boxShadow: '0px 20px 40px rgba(0,0,0,0.45)' }
+        : Shadows.card),
     },
     heroGradient: {
       borderRadius: 20,
@@ -229,29 +293,17 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 15,
       fontWeight: '700' as const,
     },
+    // The breakdowns run edge to edge, so they scroll right off the screen.
+    segmentScroll: {
+      marginHorizontal: -16,
+      marginBottom: 12,
+    },
     segmentRow: {
-      flexDirection: 'row' as const,
-      gap: 6,
-      marginBottom: 14,
-    },
-    // In a sunset ring's room (on round the one showing), where its clear border was.
-    segment: {
       paddingHorizontal: 16,
-      paddingVertical: 9,
-      borderRadius: 10 - RING,
-      alignItems: 'center' as const,
-      backgroundColor: C.card,
+      paddingVertical: 2,
     },
-    segmentActive: {
-      backgroundColor: C.chipActiveBg,
-    },
-    segmentText: {
-      color: C.textSecondary,
-      fontSize: 12,
-      fontWeight: '600' as const,
-    },
-    segmentTextActive: {
-      color: C.textPrimary,
+    dimensionKey: {
+      paddingHorizontal: 14,
     },
     card: {
       backgroundColor: C.card,
@@ -260,11 +312,38 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       marginBottom: 12,
       ...(isDark ? { ...DarkShadows.card, ...DARK_CARD_BORDER } : Shadows.card),
     },
+    // A card of rows: they run to its edges, so each lights up all the way across
+    // (the last one's light rounds off with the card's corners).
+    rowsCard: {
+      paddingHorizontal: 0,
+      paddingBottom: 0,
+    },
     cardTitle: {
       color: C.textSecondary,
       fontSize: 14,
       fontWeight: '600' as const,
       marginBottom: 14,
+    },
+    rowsCardHead: {
+      flexDirection: 'row' as const,
+      alignItems: 'flex-start' as const,
+      justifyContent: 'space-between' as const,
+      marginLeft: 18,
+      marginRight: 10,
+      marginBottom: -10,
+    },
+    raftersLink: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 2,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      marginTop: -6,
+    },
+    raftersLinkText: {
+      color: C.gradientTeal,
+      fontSize: 12,
+      fontWeight: '700' as const,
     },
     chartCenter: {
       alignItems: 'center' as const,
@@ -272,40 +351,56 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       width: '100%' as const,
     },
     emptyState: {
+      flex: 1,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
-      paddingTop: 80,
-      paddingHorizontal: 32,
+      paddingHorizontal: 40,
+      paddingTop: 60,
+      gap: 12,
     },
     emptyIcon: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
-      backgroundColor: C.cardLight,
+      width: 80,
+      height: 80,
+      borderRadius: 40,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
-      marginBottom: 18,
+      marginBottom: 8,
     },
     emptyTitle: {
       color: C.textPrimary,
-      fontSize: 18,
+      fontSize: 22,
       fontWeight: '700' as const,
-      marginBottom: 6,
     },
     emptySubtitle: {
       color: C.textMuted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: 'center' as const,
+    },
+    emptyHint: {
+      position: 'absolute' as const,
+      bottom: 50,
+      left: 0,
+      right: 0,
+      alignItems: 'center' as const,
+      gap: 4,
+    },
+    emptyHintText: {
+      color: C.textMuted,
       fontSize: 14,
-      lineHeight: 20,
+      fontWeight: '500' as const,
       textAlign: 'center' as const,
     },
     highlightRow: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
-      paddingVertical: 11,
+      paddingVertical: 12,
+      paddingHorizontal: 18,
     },
     highlightDivider: {
       height: 1,
       backgroundColor: C.border,
+      marginHorizontal: 18,
     },
     highlightLeft: {
       flex: 1,
@@ -327,6 +422,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 16,
       fontWeight: '700' as const,
     },
+    // Rows that go somewhere carry a chevron; the rest keep its room, so the figures line up.
+    highlightChevron: {
+      width: 22,
+      alignItems: 'flex-end' as const,
+    },
     noMatch: {
       color: C.textMuted,
       fontSize: 13,
@@ -340,7 +440,14 @@ export default function StatsScreen() {
   const { bets, settings } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
+  const premium = usePremium();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const headerHeight = useHeaderOffset();
+  // Back from another tab, the cards land again and the charts draw themselves in.
+  const back = useTabReturn('stats');
+  // A tap on the Stats tab while it's showing: back to the top.
+  const scrollRef = useRef<ScrollView>(null);
+  useTabTop(scrollRef);
 
   const [dimensionKey, setDimensionKey] = useState<DimensionKey>('league');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -359,6 +466,20 @@ export default function StatsScreen() {
   // much of the free money they kept, by category as well as in all.
   const freeOnly = stakeFilter === 'Free';
 
+  // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
+  const [rowW, setRowW] = useState(0);
+  const [pillW, setPillW] = useState(104);
+
+  // The page's top edge shadow, once it's scrolled.
+  const edge = useRef(new Animated.Value(0)).current;
+  const edgeOn = useRef(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const on = e.nativeEvent.contentOffset.y > 1;
+    if (on === edgeOn.current) return;
+    edgeOn.current = on;
+    fadeTo(edge, on ? 1 : 0, 180).start();
+  }, [edge]);
+
   // Notes once any bet has one, each as most of the bets write it.
   const dimensions = useMemo(() => {
     const anyNotes = bets.some(b => splitNotes(b.note).length > 0);
@@ -369,6 +490,7 @@ export default function StatsScreen() {
     });
   }, [bets]);
   const dimension = dimensions.find(d => d.key === dimensionKey) ?? dimensions[0];
+  const dimensionKeys = useMemo(() => dimensions.map(d => d.key), [dimensions]);
 
   // Options come from the bets themselves rather than from the settings lists:
   // filtering by a league you have never bet is a dead end, and one you turned
@@ -440,9 +562,35 @@ export default function StatsScreen() {
     };
   }, [filteredBets]);
 
+  // What's put down, as against what's won or lost: no sign.
+  const staked = useCallback((v: number) => formatSlipAmount(v, settings.trackingMode, settings.unitSize ?? 25), [settings.trackingMode, settings.unitSize]);
   const money = useCallback((v: number) => (
     settings.trackingMode === 'units' ? formatUnits(v, settings.unitSize ?? 25) : formatCurrency(v)
   ), [settings.trackingMode, settings.unitSize]);
+
+  // The net rolls up once the card has landed, and again whenever the filters
+  // give a new one (once they've settled); tap it to roll it again.
+  const [rollKey, setRollKey] = useState(0);
+  useEffect(() => {
+    const t = setTimeout(() => setRollKey(1), 260);
+    return () => clearTimeout(t);
+  }, []);
+  const netText = money(summary.net);
+  const lastNet = useRef(netText);
+  useEffect(() => {
+    if (lastNet.current === netText) return;
+    lastNet.current = netText;
+    const t = setTimeout(() => setRollKey(k => k + 1), 250);
+    return () => clearTimeout(t);
+  }, [netText]);
+
+  // The figures count up from nothing the first time they're shown, as on the
+  // Dashboard; after that they count from one value to the next.
+  const counted = useRef(false);
+  const countFrom = counted.current ? undefined : 0;
+  useEffect(() => {
+    if (bets.length > 0) counted.current = true;
+  });
 
   const barData = useMemo(
     () =>
@@ -463,7 +611,6 @@ export default function StatsScreen() {
     [filteredBets, dimension, freeOnly]
   );
 
-
   const profitOverTime = useMemo(() => getProfitOverTime(filteredBets), [filteredBets]);
 
   /**
@@ -471,20 +618,11 @@ export default function StatsScreen() {
    * real day, so they all link somewhere rather than being trivia.
    */
   const highlights = useMemo(() => {
-    const wins = filteredBets.filter(b => b.status === 'win');
-
-    const biggestWin = wins.reduce<Bet | null>(
-      (best, b) => (best === null || b.profit > best.profit ? b : best), null);
-
-    // "Longest" means the price that paid the most per dollar, so a positive
-    // number always beats a negative one and -110 beats -250.
-    const longestOddsWin = wins.reduce<Bet | null>((best, b) => {
-      const n = parseInt(b.odds, 10);
-      if (isNaN(n) || n === 0) return best;
-      if (best === null) return b;
-      const bestN = parseInt(best.odds, 10);
-      return n > bestN ? b : best;
-    }, null);
+    // The best of each, by the same ranking the Rafters hangs its slips by, so
+    // the two always agree. "Longest" is the price that paid the most per
+    // dollar: a plus price beats a minus one, and -110 beats -250.
+    const biggestWin = rafters(filteredBets, 'payout', 1)[0] ?? null;
+    const longestOddsWin = rafters(filteredBets, 'odds', 1)[0] ?? null;
 
     // Bucketed by calendar month rather than by any ordering within a day, so
     // this doesn't depend on the sequence bets happen to sit in.
@@ -541,6 +679,25 @@ export default function StatsScreen() {
     router.push({ pathname: '/bet-detail', params: { id } } as never);
   }, []);
 
+  // The Rafters: the five best slips ever cashed, all-time whatever's filtered
+  // here. A highlight that hangs there opens the Rafters at its slip; one that
+  // doesn't (the best of a filtered few) opens the bet itself.
+  const hung = useMemo(() => ({
+    odds: rafters(bets, 'odds').map(b => b.id),
+    payout: rafters(bets, 'payout').map(b => b.id),
+  }), [bets]);
+  const openRafters = useCallback((list?: RaftersList, id?: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const params: Record<string, string> = {};
+    if (list) params.list = list;
+    if (id) params.id = id;
+    router.push({ pathname: '/rafters', params } as never);
+  }, []);
+  const openBest = useCallback((list: RaftersList, id: string) => {
+    if (hung[list].includes(id)) openRafters(list, id);
+    else openBet(id);
+  }, [hung, openRafters, openBet]);
+
   const openDay = useCallback((dayKey: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push({ pathname: '/bets', params: { date: dayKey, n: String(Date.now()) } } as never);
@@ -589,16 +746,26 @@ export default function StatsScreen() {
 
   if (bets.length === 0) {
     return (
-      <View style={styles.container}>
+      // The header's see-through, as on the Dashboard: the glow starts at the very top, behind it.
+      <View style={[styles.container, { paddingTop: headerHeight }]}>
+        <LitBackground id="stats" />
         {header}
+        {/* Laid out as the other tabs' empty screens are: in the middle, with the way to the + under it. */}
         <View style={styles.emptyState}>
-          <View style={styles.emptyIcon}>
-            <BarChart2 size={32} color={Colors.textMuted} />
-          </View>
+          <LinearGradient
+            colors={[Colors.gradientTeal + '30', Colors.gradientFuschia + '30']}
+            style={styles.emptyIcon}
+          >
+            <BarChart2 size={36} color={Colors.gradientTeal} />
+          </LinearGradient>
           <Text style={styles.emptyTitle}>No Stats Yet</Text>
           <Text style={styles.emptySubtitle}>
-            Log a few bets and this is where you&apos;ll see what is actually working.
+            Log a few bets to see{'\n'}what’s actually working
           </Text>
+        </View>
+        <View style={styles.emptyHint} pointerEvents="none">
+          <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
+          <ChevronDown size={20} color={Colors.gradientTeal} />
         </View>
       </View>
     );
@@ -653,68 +820,149 @@ export default function StatsScreen() {
   if (noteFilter) activeChips.push({ key: 'note', label: `Note: ${noteQuery.trim()}`, clear: () => setNoteQuery('') });
   if (stakeFilter) activeChips.push({ key: 'stake', label: `${stakeFilter} Bets`, clear: () => setStakeFilter(null) });
 
+  const filterTint = activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary;
+  const filtersLabel = `Filters${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}`;
+  const netColor = summary.net > 0 ? Colors.win : summary.net < 0 ? Colors.loss : Colors.textMuted;
+
+  const dayLabel = (key: string) => parseLocalDayKey(key).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+  });
+  const signColor = (v: number) => (v > 0 ? Colors.win : v < 0 ? Colors.loss : Colors.textMuted);
+  const standouts: Highlight[] = [];
+  if (highlights.biggestWin) {
+    const b = highlights.biggestWin;
+    standouts.push({ key: 'win', label: 'Biggest Win', sub: `${betLabel(b)} · ${formatOdds(b.odds)}`, value: money(b.profit), color: Colors.win, onPress: () => openBest('payout', b.id), testID: 'highlight-biggest-win' });
+  }
+  if (highlights.longestOddsWin) {
+    const b = highlights.longestOddsWin;
+    standouts.push({ key: 'odds', label: 'Longest Odds Won', sub: `${betLabel(b)} · ${money(b.profit)}`, value: formatOdds(b.odds), color: Colors.gradientTeal, onPress: () => openBest('odds', b.id), testID: 'highlight-longest-odds' });
+  }
+  if (highlights.bestDay) {
+    const d = highlights.bestDay;
+    standouts.push({ key: 'day', label: 'Best Day', sub: dayLabel(d.key), value: money(d.profit), color: signColor(d.profit), onPress: () => openDay(d.key), testID: 'highlight-best-day' });
+  }
+  if (highlights.bestMonth) {
+    const m = highlights.bestMonth;
+    standouts.push({ key: 'month', label: 'Best Month', sub: monthLabel(m.key), value: money(m.profit), color: signColor(m.profit), testID: 'highlight-best-month' });
+  }
+  if (highlights.busiestDay) {
+    const d = highlights.busiestDay;
+    standouts.push({ key: 'busiest', label: 'Most Bets in a Day', sub: dayLabel(d.key), value: formatNumber(d.count), color: Colors.textPrimary, onPress: () => openDay(d.key), testID: 'highlight-busiest-day' });
+  }
+  // A boosted win is a win, so there's always a row above this one.
+  if (highlights.boosts.wins > 0) {
+    standouts.push({
+      key: 'boosts',
+      label: 'Extra from Boosts',
+      sub: `${formatNumber(highlights.boosts.wins)} boosted ${highlights.boosts.wins === 1 ? 'win' : 'wins'}`,
+      value: money(highlights.boosts.extra),
+      color: Colors.win,
+      testID: 'highlight-boosts',
+    });
+  }
+  const anyGoes = standouts.some(s => s.onPress);
+
   return (
-    <View style={styles.container}>
+    // The header's see-through, as on the Dashboard and Bets: the glow starts at
+    // the very top, behind the logo and the gear, and the page starts below it.
+    <View style={[styles.container, { paddingTop: headerHeight }]}>
+      <LitBackground id="stats" />
       {header}
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
-
-        <Pressable
-          style={styles.filtersToggle}
-          onPress={() => tap(() => setFiltersExpanded(e => !e))}
-          testID="stats-filters-toggle"
+        <View
+          style={[styles.toolbarRow, filtersExpanded && styles.toolbarRowOver]}
+          onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}
         >
-          <SlidersHorizontal size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-          <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>
-            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-          </Text>
-          {filtersExpanded
-            ? <ChevronUp size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />
-            : <ChevronDown size={14} color={activeFilterCount > 0 ? Colors.gradientTeal : Colors.textSecondary} />}
-        </Pressable>
-
-        {filtersExpanded && (
-          <View style={styles.filtersContainer}>
-            <Text style={styles.filterGroupLabel}>When</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {DATE_FILTERS.map(f => (
-                <Pressable
-                  key={f.value}
-                  style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-                  onPress={() => tap(() => setDateFilter(f.value))}
-                  testID={`stats-date-${f.value}`}
-                >
-                  <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>{f.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            {chipRow('League', leagueOptions, leagueFilter, setLeagueFilter, 'stats-league')}
-            {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport')}
-            {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book')}
-            {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds')}
-            {chipRow('Stake', stakeOptions, stakeFilter, setStakeFilter, 'stats-stake')}
-            <Text style={styles.filterGroupLabel}>Note</Text>
-            <View style={styles.noteRow}>
-              <Search size={14} color={Colors.textMuted} />
-              <TextInput
-                style={styles.noteInput}
-                value={noteQuery}
-                onChangeText={setNoteQuery}
-                placeholder="Note contains…"
-                placeholderTextColor={Colors.placeholder}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-                clearButtonMode="while-editing"
-                testID="stats-note-input"
-              />
+          {/* A raised key, as on Bets, that swells into the filter panel. */}
+          <Pressy
+            wide
+            style={[styles.filtersToggle, { boxShadow: premium.raisedDrop }]}
+            onLayout={e => setPillW(Math.round(e.nativeEvent.layout.width))}
+            onPress={() => tap(() => setFiltersExpanded(e => !e))}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: filtersExpanded }}
+            testID="stats-filters-toggle"
+          >
+            <KeyFace radius={10} />
+            {/* In a view of its own, so it's drawn over the key's face everywhere. */}
+            <View style={styles.filtersFace}>
+              <SlidersHorizontal size={14} color={filterTint} />
+              <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+              <ChevronDown size={14} color={filterTint} />
             </View>
-          </View>
-        )}
+          </Pressy>
+
+          {/* The panel lies over the cards below; a tap anywhere else folds it back. */}
+          <SwellPanel
+            open={filtersExpanded}
+            onClose={() => setFiltersExpanded(false)}
+            width={rowW}
+            closedWidth={pillW}
+            closedHeight={TOGGLE_H}
+            testID="stats-filters-panel"
+            header={(
+              <Pressable
+                style={styles.filtersHeader}
+                onPress={() => setFiltersExpanded(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close filters"
+                testID="stats-filters-close"
+              >
+                <SlidersHorizontal size={14} color={filterTint} />
+                <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+                <ChevronUp size={14} color={filterTint} />
+              </Pressable>
+            )}
+          >
+            <View style={styles.filtersPanelBody}>
+              <Text style={styles.filterGroupLabel}>When</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                {DATE_FILTERS.map(f => (
+                  <Pressable
+                    key={f.value}
+                    style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+                    onPress={() => tap(() => setDateFilter(f.value))}
+                    testID={`stats-date-${f.value}`}
+                  >
+                    <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>{f.label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {chipRow('League', leagueOptions, leagueFilter, setLeagueFilter, 'stats-league')}
+              {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport')}
+              {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book')}
+              {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds')}
+              {chipRow('Wager', stakeOptions, stakeFilter, setStakeFilter, 'stats-stake')}
+              <Text style={styles.filterGroupLabel}>Note</Text>
+              <View style={styles.noteField}>
+                <WellInput
+                  radius={10}
+                  style={styles.noteInput}
+                  value={noteQuery}
+                  onChangeText={setNoteQuery}
+                  placeholder="Note contains…"
+                  placeholderTextColor={Colors.placeholder}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  clearButtonMode="while-editing"
+                  testID="stats-note-input"
+                />
+                <View pointerEvents="none" style={styles.noteIcon}>
+                  <Search size={14} color={Colors.textMuted} />
+                </View>
+              </View>
+            </View>
+          </SwellPanel>
+        </View>
 
         {activeChips.length > 0 && (
           <View style={styles.activeChipsRow}>
@@ -732,276 +980,256 @@ export default function StatsScreen() {
           </View>
         )}
 
-        <View style={styles.heroCard}>
-          <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.heroGradient}>
-            <Text style={styles.heroSectionLabel}>
-              {activeFilterCount > 0 ? 'Filtered Net' : 'All-Time Net'}
-            </Text>
-            <Text style={[styles.heroValue, { color: summary.net > 0 ? Colors.win : summary.net < 0 ? Colors.loss : Colors.textMuted }]}>
-              {money(summary.net)}
-            </Text>
-            {/* Won-lost(-pushed), as a record reads: 12-30, or 12-30-1 with a push —
-                in the look of the Win % and ROI labels below. */}
-            <Text style={styles.metricLabel} testID="stats-record">
-              Record {formatNumber(summary.wins)}-{formatNumber(summary.losses)}{summary.pushes > 0 ? `-${formatNumber(summary.pushes)}` : ''}
-              {summary.open > 0 ? ` · ${formatNumber(summary.open)} open` : ''}
-            </Text>
+        <Rise index={0} delay={40} replay={back}>
+          <View style={styles.heroCard}>
+            <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.heroGradient}>
+              <Text style={styles.heroSectionLabel}>
+                {activeFilterCount > 0 ? 'Filtered Net' : 'All-Time Net'}
+              </Text>
+              <Odometer
+                text={netText}
+                style={[styles.heroValue, { color: netColor }]}
+                lineHeight={46}
+                playKey={rollKey}
+                onPress={() => setRollKey(k => k + 1)}
+                // The card's face where the figure sits, for the wheels to fade into.
+                fadeColor={isDark ? '#1A203A' : '#F6F8FB'}
+                testID="stats-net"
+              />
+              {/* Won-lost(-pushed), as a record reads: 12-30, or 12-30-1 with a push —
+                  in the look of the Win % and ROI labels below. */}
+              <Text style={styles.metricLabel} testID="stats-record">
+                Record {formatNumber(summary.wins)}-{formatNumber(summary.losses)}{summary.pushes > 0 ? `-${formatNumber(summary.pushes)}` : ''}
+                {summary.open > 0 ? ` · ${formatNumber(summary.open)} open` : ''}
+              </Text>
 
-            <View style={styles.heroDivider} />
+              <View style={styles.heroDivider} />
 
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Win %</Text>
-                <Text style={[styles.metricValue, { color: summary.winRate >= 50 ? Colors.win : Colors.loss }]}>
-                  {formatNumber(summary.winRate, 1)}%
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              {freeOnly ? (
+              {/* Each figure counts to its new value as the filters change it. */}
+              <View style={styles.metricsRow}>
                 <View style={styles.metricItem}>
-                  <Text style={styles.metricLabel}>Kept</Text>
-                  <Text style={[styles.metricValue, { color: summary.kept >= 0 ? Colors.win : Colors.loss }]} testID="stats-kept">
-                    {formatNumber(summary.kept, 1)}%
-                  </Text>
+                  <Text style={styles.metricLabel}>Win %</Text>
+                  <AnimatedNumber
+                    style={[styles.metricValue, { color: Colors.textPrimary }]}
+                    value={summary.winRate}
+                    format={v => `${formatNumber(v, 1)}%`}
+                    countFrom={countFrom}
+                    startDelay={380}
+                  />
                 </View>
-              ) : (
-                <View style={styles.metricItem}>
-                  <Text style={styles.metricLabel}>ROI</Text>
-                  <Text style={[styles.metricValue, { color: summary.roi >= 0 ? Colors.win : Colors.loss }]}>
-                    {formatNumber(summary.roi, 1)}%
-                  </Text>
-                </View>
-              )}
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Bets</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]}>
-                  {formatNumber(summary.count)}
-                </Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>{freeOnly ? 'Free Used' : 'Avg Stake'}</Text>
-                <Text style={[styles.metricValue, { color: Colors.textPrimary }]} testID="stats-stake-metric">
-                  {money(freeOnly ? summary.freeUsed : summary.avgStake)}
-                </Text>
-              </View>
-            </View>
-          </LinearGradient>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.segmentRow}
-        >
-          {dimensions.map(d => {
-            const selected = d.key === dimension.key;
-            return (
-              <SunsetRing key={d.key} on={selected} radius={10} fill={Colors.background} testID={`stats-dimension-${d.key}-ring`}>
-                <Pressable
-                  style={[styles.segment, selected && styles.segmentActive]}
-                  onPress={() => selectDimension(d.key)}
-                  testID={`stats-dimension-${d.key}`}
-                >
-                  <Text
-                    style={[styles.segmentText, selected && styles.segmentTextActive]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                  >
-                    {d.label}
-                  </Text>
-                </Pressable>
-              </SunsetRing>
-            );
-          })}
-        </ScrollView>
-
-        {filteredBets.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.noMatch}>No bets match these filters.</Text>
-          </View>
-        ) : (
-          <>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Profit Over Time</Text>
-              <View style={styles.chartCenter}>
-                <LineChart
-                  key={`line-${activeFilterCount}-${filteredBets.length}`}
-                  data={profitOverTime}
-                  width={CHART_W}
-                  height={180}
-                  trackingMode={settings.trackingMode}
-                  unitSize={settings.unitSize}
-                />
-              </View>
-            </View>
-
-            {(highlights.biggestWin || highlights.longestOddsWin || highlights.bestDay
-              || highlights.bestMonth || highlights.busiestDay) && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Highlights</Text>
-
-                {highlights.biggestWin && (
-                  <Pressable
-                    style={styles.highlightRow}
-                    onPress={() => openBet(highlights.biggestWin!.id)}
-                    testID="highlight-biggest-win"
-                  >
-                    <View style={styles.highlightLeft}>
-                      <Text style={styles.highlightLabel}>Biggest Win</Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {betLabel(highlights.biggestWin)} · {formatOdds(highlights.biggestWin.odds)}
-                      </Text>
-                    </View>
-                    <Text style={[styles.highlightValue, { color: Colors.win }]}>
-                      {money(highlights.biggestWin.profit)}
-                    </Text>
-                  </Pressable>
-                )}
-
-                {highlights.biggestWin && highlights.longestOddsWin && <View style={styles.highlightDivider} />}
-
-                {highlights.longestOddsWin && (
-                  <Pressable
-                    style={styles.highlightRow}
-                    onPress={() => openBet(highlights.longestOddsWin!.id)}
-                    testID="highlight-longest-odds"
-                  >
-                    <View style={styles.highlightLeft}>
-                      <Text style={styles.highlightLabel}>Longest Odds Won</Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {betLabel(highlights.longestOddsWin)} · {money(highlights.longestOddsWin.profit)}
-                      </Text>
-                    </View>
-                    <Text style={[styles.highlightValue, { color: Colors.gradientTeal }]}>
-                      {formatOdds(highlights.longestOddsWin.odds)}
-                    </Text>
-                  </Pressable>
-                )}
-
-                {highlights.longestOddsWin && highlights.bestDay && <View style={styles.highlightDivider} />}
-
-                {highlights.bestDay && (
-                  <Pressable
-                    style={styles.highlightRow}
-                    onPress={() => openDay(highlights.bestDay!.key)}
-                    testID="highlight-best-day"
-                  >
-                    <View style={styles.highlightLeft}>
-                      <Text style={styles.highlightLabel}>Best Day</Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {parseLocalDayKey(highlights.bestDay.key).toLocaleDateString('en-US', {
-                          weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-                        })}
-                      </Text>
-                    </View>
-                    <Text style={[styles.highlightValue, {
-                      color: highlights.bestDay.profit > 0 ? Colors.win
-                        : highlights.bestDay.profit < 0 ? Colors.loss : Colors.textMuted,
-                    }]}>
-                      {money(highlights.bestDay.profit)}
-                    </Text>
-                  </Pressable>
-                )}
-
-                {highlights.bestDay && highlights.bestMonth && <View style={styles.highlightDivider} />}
-
-                {highlights.bestMonth && (
-                  <View style={styles.highlightRow} testID="highlight-best-month">
-                    <View style={styles.highlightLeft}>
-                      <Text style={styles.highlightLabel}>Best Month</Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {monthLabel(highlights.bestMonth.key)}
-                      </Text>
-                    </View>
-                    <Text style={[styles.highlightValue, {
-                      color: highlights.bestMonth.profit > 0 ? Colors.win
-                        : highlights.bestMonth.profit < 0 ? Colors.loss : Colors.textMuted,
-                    }]}>
-                      {money(highlights.bestMonth.profit)}
-                    </Text>
+                <View style={styles.metricDivider} />
+                {freeOnly ? (
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Kept</Text>
+                    <AnimatedNumber
+                      key="kept"
+                      style={[styles.metricValue, { color: summary.kept >= 0 ? Colors.win : Colors.loss }]}
+                      value={summary.kept}
+                      format={v => `${formatNumber(v, 1)}%`}
+                      testID="stats-kept"
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>ROI</Text>
+                    <AnimatedNumber
+                      key="roi"
+                      style={[styles.metricValue, { color: summary.roi >= 0 ? Colors.win : Colors.loss }]}
+                      value={summary.roi}
+                      format={v => `${formatNumber(v, 1)}%`}
+                      countFrom={countFrom}
+                      startDelay={380}
+                    />
                   </View>
                 )}
-
-                {highlights.bestMonth && highlights.busiestDay && <View style={styles.highlightDivider} />}
-
-                {highlights.busiestDay && (
-                  <Pressable
-                    style={styles.highlightRow}
-                    onPress={() => openDay(highlights.busiestDay!.key)}
-                    testID="highlight-busiest-day"
-                  >
-                    <View style={styles.highlightLeft}>
-                      <Text style={styles.highlightLabel}>Most Bets in a Day</Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {parseLocalDayKey(highlights.busiestDay.key).toLocaleDateString('en-US', {
-                          weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-                        })}
-                      </Text>
-                    </View>
-                    <Text style={[styles.highlightValue, { color: Colors.textPrimary }]}>
-                      {formatNumber(highlights.busiestDay.count)}
-                    </Text>
-                  </Pressable>
-                )}
-
-                {/* A boosted win is a win, so there's always a row above this one. */}
-                {highlights.boosts.wins > 0 && (
-                  <>
-                    <View style={styles.highlightDivider} />
-                    <View style={styles.highlightRow} testID="highlight-boosts">
-                      <View style={styles.highlightLeft}>
-                        <Text style={styles.highlightLabel}>Extra from Boosts</Text>
-                        <Text style={styles.highlightSub} numberOfLines={1}>
-                          {formatNumber(highlights.boosts.wins)} boosted {highlights.boosts.wins === 1 ? 'win' : 'wins'}
-                        </Text>
-                      </View>
-                      <Text style={[styles.highlightValue, { color: Colors.win }]}>
-                        {money(highlights.boosts.extra)}
-                      </Text>
-                    </View>
-                  </>
-                )}
+                <View style={styles.metricDivider} />
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricLabel}>Bets</Text>
+                  <AnimatedNumber
+                    style={[styles.metricValue, { color: Colors.textPrimary }]}
+                    value={summary.count}
+                    format={v => formatNumber(v)}
+                    countFrom={countFrom}
+                    startDelay={380}
+                  />
+                </View>
+                <View style={styles.metricDivider} />
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricLabel}>{freeOnly ? 'Free Used' : 'Avg Wager'}</Text>
+                  {/* Its own count for each, so switching shows the new one at once. */}
+                  <AnimatedNumber
+                    key={freeOnly ? 'free-used' : 'avg-stake'}
+                    style={[styles.metricValue, { color: Colors.textPrimary }]}
+                    value={freeOnly ? summary.freeUsed : summary.avgStake}
+                    format={staked}
+                    countFrom={countFrom}
+                    startDelay={380}
+                    testID="stats-stake-metric"
+                  />
+                </View>
               </View>
+            </LinearGradient>
+          </View>
+        </Rise>
+
+        {/* The breakdowns: one sunset ring that slides to the one picked,
+            stretching on the way, its well pressed in under it. */}
+        <Rise index={1} delay={40} replay={back}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.segmentScroll}
+            contentContainerStyle={styles.segmentRow}
+          >
+            <SlideRing
+              keys={dimensionKeys}
+              value={dimension.key}
+              radius={10}
+              gap={6}
+              testID="stats-dimension-ring"
+              render={(k, on) => (
+                <PickKey
+                  label={dimensions.find(d => d.key === k)?.label ?? k}
+                  on={on}
+                  onPress={() => selectDimension(k)}
+                  role="button"
+                  style={styles.dimensionKey}
+                  testID={`stats-dimension-${k}`}
+                />
+              )}
+            />
+          </ScrollView>
+        </Rise>
+
+        {filteredBets.length === 0 ? (
+          <Rise index={2} delay={40} replay={back}>
+            <View style={styles.card}>
+              <Text style={styles.noMatch}>No bets match these filters.</Text>
+            </View>
+          </Rise>
+        ) : (
+          <>
+            <Rise index={2} delay={40} replay={back}>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Profit Over Time</Text>
+                {/* On an oscilloscope's screen, as on the Dashboard: the trace draws itself in, glowing. */}
+                <Scope>
+                  <View style={styles.chartCenter}>
+                    <LineChart
+                      key={`line-${activeFilterCount}-${filteredBets.length}`}
+                      data={profitOverTime}
+                      width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W}
+                      height={180}
+                      trackingMode={settings.trackingMode}
+                      unitSize={settings.unitSize}
+                      draw
+                      replayKey={back}
+                    />
+                  </View>
+                </Scope>
+              </View>
+            </Rise>
+
+            {standouts.length > 0 && (
+              <Rise index={3} delay={40} replay={back}>
+                <View style={[styles.card, styles.rowsCard]}>
+                  <View style={styles.rowsCardHead}>
+                    <Text style={styles.cardTitle}>Highlights</Text>
+                    {/* The way up to the Rafters: the best slips ever cashed, hung for good. */}
+                    <Pressy
+                      wide
+                      style={styles.raftersLink}
+                      onPress={() => openRafters()}
+                      accessibilityRole="button"
+                      accessibilityLabel="The Rafters"
+                      testID="stats-rafters"
+                    >
+                      <Text style={styles.raftersLinkText}>The Rafters</Text>
+                      <ChevronRight size={14} color={Colors.gradientTeal} />
+                    </Pressy>
+                  </View>
+                  {standouts.map((s, i) => {
+                    const last = i === standouts.length - 1;
+                    const body = (
+                      <>
+                        <View style={styles.highlightLeft}>
+                          <Text style={styles.highlightLabel}>{s.label}</Text>
+                          <Text style={styles.highlightSub} numberOfLines={1}>{s.sub}</Text>
+                        </View>
+                        <Text style={[styles.highlightValue, { color: s.color }]}>{s.value}</Text>
+                        {anyGoes && (
+                          <View style={styles.highlightChevron}>
+                            {s.onPress && (
+                              <RowChevron>
+                                <ChevronRight size={16} color={Colors.textMuted} />
+                              </RowChevron>
+                            )}
+                          </View>
+                        )}
+                      </>
+                    );
+                    return (
+                      <React.Fragment key={s.key}>
+                        {i > 0 && <View style={styles.highlightDivider} />}
+                        {s.onPress ? (
+                          // It lights up under your finger and its chevron leans the way it goes.
+                          <PressRow style={styles.highlightRow} onPress={s.onPress} last={last} radius={18} testID={s.testID}>
+                            {body}
+                          </PressRow>
+                        ) : (
+                          <View style={styles.highlightRow} testID={s.testID}>{body}</View>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </View>
+              </Rise>
             )}
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Profit by {dimension.noun}</Text>
-              <View style={styles.chartCenter}>
-                {/* Keyed by dimension and filter set so any change remounts the
-                    chart and replays the grow-in, the way swiping the old
-                    carousel did. */}
-                <BarChart
-                  key={`bar-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
-                  data={barData}
-                  width={CHART_W}
-                  height={BAR_CHART_H}
-                  trackingMode={settings.trackingMode}
-                  unitSize={settings.unitSize}
-                  onInspect={inspect}
-                  rateLabel={freeOnly ? 'Kept' : 'ROI'}
-                />
+            <Rise index={4} delay={40} replay={back}>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Profit by {dimension.noun}</Text>
+                {/* On the same screen as the trace above: the bars spring up on its grid. */}
+                <Scope>
+                  <View style={styles.chartCenter}>
+                    {/* Keyed by dimension and filter set so any change remounts the
+                        chart and replays the grow-in. */}
+                    <BarChart
+                      key={`bar-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
+                      data={barData}
+                      width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W}
+                      height={BAR_CHART_H}
+                      trackingMode={settings.trackingMode}
+                      unitSize={settings.unitSize}
+                      onInspect={inspect}
+                      rateLabel={freeOnly ? 'Kept' : 'ROI'}
+                      replayKey={back}
+                    />
+                  </View>
+                </Scope>
               </View>
-            </View>
+            </Rise>
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>{dimension.noun} Distribution</Text>
-              <View style={styles.chartCenter}>
-                <DonutChart
-                  key={`donut-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
-                  data={donutData}
-                  size={180}
-                  trackingMode={settings.trackingMode}
-                  unitSize={settings.unitSize}
-                  onInspect={inspect}
-                />
+            <Rise index={5} delay={40} replay={back}>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>{dimension.noun} Distribution</Text>
+                <View style={styles.chartCenter}>
+                  <DonutChart
+                    key={`donut-${dimension.key}-${activeFilterCount}-${filteredBets.length}`}
+                    data={donutData}
+                    size={180}
+                    trackingMode={settings.trackingMode}
+                    unitSize={settings.unitSize}
+                    onInspect={inspect}
+                    replayKey={back}
+                  />
+                </View>
               </View>
-            </View>
+            </Rise>
           </>
         )}
       </ScrollView>
+      <Animated.View pointerEvents="none" style={[styles.edgeShadow, { top: headerHeight, opacity: edge }]} />
     </View>
   );
 }

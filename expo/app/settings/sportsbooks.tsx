@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import TintKey, { TEAL_KEY } from '@/components/premium/TintKey';
 import { SPORTSBOOKS, findBuiltInSportsbook } from '@/constants/sports';
 
 const MAX_NAME_LENGTH = 24;
@@ -41,10 +42,8 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingVertical: 10,
       alignItems: 'center',
     },
-    actionBtnText: {
-      color: C.white,
-      fontSize: 14,
-      fontWeight: '600' as const,
+    flexKey: {
+      flex: 1,
     },
     actionBtnOutline: {
       backgroundColor: C.cardLight,
@@ -230,7 +229,7 @@ export default function SportsbooksScreen() {
 
   const removeCustom = useCallback((name: string) => {
     Alert.alert(
-      'Remove sportsbook',
+      'Remove this sportsbook?',
       `Remove "${name}" from your pickers? Bets already saved under it keep their sportsbook.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -261,9 +260,7 @@ export default function SportsbooksScreen() {
         </Text>
 
         <View style={styles.actionRow}>
-          <Pressable style={styles.actionBtn} onPress={selectAll}>
-            <Text style={styles.actionBtnText}>Select All</Text>
-          </Pressable>
+          <TintKey label="Select All" onPress={selectAll} style={styles.flexKey} testID="select-all" />
           <Pressable style={[styles.actionBtn, styles.actionBtnOutline]} onPress={clearAll}>
             <Text style={styles.actionBtnOutlineText}>Clear All</Text>
           </Pressable>
@@ -290,9 +287,11 @@ export default function SportsbooksScreen() {
                 style={[styles.addBtn, !canAdd && styles.addBtnDisabled]}
                 onPress={addCustom}
                 disabled={!canAdd}
+                accessibilityRole="button"
+                accessibilityLabel="Add sportsbook"
                 testID="custom-book-add"
               >
-                <Plus size={20} color={Colors.white} strokeWidth={2.5} />
+                <Plus size={20} color={TEAL_KEY.ink} strokeWidth={2.5} />
               </Pressable>
             </View>
             <Text style={styles.customHint}>

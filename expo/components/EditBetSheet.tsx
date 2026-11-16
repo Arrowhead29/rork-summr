@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { springTo } from '@/constants/motion';
 import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
-import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
-import { Text, TextInput } from '@/components/MonoText';
+import { View, StyleSheet, ScrollView, Pressable, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import { Text } from '@/components/MonoText';
+import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,12 @@ import SuggestionRow from '@/components/SuggestionRow';
 import NoteTags from '@/components/NoteTags';
 import { FreePartRow, FreeStakePicker, StakeKind, freePart, stakeKindOf } from '@/components/FreeStake';
 import { ModalSheet, SheetGrab, SheetSlide, pulledPastTop, useSheetDrag } from '@/components/SheetDrag';
+import Key from '@/components/premium/Key';
+import TintKey from '@/components/premium/TintKey';
+import Pressy from '@/components/premium/Pressy';
+import { Well, WellButton, WellInput } from '@/components/premium/Well';
+import { usePremium } from '@/components/premium/tokens';
+import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -26,6 +33,9 @@ import {
   filterSuggestions,
   filterEnabled,
 } from '@/utils/suggestions';
+
+/** The hard edge under a leg's raised arrows, as on Add Bet. */
+const LEG_ARROW_DROP = '0px 1px 0px rgba(0,0,0,0.6)';
 
 interface EditBetSheetProps {
   betId: string | null;
@@ -132,13 +142,27 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     closeBtn: {
       position: 'absolute',
-      right: 20,
-      top: 12,
-      padding: 4,
+      right: 8,
+      top: 1,
     },
     scrollContent: {
       padding: 20,
-      paddingBottom: 30,
+      paddingBottom: 18,
+    },
+    // Save Changes stays in reach under the form, as Save Bet does on Add Bet.
+    saveDock: {
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 14,
+      borderTopWidth: 0.5,
+      borderTopColor: C.border,
+    },
+    stillNeeded: {
+      color: C.loss,
+      fontSize: 12,
+      lineHeight: 16,
+      textAlign: 'center',
+      marginBottom: 8,
     },
     fieldGap: {
       marginTop: 12,
@@ -146,12 +170,9 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     dateRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: C.inputBg,
       borderRadius: 12,
       paddingHorizontal: 14,
       paddingVertical: 14,
-      borderWidth: 1,
-      borderColor: C.inputBorder,
       gap: 10,
     },
     dateText: {
@@ -160,15 +181,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontSize: 15,
     },
     pickerBtn: {
-      backgroundColor: C.inputBg,
       borderRadius: 12,
       paddingHorizontal: 16,
       paddingVertical: 14,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: C.inputBorder,
     },
     pickerValue: {
       color: C.inputText,
@@ -203,58 +221,20 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       gap: 8,
       marginTop: 2,
     },
-    saveLegBtn: {
-      backgroundColor: C.gradientTeal + '20',
-      borderRadius: 8,
-      paddingVertical: 10,
-      alignItems: 'center',
-      marginTop: 2,
-    },
-    saveLegBtnFull: {
-      marginTop: 0,
-    },
-    saveLegText: {
-      color: C.gradientTeal,
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
-    cancelLegBtn: {
-      backgroundColor: '#FF6B0020',
-      borderRadius: 8,
-      paddingVertical: 10,
-      alignItems: 'center',
-      paddingHorizontal: 16,
-    },
-    cancelLegText: {
-      color: '#FF6B00',
-      fontSize: 14,
-      fontWeight: '600' as const,
-    },
     savedLegRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: C.cardLight,
       borderRadius: 10,
       paddingVertical: 12,
       paddingHorizontal: 14,
-      borderWidth: 1,
-      borderColor: 'transparent',
+    },
+    savedLegFace: {
+      borderRadius: 10,
     },
     legArrowCol: {
       gap: 2,
       paddingLeft: 4,
       justifyContent: 'center',
-    },
-    legArrowBtn: {
-      width: 24,
-      height: 20,
-      borderRadius: 6,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: C.cardLight,
-    },
-    legArrowBtnDisabled: {
-      opacity: 0.35,
     },
     savedLegInfo: {
       flex: 1,
@@ -273,36 +253,22 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     savedLegActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: 4,
     },
+    // Each one a full fingertip wide, side by side without their reach overlapping.
     legActionBtn: {
-      padding: 4,
-    },
-    addLegBtn: {
-      flexDirection: 'row',
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 6,
-      backgroundColor: C.gradientTeal + '20',
-      borderRadius: 8,
-      paddingVertical: 10,
-      marginTop: 2,
-    },
-    addLegText: {
-      color: C.gradientTeal,
-      fontSize: 14,
-      fontWeight: '600' as const,
     },
     oddsDisplay: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      backgroundColor: C.inputBg,
       borderRadius: 12,
       paddingVertical: 14,
       paddingHorizontal: 16,
-      borderWidth: 1,
-      borderColor: C.inputBorder,
     },
     oddsPlaceholder: {
       color: C.placeholder,
@@ -311,9 +277,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     oddsValue: {
       color: C.inputText,
       fontSize: 15,
-    },
-    saveSection: {
-      marginTop: 24,
     },
     saveBtn: {
       paddingVertical: 16,
@@ -462,6 +425,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const ink = useRingInk();
+  const premium = usePremium();
   const { bets, updateBet, settings } = useApp();
   // Notes on bets already saved, to pick from rather than type again.
   const noteChoices = useMemo(() => knownNotes(bets), [bets]);
@@ -577,13 +541,26 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     return '';
   }, [stake, toWinInput]);
 
+  // What a bet can't be saved without, as on Add Bet: once Save Changes has
+  // been tried, each missing one is marked on its field until it's filled in.
+  const lacking = useMemo(() => missingFields({
+    leagues: sports.length,
+    line: legs[0]?.betType ?? '',
+    wager: stake,
+    toWin: toWinInput,
+  }), [sports.length, legs, stake, toWinInput]);
+  const [asked, setAsked] = useState(false);
+  const marked = (field: MissingField) => asked && lacking.includes(field);
+
   const handleSave = useCallback(() => {
     if (!bet) return;
-    if (sports.length === 0) { Alert.alert('Required', 'Please select at least one league'); return; }
+    if (lacking.length > 0) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setAsked(true);
+      if (lacking.includes('league')) sheetScrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     const primaryLeg = legs[0];
-    if (!primaryLeg?.betType) { Alert.alert('Required', 'Please enter a bet type'); return; }
-    if (!calculatedOdds) { Alert.alert('Required', 'Please enter stake and to win amounts'); return; }
-    if (!stake || parseFloat(stake) <= 0) { Alert.alert('Required', 'Please enter a valid stake'); return; }
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const isParlay = legs.length > 1;
@@ -610,7 +587,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
       date: placedDate.toISOString(),
     });
     handleClose();
-  }, [bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, updateBet, handleClose]);
+  }, [lacking, bet, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, updateBet, handleClose]);
 
   /**
    * Moves one saved leg a single slot. Unsaved legs always sit at the end, so
@@ -637,9 +614,16 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     setEditingLegId(newId);
   }, []);
 
+  // A leg saved with nothing in it: its two fields are marked, until one's filled in.
+  const [emptyLeg, setEmptyLeg] = useState<string | null>(null);
   const saveLeg = useCallback((id: string) => {
     const leg = legs.find(l => l.id === id);
-    if (!leg?.team && !leg?.betType) { Alert.alert('Required', 'Please enter player/team or bet type'); return; }
+    if (!leg?.team.trim() && !leg?.betType.trim()) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setEmptyLeg(id);
+      return;
+    }
+    setEmptyLeg(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLegs(prev => prev.map(l => l.id === id ? { ...l, saved: true, wasEverSaved: true, savedTeam: l.team, savedBetType: l.betType } : l));
     setEditingLegId(null);
@@ -844,9 +828,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 <View style={styles.handleBar} />
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Edit Bet</Text>
-                  <Pressable onPress={handleClose} style={styles.closeBtn} testID="close-edit-bet">
-                    <X size={20} color={Colors.textMuted} />
-                  </Pressable>
+                  <Key onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close" testID="close-edit-bet">
+                    <X size={18} color={Colors.textMuted} />
+                  </Key>
                 </View>
               </SheetGrab>
 
@@ -858,21 +842,21 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 onScrollEndDrag={e => { if (pulledPastTop(e)) handleClose(); }}
               >
 
-                <Pressable style={styles.dateRow} onPress={openDatePicker} testID="date-picker-btn">
+                <WellButton style={styles.dateRow} onPress={openDatePicker} accessibilityLabel="Date placed" testID="date-picker-btn">
                   <Calendar size={18} color={Colors.textMuted} />
                   <Text style={styles.dateText}>{formatDateDisplay(placedDate)}</Text>
                   <ChevronDown size={16} color={Colors.textMuted} />
-                </Pressable>
+                </WellButton>
 
                 <View style={[styles.row, styles.fieldGap]}>
-                  <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')}>
+                  <WellButton style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('sportsbook')} accessibilityLabel="Sportsbook" testID="sportsbook-picker">
                     <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
                     <ChevronDown size={18} color={Colors.textMuted} />
-                  </Pressable>
-                  <Pressable style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')}>
+                  </WellButton>
+                  <WellButton style={[styles.pickerBtn, styles.halfInput]} missing={marked('league')} onPress={() => openPicker('league')} accessibilityLabel="League" testID="league-picker">
                     <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
                     <ChevronDown size={18} color={Colors.textMuted} />
-                  </Pressable>
+                  </WellButton>
                 </View>
 
                 {!sportsbook && (
@@ -890,8 +874,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                       if (isEditing) {
                         return (
                           <View key={leg.id} style={{ gap: 10 }}>
-                            <TextInput
+                            <WellInput
                               style={styles.input}
+                              missing={emptyLeg === leg.id && !leg.team.trim() && !leg.betType.trim()}
                               value={leg.team}
                               onChangeText={v => updateLeg(leg.id, 'team', v)}
                               onFocus={() => setFocusedField(`${leg.id}:team`)}
@@ -906,8 +891,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                                 testIDPrefix={`team-suggestion-${i}`}
                               />
                             )}
-                            <TextInput
+                            <WellInput
                               style={styles.input}
+                              missing={(emptyLeg === leg.id && !leg.team.trim() && !leg.betType.trim()) || (i === 0 && marked('line'))}
                               value={leg.betType}
                               onChangeText={v => updateLeg(leg.id, 'betType', v)}
                               onFocus={() => setFocusedField(`${leg.id}:betType`)}
@@ -923,13 +909,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                               />
                             )}
                             <View style={styles.legEditActions}>
-                              <Pressable style={[styles.saveLegBtn, styles.saveLegBtnFull]} onPress={() => saveLeg(leg.id)}>
-                                <Text style={styles.saveLegText}>Save Leg</Text>
-                              </Pressable>
+                              <TintKey label="Save Leg" onPress={() => saveLeg(leg.id)} testID={`save-leg-${i}`} />
                               {(leg.wasEverSaved || legs.length > 1) && (
-                                <Pressable style={styles.cancelLegBtn} onPress={() => cancelLeg(leg.id)}>
-                                  <Text style={styles.cancelLegText}>Cancel</Text>
-                                </Pressable>
+                                <TintKey label="Cancel" tint="orange" onPress={() => cancelLeg(leg.id)} testID={`cancel-leg-${i}`} />
                               )}
                             </View>
                           </View>
@@ -941,40 +923,54 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                       const showReorder = savedLegs.length > 1;
                       return (
                         <View key={leg.id} style={{ marginBottom: 10 }}>
-                          <View style={styles.savedLegRow}>
+                          <View style={[styles.savedLegRow, { boxShadow: premium.rowDrop }]} testID={`leg-row-${leg.id}`}>
+                            <LinearGradient colors={premium.rowFace} style={[StyleSheet.absoluteFill, styles.savedLegFace]} pointerEvents="none" />
+                            <View style={[StyleSheet.absoluteFill, styles.savedLegFace, { boxShadow: premium.rowLip }]} pointerEvents="none" />
                             <View style={styles.savedLegInfo}>
                               <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
-                              <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                              <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Line'}</Text>
                             </View>
                             <View style={styles.savedLegActions}>
-                              <Pressable onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                              <Pressy onPress={() => startEditLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Edit leg" testID={`leg-edit-${leg.id}`}>
                                 <Pencil size={15} color={Colors.gradientOrange} />
-                              </Pressable>
-                              <Pressable onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn}>
+                              </Pressy>
+                              <Pressy onPress={() => removeLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Remove leg" testID={`leg-remove-${leg.id}`}>
                                 <Trash2 size={15} color={Colors.loss} />
-                              </Pressable>
+                              </Pressy>
                               {/* Reordering, with the other things done to a leg — at the
                                   start of the row the arrows read as over and under. */}
                               {showReorder && (
                                 <View style={styles.legArrowCol}>
-                                  <Pressable
+                                  <Key
+                                    width={24}
+                                    height={20}
+                                    radius={6}
+                                    hit={0}
+                                    squash={[0.82, 0.76]}
+                                    drop={LEG_ARROW_DROP}
                                     onPress={() => moveLeg(savedIdx, -1)}
                                     disabled={isFirstLeg}
                                     hitSlop={6}
-                                    style={[styles.legArrowBtn, isFirstLeg && styles.legArrowBtnDisabled]}
+                                    accessibilityLabel="Move leg up"
                                     testID={`leg-up-${leg.id}`}
                                   >
                                     <ArrowUp size={14} color={isFirstLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                                  </Pressable>
-                                  <Pressable
+                                  </Key>
+                                  <Key
+                                    width={24}
+                                    height={20}
+                                    radius={6}
+                                    hit={0}
+                                    squash={[0.82, 0.76]}
+                                    drop={LEG_ARROW_DROP}
                                     onPress={() => moveLeg(savedIdx, 1)}
                                     disabled={isLastLeg}
                                     hitSlop={6}
-                                    style={[styles.legArrowBtn, isLastLeg && styles.legArrowBtnDisabled]}
+                                    accessibilityLabel="Move leg down"
                                     testID={`leg-down-${leg.id}`}
                                   >
                                     <ArrowDown size={14} color={isLastLeg ? Colors.textMuted : Colors.gradientTeal} strokeWidth={2.5} />
-                                  </Pressable>
+                                  </Key>
                                 </View>
                               )}
                             </View>
@@ -984,10 +980,12 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                     });
                   })()}
                   {legs.every(l => l.saved) && (
-                    <Pressable style={styles.addLegBtn} onPress={addLeg}>
-                      <Plus size={16} color={Colors.gradientTeal} />
-                      <Text style={styles.addLegText}>Add Leg</Text>
-                    </Pressable>
+                    <TintKey
+                      label="Add Leg"
+                      onPress={addLeg}
+                      icon={c => <Plus size={16} color={c} strokeWidth={2.4} />}
+                      testID="add-leg"
+                    />
                   )}
                 </View>
 
@@ -996,12 +994,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 </View>
 
                 <View style={[styles.row, styles.fieldGap]}>
-                  <View style={styles.halfInput}>
-                    <TextInput style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
-                  </View>
-                  <View style={styles.halfInput}>
-                    <TextInput style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
-                  </View>
+                  {/* Each keeps its name over the number once there's one in it. */}
+                  <WellInput wellStyle={styles.halfInput} style={styles.input} label="Wager ($)" missing={marked('wager')} value={stake} onChangeText={setStake} placeholder="Wager ($)" placeholderTextColor={Colors.placeholder} keyboardType="decimal-pad" testID="stake-input" />
+                  <WellInput wellStyle={styles.halfInput} style={styles.input} label="To Win ($)" missing={marked('toWin')} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="decimal-pad" testID="towin-input" />
                 </View>
 
                 {stakeKind === 'part' && (
@@ -1012,14 +1007,15 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                       stake={stakeNum}
                       inputStyle={styles.input}
                       placeholderTextColor={Colors.placeholder}
+                      well
                     />
                   </View>
                 )}
 
-                <View style={[styles.oddsDisplay, styles.fieldGap]}>
+                <Well style={[styles.oddsDisplay, styles.fieldGap]}>
                   <Text style={styles.oddsPlaceholder}>Odds</Text>
                   <Text style={styles.oddsValue}>{calculatedOdds ? formatOdds(calculatedOdds) : '—'}</Text>
-                </View>
+                </Well>
 
                 <View style={styles.fieldGap}>
                   <NoteTags
@@ -1031,15 +1027,19 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                     inputStyle={styles.input}
                     placeholderTextColor={Colors.placeholder}
                     scrollRef={sheetScrollRef}
+                    well
                   />
                 </View>
-
-                <View style={styles.saveSection}>
-                  <RingKey onPress={handleSave} testID="save-edit-bet" contentStyle={ringKeyFace}>
-                    <Text style={[styles.saveBtnText, { color: ink.ink }]}>Save Changes</Text>
-                  </RingKey>
-                </View>
               </ScrollView>
+
+              <View style={styles.saveDock}>
+                {asked && lacking.length > 0 && (
+                  <Text style={styles.stillNeeded} testID="edit-bet-needed">{stillNeeded(lacking)}</Text>
+                )}
+                <RingKey onPress={handleSave} testID="save-edit-bet" contentStyle={ringKeyFace}>
+                  <Text style={[styles.saveBtnText, { color: ink.ink }]}>Save Changes</Text>
+                </RingKey>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </SheetSlide>

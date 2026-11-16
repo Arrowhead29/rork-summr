@@ -26,6 +26,8 @@ interface RingKeyProps extends Omit<PressyProps, 'style' | 'children'> {
   drop?: string;
   /** On the ring itself. */
   ringTestID?: string;
+  /** Nothing for it to do yet (no note typed, nothing ticked): dimmed, and its sheen stays off. Busy is not this. */
+  unavailable?: boolean;
   children?: React.ReactNode;
 }
 
@@ -33,7 +35,7 @@ interface RingKeyProps extends Omit<PressyProps, 'style' | 'children'> {
  * The app's big actions: a key inside the sunset ring, with a sheen that runs
  * round the ring now and then. The key is dark in dark mode and light in light
  * mode; what's on it reads in useRingInk(). The + is one; so are Save Bet,
- * Share as Image and Update Promo.
+ * Share as Image and Save Promo.
  */
 export default function RingKey({
   radius = 16,
@@ -45,6 +47,7 @@ export default function RingKey({
   ring = RING_KEY,
   drop,
   ringTestID,
+  unavailable = false,
   children,
   onPressIn,
   onPressOut,
@@ -66,7 +69,7 @@ export default function RingKey({
         setDown(false);
         onPressOut?.(e);
       }}
-      style={[{ borderRadius: radius, padding: ring }, !flat && { boxShadow: drop ?? T.ringShadow }, style]}
+      style={[{ borderRadius: radius, padding: ring }, !flat && { boxShadow: drop ?? T.ringShadow }, unavailable && styles.unavailable, style]}
     >
       <LinearGradient
         colors={SUNSET}
@@ -76,7 +79,7 @@ export default function RingKey({
         style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
         testID={ringTestID}
       />
-      {sheen && <Sheen radius={radius} delay={sheenDelay} />}
+      {sheen && !unavailable && <Sheen radius={radius} delay={sheenDelay} />}
       <LinearGradient
         colors={T.ringKey}
         start={{ x: 0, y: 0 }}
@@ -97,6 +100,7 @@ export default function RingKey({
 }
 
 const styles = StyleSheet.create({
+  unavailable: { opacity: 0.45 },
   key: {
     flexGrow: 1,
     alignItems: 'center',

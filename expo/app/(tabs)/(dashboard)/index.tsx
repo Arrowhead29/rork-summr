@@ -17,7 +17,7 @@ import {
   getOpenWagers,
   getPotentialPayout,
   formatCurrency,
-  formatCurrencyAbs,
+  formatSlipAmount,
   formatNumber,
   formatUnits,
 } from '@/utils/calculations';
@@ -29,7 +29,7 @@ import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackgrou
 import Odometer from '@/components/premium/Odometer';
 import Rise from '@/components/premium/Rise';
 import Scope, { SCOPE_PAD } from '@/components/premium/Scope';
-import { useTabReturn } from '@/components/premium/useTabReturn';
+import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
 import { fadeTo, springTo } from '@/constants/motion';
 
@@ -220,6 +220,9 @@ export default function DashboardScreen() {
   const headerHeight = useHeaderOffset();
   // Back from another tab, what changes lands again: the tiles, their meters, the days and the chart.
   const back = useTabReturn('(dashboard)');
+  // A tap on the Dashboard tab while it's showing: back to the top.
+  const scrollRef = useRef<ScrollView>(null);
+  useTabTop(scrollRef);
   // The net rolls up once the card has landed; tap it to roll it again.
   const [rollKey, setRollKey] = useState(0);
   // The card stays put and the rest scrolls under its edge, with a soft shadow once it moves.
@@ -269,14 +272,10 @@ export default function DashboardScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // What was won or lost carries its sign; what's staked, or stands to be won, doesn't.
   const fmt = (amount: number, showSign = true) => {
-    if (settings.trackingMode === 'units') {
-      return formatUnits(amount, settings.unitSize);
-    }
-    if (!showSign) {
-      return formatCurrencyAbs(amount);
-    }
-    return formatCurrency(amount);
+    if (!showSign) return formatSlipAmount(amount, settings.trackingMode, settings.unitSize);
+    return settings.trackingMode === 'units' ? formatUnits(amount, settings.unitSize) : formatCurrency(amount);
   };
 
 
@@ -306,7 +305,7 @@ export default function DashboardScreen() {
 
         <View style={styles.metricsRow}>
           <View style={styles.metricItem}>
-            <Text style={styles.metricLabel}>Today's Net</Text>
+            <Text style={styles.metricLabel}>Today’s Net</Text>
             <AnimatedNumber
               style={[styles.metricValue, { color: todayProfit > 0 ? Colors.win : todayProfit < 0 ? Colors.loss : Colors.textMuted }]}
               value={todayProfit}
@@ -381,13 +380,14 @@ export default function DashboardScreen() {
           <View style={styles.heroDock}>{heroCard}</View>
           <View style={{ flex: 1 }}>
             <ScrollView
+              ref={scrollRef}
               contentContainerStyle={styles.belowHero}
               showsVerticalScrollIndicator={false}
               onScroll={onScroll}
               scrollEventThrottle={16}
             >
               <View style={styles.statsRow}>
-                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} color={winRate >= 50 ? Colors.win : Colors.loss} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} replayKey={back} />
+                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} replayKey={back} />
                 <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} replayKey={back} />
                 <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} replayKey={back} />
               </View>

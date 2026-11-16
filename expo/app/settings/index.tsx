@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, Animated } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, Animated, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { Stack, useRouter } from 'expo-router';
-import { DollarSign, Hash, Download, Upload, Crown, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup, Waves } from 'lucide-react-native';
+import { DollarSign, Hash, Download, Upload, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup, Waves, ListEnd } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -13,10 +13,17 @@ import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DefaultTab, ThemePreference } from '@/types/bet';
 import { ANIMATION_LABELS, ANIMATION_STYLES, DEFAULT_ANIMATION, fadeTo, motionReduced, setMotion, springTo } from '@/constants/motion';
 import SegmentKeys from '@/components/premium/SegmentKeys';
+import Toggle from '@/components/premium/Toggle';
 import Pop from '@/components/premium/Pop';
 import { usePremium } from '@/components/premium/tokens';
 import CardFace from '@/components/premium/CardFace';
 import PressRow, { RowChevron, RowIcon } from '@/components/premium/PressRow';
+
+import { betsToCSV } from '@/utils/csvImport';
+import { formatNumber } from '@/utils/calculations';
+import { createBackup, exportBackup } from '@/utils/backups';
+import { BackupData, backupWhen, readBackupData } from '@/utils/backupRules';
+import { ModalSheet } from '@/components/SheetDrag';
 
 /** In tab-bar order, so the picker reads the way the app looks. */
 const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -25,12 +32,6 @@ const DEFAULT_TAB_OPTIONS: { value: DefaultTab; label: string; icon: typeof Layo
   { value: 'promos', label: 'Promos', icon: Tag },
   { value: 'stats', label: 'Stats', icon: BarChart2 },
 ];
-import PremiumModal from '@/components/PremiumModal';
-import { betsToCSV } from '@/utils/csvImport';
-import { formatNumber } from '@/utils/calculations';
-import { createBackup, exportBackup } from '@/utils/backups';
-import { BackupData, backupWhen, readBackupData } from '@/utils/backupRules';
-import { ModalSheet } from '@/components/SheetDrag';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -49,31 +50,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       height: 40,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    proCard: {
-      backgroundColor: C.card,
-      borderRadius: 16,
-      padding: 16,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
-      ...(isDark ? DarkShadows.card : Shadows.card),
-    },
-    proLeft: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    proTitle: {
-      color: C.textPrimary,
-      fontSize: 15,
-      fontWeight: '700' as const,
-    },
-    proSubtitle: {
-      color: C.textMuted,
-      fontSize: 12,
-      marginTop: 2,
     },
     sectionTitle: {
       color: C.textMuted,
@@ -96,11 +72,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       alignItems: 'center',
       paddingVertical: 14,
       paddingHorizontal: 16,
+      // Between a row's name and its keys, however narrow the phone.
+      gap: 10,
     },
     menuLeft: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
+      flex: 1,
+    },
+    menuWords: {
       flex: 1,
     },
     menuText: {
@@ -135,18 +116,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       backgroundColor: C.cardLight,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    proBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      paddingVertical: 12,
-    },
-    proBadgeText: {
-      color: C.gradientOrange,
-      fontSize: 14,
-      fontWeight: '700' as const,
     },
     bottomSpacer: {
       height: 40,
@@ -327,13 +296,11 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { settings, updateSettings, isPro, bets, exportData, importJSON, importCSV, betCount, freeBetLimit, deleteAllBets, restoreData } = useApp();
+  const { settings, updateSettings, bets, exportData, importJSON, importCSV, deleteAllBets, restoreData } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
-  const section0Opacity = useRef(new Animated.Value(0)).current;
-  const section0TranslateY = useRef(new Animated.Value(16)).current;
   const section1Opacity = useRef(new Animated.Value(0)).current;
   const section1TranslateY = useRef(new Animated.Value(16)).current;
   const section2Opacity = useRef(new Animated.Value(0)).current;
@@ -351,14 +318,12 @@ export default function SettingsScreen() {
         ]),
       ]).start();
     };
-    animate(section0Opacity, section0TranslateY, 60);
-    animate(section1Opacity, section1TranslateY, 160);
-    animate(section2Opacity, section2TranslateY, 240);
-    animate(section3Opacity, section3TranslateY, 320);
+    animate(section1Opacity, section1TranslateY, 60);
+    animate(section2Opacity, section2TranslateY, 140);
+    animate(section3Opacity, section3TranslateY, 220);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [showPremium, setShowPremium] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -366,6 +331,8 @@ export default function SettingsScreen() {
 
   const isUnits = settings.trackingMode === 'units';
   const currentAnimation = settings.animationStyle ?? DEFAULT_ANIMATION;
+  // An iPhone SE: the three Animation keys draw a little narrower, to leave their name its room.
+  const narrow = useWindowDimensions().width < 390;
   const premium = usePremium();
   const unitOpen = useRef(new Animated.Value(isUnits ? 1 : 0)).current;
   const [unitRowH, setUnitRowH] = useState(66);
@@ -401,7 +368,7 @@ export default function SettingsScreen() {
       file.create({ overwrite: true, intermediates: true });
       file.write(contents);
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Export Failed', 'Sharing is not available on this device.');
+        Alert.alert('Couldn’t export', 'Sharing isn’t available on this phone.');
         return;
       }
       await Sharing.shareAsync(file.uri, {
@@ -411,7 +378,7 @@ export default function SettingsScreen() {
       });
     } catch (err) {
       console.error('[Export] Failed:', err);
-      Alert.alert('Export Failed', 'Could not write the export file.');
+      Alert.alert('Couldn’t export', 'Try again in a moment.');
     }
   }, []);
 
@@ -422,7 +389,7 @@ export default function SettingsScreen() {
       const data = exportData();
       try {
         await navigator.clipboard.writeText(data);
-        Alert.alert('Exported', 'Data copied to clipboard');
+        Alert.alert('Copied', 'Your bets are on the clipboard.');
       } catch {
         Alert.alert('Export Data', data.slice(0, 500) + '...');
       }
@@ -440,10 +407,10 @@ export default function SettingsScreen() {
           onPress: () => {
             // The same file as a backup, so Import can restore all of it.
             exportBackup().then(opened => {
-              if (!opened) Alert.alert('Export Failed', 'Sharing is not available on this device.');
+              if (!opened) Alert.alert('Couldn’t export', 'Sharing isn’t available on this phone.');
             }).catch(err => {
               console.error('[Export] Failed:', err);
-              Alert.alert('Export Failed', 'Could not write the export file.');
+              Alert.alert('Couldn’t export', 'Try again in a moment.');
             });
           },
         },
@@ -498,19 +465,19 @@ export default function SettingsScreen() {
         ? `\n\n${formatNumber(result.errors.length)} row(s) skipped:\n${result.errors.slice(0, 3).join('\n')}`
         : '';
       Alert.alert(
-        'Import Complete',
-        `Successfully imported ${formatNumber(result.imported)} bet(s).${errorMsg}`
+        'Imported',
+        `${formatNumber(result.imported)} bet${result.imported === 1 ? '' : 's'} added.${errorMsg}`
       );
       closeImport();
     } else {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert('Import Failed', result.errors.join('\n'));
+      Alert.alert('Couldn’t import', result.errors.join('\n'));
     }
   }, [importJSON, importCSV, closeImport]);
 
   const handleImport = useCallback(() => {
     if (!importText.trim()) {
-      Alert.alert('No File', 'Please select a file first');
+      Alert.alert('Choose a file first', 'Pick the file to import, then tap Import.');
       return;
     }
 
@@ -560,7 +527,7 @@ export default function SettingsScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       console.error('[Import] File pick error:', err);
-      Alert.alert('Error', 'Could not read the selected file. Please try again.');
+      Alert.alert('Couldn’t read that file', 'Try again, or choose another.');
     } finally {
       setIsPickingFile(false);
     }
@@ -596,21 +563,6 @@ export default function SettingsScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-        {!isPro && (
-          <Animated.View style={{ opacity: section0Opacity, transform: [{ translateY: section0TranslateY }] }}>
-          <Pressable style={styles.proCard} onPress={() => setShowPremium(true)}>
-            <View style={styles.proLeft}>
-              <Crown size={20} color={Colors.gradientOrange} />
-              <View>
-                <Text style={styles.proTitle}>Upgrade to Pro</Text>
-                <Text style={styles.proSubtitle}>{betCount}/{freeBetLimit} free bets used</Text>
-              </View>
-            </View>
-            <ChevronRight size={18} color={Colors.textMuted} />
-          </Pressable>
-          </Animated.View>
-        )}
 
         <Animated.View style={{ opacity: section1Opacity, transform: [{ translateY: section1TranslateY }] }}>
         <Text style={styles.sectionTitle}>Preferences</Text>
@@ -660,7 +612,7 @@ export default function SettingsScreen() {
               <Text style={styles.menuText}>Animation</Text>
             </View>
             <SegmentKeys
-              width={62}
+              width={narrow ? 56 : 62}
               value={currentAnimation}
               onChange={value => {
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -703,6 +655,29 @@ export default function SettingsScreen() {
                 testID: `default-tab-${value}`,
                 icon: (c: string) => <Icon size={15} color={c} />,
               }))}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* On Bets, each day's open bets over its settled ones: a bet drops down its day as it's settled. */}
+          <View style={styles.menuRow}>
+            <View style={styles.menuLeft}>
+              <Pop trigger={settings.openBetsFirst}>
+                <ListEnd size={18} color={Colors.gradientTeal} />
+              </Pop>
+              <View style={styles.menuWords}>
+                <Text style={styles.menuText}>Open Bets First</Text>
+                <Text style={styles.menuSub}>Settled bets drop below open ones</Text>
+              </View>
+            </View>
+            <Toggle
+              value={!!settings.openBetsFirst}
+              onValueChange={on => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateSettings({ openBetsFirst: on });
+              }}
+              testID="open-bets-first-toggle"
             />
           </View>
 
@@ -971,13 +946,6 @@ export default function SettingsScreen() {
 
         </Animated.View>
 
-        {isPro && (
-          <View style={styles.proBadge}>
-            <Crown size={16} color={Colors.gradientOrange} />
-            <Text style={styles.proBadgeText}>Pro Active</Text>
-          </View>
-        )}
-
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
@@ -1036,7 +1004,6 @@ export default function SettingsScreen() {
         </Pressable>
       </ModalSheet>
 
-      <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
     </View>
   );
 }

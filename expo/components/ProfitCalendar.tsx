@@ -10,7 +10,7 @@ import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet } from '@/types/bet';
-import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
+import { toLocalDayKey, realStake, formatCurrency, formatNumber, formatTightAmount, formatUnits } from '@/utils/calculations';
 import AnimatedNumber from '@/components/AnimatedNumber';
 import SunsetRing, { RING } from '@/components/SunsetRing';
 import Sheen from '@/components/premium/Sheen';
@@ -850,19 +850,10 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey
   }, [bets, activeId, viewMode]);
 
   // A day's square, and a month on the year page: past $999 the cents make way
-  // for the comma, "+$1,234".
-  const formatAmount = useCallback((amount: number) => {
-    if (trackingMode === 'units') {
-      const units = unitSize > 0 ? amount / unitSize : 0;
-      if (units === 0) return '0.00u';
-      const sign = units > 0 ? '+' : '';
-      return `${sign}${formatNumber(units, 2)}u`;
-    }
-    if (amount === 0) return '$0.00';
-    const sign = amount > 0 ? '+' : '-';
-    const abs = Math.abs(amount);
-    return `${sign}$${formatNumber(abs, abs >= 1000 ? 0 : 2)}`;
-  }, [trackingMode, unitSize]);
+  // for the comma, "+$1,234", and from ten thousand it's shortened, "+$12.3K".
+  const formatAmount = useCallback((amount: number) => (
+    formatTightAmount(amount, trackingMode, unitSize)
+  ), [trackingMode, unitSize]);
 
   const formatMonthTotal = useCallback((amount: number) => (
     trackingMode === 'units'

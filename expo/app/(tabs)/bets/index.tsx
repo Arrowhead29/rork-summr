@@ -23,7 +23,7 @@ import ArrowColumn, { ARROWS_W } from '@/components/premium/ArrowColumn';
 import { ListMotionContext, makeListMotion, useSortMotion } from '@/components/premium/listMotion';
 import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackground';
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
-import { useTabReturn } from '@/components/premium/useTabReturn';
+import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePremium } from '@/components/premium/tokens';
 import { fadeTo, motionReduced, springTo } from '@/constants/motion';
 import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
@@ -135,6 +135,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingTop: 2,
       paddingBottom: 8,
       gap: 2,
+    },
+    // What each row of chips picks from, as on Stats and Promos.
+    filterGroupLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      fontWeight: '700' as const,
+      textTransform: 'uppercase' as const,
+      letterSpacing: 0.6,
+      marginTop: 6,
+      marginLeft: 4,
     },
     searchIcon: {
       marginLeft: 9,
@@ -302,34 +312,28 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       fontWeight: '700' as const,
       letterSpacing: 0.3,
     },
+    // The summary of what's listed: a slim card, so the slips start high.
     profitGradient: {
       borderRadius: 20,
-      padding: 20,
+      paddingHorizontal: 16,
+      paddingTop: 13,
+      paddingBottom: 15,
     },
+    // Whose figures these are: the dates picked ("Today"), and "Filtered" when anything else narrows them.
     heroLabel: {
       color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '500' as const,
+      fontSize: 11,
+      fontWeight: '600' as const,
       textTransform: 'uppercase' as const,
       letterSpacing: 0.8,
-      marginBottom: 6,
+      marginBottom: 12,
+      marginRight: 34,
     },
     privacyBtnCard: {
       position: 'absolute' as const,
-      top: 4,
-      right: 6,
+      top: 6,
+      right: 8,
       zIndex: 10,
-    },
-    heroValue: {
-      fontSize: 38,
-      fontWeight: '800' as const,
-      letterSpacing: -1,
-      marginBottom: 4,
-    },
-    heroDivider: {
-      height: 1,
-      backgroundColor: C.border,
-      marginVertical: 14,
     },
     heroMetricsRow: {
       flexDirection: 'row',
@@ -353,7 +357,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       letterSpacing: 0.5,
     },
     heroMetricValue: {
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: '700' as const,
       color: C.textPrimary,
     },
@@ -725,6 +729,8 @@ export default function BetsScreen() {
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const containerViewRef = useRef<View | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+  // A tap on Bets while it's showing: back to the top.
+  useTabTop(scrollViewRef);
   const premium = usePremium();
   const ink = useRingInk();
   const headerHeight = useHeaderOffset();
@@ -732,6 +738,8 @@ export default function BetsScreen() {
   // A slip moved with Sort lifts and glides past its neighbour; the others make way.
   const { glideOf, lifted, start: glideRows } = useGlides('spring');
   const rowBoxes = useRef<Record<string, Box | undefined>>({});
+  // Set by a move with the arrows, which glides its own rows.
+  const movedByHand = useRef(false);
   const onRowBox = useCallback((id: string, box: Box) => { rowBoxes.current[id] = box; }, []);
 
   // Coming back from another tab, the slips land again, a shorter way.
@@ -947,6 +955,11 @@ export default function BetsScreen() {
     return list;
   }, [bets, statusFilter, matchesSelectedDates, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, noteFilter, stakeFilter, staleOnly, isStaleOpen, trimmedQuery, betHaystack]);
 
+  // Settings > Open Bets First.
+  const openFirst = settings.openBetsFirst;
+  const openFirstRef = useRef(openFirst);
+  openFirstRef.current = openFirst;
+
   const staleOpenBets = useMemo(() => {
     const todayKey = toLocalDayKey(new Date().toISOString());
     return bets.filter(b => isStaleOpen(b, todayKey));
@@ -984,8 +997,15 @@ export default function BetsScreen() {
       }
       groups[keyToIdx[k]].bets.push(bet);
     });
+    // Open Bets First: within each day the open ones go over the settled ones,
+    // each lot in the order it was in.
+    if (openFirst) {
+      groups.forEach(g => {
+        g.bets = [...g.bets.filter(b => b.status === 'pending'), ...g.bets.filter(b => b.status !== 'pending')];
+      });
+    }
     return groups;
-  }, [filteredBets]);
+  }, [filteredBets, openFirst]);
 
   // Drawn a page at a time, like a feed: the first PAGE_SIZE bets, then
   // another page each time the list nears its end — so "All" doesn't draw
@@ -1024,23 +1044,18 @@ export default function BetsScreen() {
     setShown({ key: listKey, count: shownTotal + PAGE_SIZE });
   }, [moreToShow, listKey, shownTotal]);
 
+  // The card sums up the bets listed under it, whatever the filters: what the
+  // settled ones made, and what's riding on the open ones. (All-Time Net is
+  // the Dashboard's and Stats'.)
   const cardStats = useMemo(() => {
-    const allSettled = bets.filter(b => b.status !== 'pending');
-    const allTimeProfit = allSettled.reduce((sum, b) => sum + b.profit, 0);
-
-    const now = new Date();
-    const todaySettled = allSettled.filter(b => new Date(b.date).toDateString() === now.toDateString());
-    const todayProfit = todaySettled.reduce((sum, b) => sum + b.profit, 0);
-
-    const filteredSettled = filteredBets.filter(b => b.status !== 'pending');
-    const periodProfit = filteredSettled.reduce((sum, b) => sum + b.profit, 0);
-
-    const datePending = bets.filter(b => b.status === 'pending' && matchesSelectedDates(b));
-    const openWagers = datePending.reduce((sum, b) => sum + realStake(b), 0);
-    const potentialPayout = datePending.reduce((sum, b) => sum + b.toWin, 0);
-
-    return { allTimeProfit, todayProfit, periodProfit, openWagers, potentialPayout };
-  }, [bets, filteredBets, matchesSelectedDates]);
+    const settled = filteredBets.filter(b => b.status !== 'pending');
+    const open = filteredBets.filter(b => b.status === 'pending');
+    return {
+      net: settled.reduce((sum, b) => sum + b.profit, 0),
+      openWagers: open.reduce((sum, b) => sum + realStake(b), 0),
+      potentialPayout: open.reduce((sum, b) => sum + b.toWin, 0),
+    };
+  }, [filteredBets]);
 
   const specificDateLabel = useMemo(() => {
     if (!specificDate) return null;
@@ -1050,17 +1065,26 @@ export default function BetsScreen() {
     return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   }, [specificDate]);
 
-  const periodLabel = useMemo(() => {
-    if (specificDate && specificDateLabel) return `${specificDateLabel} Net`;
-    switch (dateFilter) {
-      case 'today': return "Today's Net";
-      case 'yesterday': return "Yesterday's Net";
-      case 'week': return "Week's Net";
-      case 'month': return "Month's Net";
-      case 'year': return "Year's Net";
-      default: return "Today's Net";
-    }
-  }, [dateFilter, specificDate, specificDateLabel]);
+  // Which bets those are, said once over the card: the dates as their chip
+  // names them, and "Filtered" when anything else narrows the list.
+  const narrowed = statusFilter !== 'all' || leagueFilter !== 'all' || sportsbookFilter !== 'all'
+    || !!sportFilter || !!oddsFilter || !!legsFilter || !!noteFilter || !!stakeFilter || staleOnly;
+  const scopeLabel = useMemo(() => {
+    // A search looks across every date.
+    if (trimmedQuery) return 'Search Results';
+    const when = specificDate
+      ? (specificDateLabel ?? specificDate)
+      : dateFilter === 'all' ? 'All Time' : (DATE_FILTERS.find(f => f.value === dateFilter)?.label ?? 'All Time');
+    return narrowed ? `${when} · Filtered` : when;
+  }, [trimmedQuery, specificDate, specificDateLabel, dateFilter, narrowed]);
+
+  // Nothing listed, and only the dates picked are why: said as that, not as a search that failed.
+  const emptyByDate = !trimmedQuery && !narrowed && (!!specificDate || dateFilter !== 'all');
+  const emptyTitle = !emptyByDate ? 'No bets found'
+    : specificDate ? `No bets on ${specificDateLabel ?? specificDate}`
+    : dateFilter === 'today' ? 'No bets today'
+    : dateFilter === 'yesterday' ? 'No bets yesterday'
+    : `No bets in the ${dateFilter === 'week' ? 'past week' : dateFilter === 'month' ? 'past month' : 'past year'}`;
 
   const formatAmount = useCallback((amount: number) => {
     if (settings.trackingMode === 'units') {
@@ -1154,6 +1178,7 @@ export default function BetsScreen() {
     return () => { live = false; };
   }, []);
   const exportDue = !!reminder && exportReminderDue(new Date(), bets.length, reminder.lastExport, reminder.snoozedAt);
+  const staleBannerOn = staleOpenBets.length > 0 && !staleDismissed && !selectMode;
   const saveCopy = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     exportBackup()
@@ -1290,7 +1315,10 @@ export default function BetsScreen() {
     if (!group) return;
     const toIdx = fromIdx + direction;
     if (toIdx < 0 || toIdx >= group.bets.length) return;
+    // Open Bets First: an open bet stays among the open ones, a settled one among the settled.
+    if (openFirstRef.current && (group.bets[toIdx].status === 'pending') !== (group.bets[fromIdx].status === 'pending')) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    movedByHand.current = true;
     const newGroup = [...group.bets];
     const [moved] = newGroup.splice(fromIdx, 1);
     newGroup.splice(toIdx, 0, moved);
@@ -1298,6 +1326,33 @@ export default function BetsScreen() {
     if (!motionReduced()) glideRows(flipOffsets(group.bets.map(b => b.id), newGroup.map(b => b.id), rowBoxes.current), moved.id);
     reorderGroupRef.current(dateKey, newGroup);
   }, [glideRows]);
+
+  // With Open Bets First, a bet that's settled (or taken back to open) changes
+  // places by itself. It glides there, as one moved by hand does: the same
+  // bets in a day, in a new order, each drawn where it was and sent home.
+  const shownOrder = useRef<Record<string, string[]>>({});
+  useLayoutEffect(() => {
+    const before = shownOrder.current;
+    const now: Record<string, string[]> = {};
+    shownGroups.forEach(g => { now[g.dateKey] = g.bets.map(b => b.id); });
+    shownOrder.current = now;
+    // A move with the arrows has started its own glide.
+    if (movedByHand.current) {
+      movedByHand.current = false;
+      return;
+    }
+    if (!openFirstRef.current || motionReduced()) return;
+    let offsets: Record<string, number> = {};
+    Object.keys(now).forEach(key => {
+      const was = before[key];
+      const is = now[key];
+      if (!was || was.length !== is.length || was.every((id, i) => id === is[i])) return;
+      const there = new Set(was);
+      if (!is.every(id => there.has(id))) return;
+      offsets = { ...offsets, ...flipOffsets(was, is, rowBoxes.current) };
+    });
+    if (Object.keys(offsets).length > 0) glideRows(offsets);
+  }, [shownGroups, glideRows]);
 
   const toggleReorderMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1320,9 +1375,7 @@ export default function BetsScreen() {
     return count;
   }, [statusFilter, dateFilter, specificDate, leagueFilter, sportsbookFilter, sportFilter, oddsFilter, legsFilter, noteFilter, stakeFilter, staleOnly]);
 
-  const allTimeProfitColor = cardStats.allTimeProfit > 0 ? Colors.win : cardStats.allTimeProfit < 0 ? Colors.loss : Colors.textMuted;
-  const displayedPeriodProfit = (!specificDate && dateFilter === 'all') ? cardStats.todayProfit : cardStats.periodProfit;
-  const periodProfitColor = displayedPeriodProfit > 0 ? Colors.win : displayedPeriodProfit < 0 ? Colors.loss : Colors.textMuted;
+  const netColor = cardStats.net > 0 ? Colors.win : cardStats.net < 0 ? Colors.loss : Colors.textMuted;
 
   const handleTogglePrivacy = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1374,20 +1427,15 @@ export default function BetsScreen() {
   const profitCardBody = (
     <View style={styles.profitCardWrap}>
       <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
-        <Text style={styles.heroLabel}>All-Time Net</Text>
-        <AnimatedNumber
-          style={[styles.heroValue, { color: allTimeProfitColor }]}
-          value={cardStats.allTimeProfit}
-          format={formatAmount}
-        />
-        <View style={styles.heroDivider} />
+        <Text style={styles.heroLabel} numberOfLines={1} testID="bets-summary-scope">{scopeLabel}</Text>
         <View style={styles.heroMetricsRow}>
           <View style={styles.heroMetricItem}>
-            <Text style={styles.heroMetricLabel}>{periodLabel}</Text>
+            <Text style={styles.heroMetricLabel}>Net</Text>
             <AnimatedNumber
-              style={[styles.heroMetricValue, { color: periodProfitColor }]}
-              value={displayedPeriodProfit}
+              style={[styles.heroMetricValue, { color: netColor }]}
+              value={cardStats.net}
               format={formatAmount}
+              testID="bets-summary-net"
             />
           </View>
           <View style={styles.heroMetricDivider} />
@@ -1397,6 +1445,7 @@ export default function BetsScreen() {
               style={styles.heroMetricValue}
               value={cardStats.openWagers}
               format={formatAmountAbs}
+              testID="bets-summary-open"
             />
           </View>
           <View style={styles.heroMetricDivider} />
@@ -1406,6 +1455,7 @@ export default function BetsScreen() {
               style={styles.heroMetricValue}
               value={cardStats.potentialPayout}
               format={formatAmountAbs}
+              testID="bets-summary-potential"
             />
           </View>
         </View>
@@ -1596,6 +1646,7 @@ export default function BetsScreen() {
                 )}
               >
               <View style={styles.filtersPanelBody}>
+                <Text style={styles.filterGroupLabel}>When</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   {DATE_FILTERS.map(f => {
                     // A single day from the calendar overrides the ranges, so
@@ -1616,6 +1667,7 @@ export default function BetsScreen() {
                   })}
                 </ScrollView>
 
+                <Text style={styles.filterGroupLabel}>Result</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   {STATUS_FILTERS.map(f => (
                     <Pressable
@@ -1630,6 +1682,7 @@ export default function BetsScreen() {
                   ))}
                 </ScrollView>
 
+                {availableLeagues.length > 0 && <Text style={styles.filterGroupLabel}>League</Text>}
                 {availableLeagues.length > 0 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                     <Pressable
@@ -1651,6 +1704,7 @@ export default function BetsScreen() {
                   </ScrollView>
                 )}
 
+                {availableSportsbooks.length > 0 && <Text style={styles.filterGroupLabel}>Sportsbook</Text>}
                 {availableSportsbooks.length > 0 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                     <Pressable
@@ -1682,7 +1736,8 @@ export default function BetsScreen() {
               </Text>
             )}
 
-            {staleOpenBets.length > 0 && !staleDismissed && !selectMode && (
+            {/* One nudge at a time: bets to settle first; the backup reminder once that's dealt with. */}
+            {staleBannerOn && (
               <View style={styles.staleBanner}>
                 <Clock size={16} color={Colors.pending} />
                 <Text style={styles.staleText}>
@@ -1697,7 +1752,7 @@ export default function BetsScreen() {
               </View>
             )}
 
-            {exportDue && !selectMode && (
+            {exportDue && !staleBannerOn && !selectMode && (
               <View style={styles.backupBanner} testID="export-reminder">
                 <ShieldCheck size={16} color={Colors.gradientTeal} />
                 <Text style={styles.staleText}>
@@ -1765,8 +1820,10 @@ export default function BetsScreen() {
                 <View style={styles.filteredEmptyIcon}>
                   <ClipboardList size={36} color={Colors.textMuted} />
                 </View>
-                <Text style={styles.filteredEmptyTitle}>No bets found</Text>
-                <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
+                <Text style={styles.filteredEmptyTitle}>{emptyTitle}</Text>
+                <Text style={styles.filteredEmptySubtitle}>
+                  {emptyByDate ? 'Tap + to add one, or pick other dates in Filters' : 'Try adjusting your filters'}
+                </Text>
               </View>
             ) : (
               <ListMotionContext.Provider value={motion}>
@@ -1781,8 +1838,9 @@ export default function BetsScreen() {
                         bet={bet}
                         dateKey={group.dateKey}
                         index={betIdx}
-                        isFirst={betIdx === 0}
-                        isLast={betIdx === group.bets.length - 1}
+                        // Open Bets First: the open ones and the settled ones each have their own ends.
+                        isFirst={betIdx === 0 || (openFirst && bet.status !== 'pending' && group.bets[betIdx - 1].status === 'pending')}
+                        isLast={betIdx === group.bets.length - 1 || (openFirst && bet.status === 'pending' && group.bets[betIdx + 1].status !== 'pending')}
                         trackingMode={settings.trackingMode}
                         unitSize={settings.unitSize}
                         hideFreeAmount={privacyMode && partlyFree(bet)}

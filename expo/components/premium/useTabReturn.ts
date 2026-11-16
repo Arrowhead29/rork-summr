@@ -1,5 +1,5 @@
-import { useContext, useEffect, useState } from 'react';
-import { NavigationContext } from '@react-navigation/native';
+import { RefObject, useContext, useEffect, useState } from 'react';
+import { NavigationContext, NavigationProp, ParamListBase } from '@react-navigation/native';
 
 /**
  * Counts the times a tab's screen comes back from another tab, so what it
@@ -32,4 +32,37 @@ export function useTabReturn(tab: string): number {
     };
   }, [navigation, tab]);
   return n;
+}
+
+/** Anything that can be sent back to its top: a ScrollView does. */
+interface Scrolls {
+  scrollTo: (to: { y: number; animated?: boolean }) => void;
+}
+
+/**
+ * A tap on the tab that's already showing takes its screen back to the top,
+ * as tab bars do. Only for the screen in front, and only the first one in its
+ * tab. Outside a navigator (in tests) it does nothing.
+ */
+export function useTabTop(scroll: RefObject<Scrolls | null>) {
+  const navigation = useContext(NavigationContext);
+  useEffect(() => {
+    if (!navigation) return;
+    let tabs: NavigationProp<ParamListBase> | undefined;
+    try {
+      tabs = navigation.getParent?.();
+    } catch {
+      return;
+    }
+    if (!tabs || tabs.getState?.().type !== 'tab') return;
+    // The tab bar's own event, heard here only for this screen's tab.
+    return tabs.addListener('tabPress' as never, () => {
+      try {
+        if (!navigation.isFocused() || navigation.getState().index !== 0) return;
+      } catch {
+        return;
+      }
+      scroll.current?.scrollTo({ y: 0, animated: true });
+    });
+  }, [navigation, scroll]);
 }

@@ -6,6 +6,9 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatCurrencyAbs, formatCurrency, formatNumber, formatUnits } from '@/utils/calculations';
+import SegmentKeys from '@/components/premium/SegmentKeys';
+import { usePremium } from '@/components/premium/tokens';
+import { motionReduced, springTo } from '@/constants/motion';
 
 const CHART_COLORS = [
   '#00B2A9',
@@ -57,6 +60,8 @@ interface DonutChartProps {
   unitSize?: number;
   /** When set, the selected slice offers a jump to that category's bets. */
   onInspect?: (label: string) => void;
+  /** Changed, the ring draws itself in again (back from another tab). */
+  replayKey?: number;
 }
 
 function makeStyles(C: ColorScheme) {
@@ -72,27 +77,6 @@ function makeStyles(C: ColorScheme) {
     emptyText: {
       color: C.textMuted,
       fontSize: 13,
-    },
-    controlsRow: {
-      flexDirection: 'row',
-      gap: 4,
-    },
-    chip: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 8,
-      backgroundColor: C.card,
-    },
-    chipActive: {
-      backgroundColor: C.chipActiveBg,
-    },
-    chipText: {
-      color: C.textMuted,
-      fontSize: 11,
-      fontWeight: '600' as const,
-    },
-    chipTextActive: {
-      color: C.textPrimary,
     },
     centerLabel: {
       justifyContent: 'center',
@@ -155,9 +139,6 @@ function makeStyles(C: ColorScheme) {
       borderWidth: 1,
       borderColor: 'transparent',
     },
-    legendItemSelected: {
-      backgroundColor: C.chipActiveBg,
-    },
     legendDot: {
       width: 8,
       height: 8,
@@ -219,12 +200,15 @@ function makeStyles(C: ColorScheme) {
 }
 
 export default React.memo(function DonutChart({
-  data, size, active, trackingMode, unitSize, onInspect,
+  data, size, active, trackingMode, unitSize, onInspect, replayKey = 0,
 }: DonutChartProps) {
   const Colors = useColors();
+  const T = usePremium();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
+  // The ring swells into place as it draws, with the style's bounce.
+  const swell = useRef(new Animated.Value(1)).current;
   const wasActiveRef = useRef(!!active);
   const [metric, setMetric] = useState<Metric>('bets');
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
@@ -328,13 +312,16 @@ export default React.memo(function DonutChart({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [fadeAnim, progress]);
+    if (motionReduced()) return;
+    swell.setValue(0);
+    springTo(swell, 1, 'spring', { useNativeDriver: true }).start();
+  }, [fadeAnim, progress, swell]);
 
   useEffect(() => {
     setSelectedLabel(null);
     runAnimation();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, effectiveMetric]);
+  }, [data, effectiveMetric, replayKey]);
 
   useEffect(() => {
     if (active === undefined) return;
@@ -411,27 +398,31 @@ export default React.memo(function DonutChart({
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
+      {/* Bets or what was wagered: keys whose pressed-in well slides between them. */}
       {canShowWagered && (
-        <View style={styles.controlsRow}>
-          {(['bets', 'wagered'] as Metric[]).map(m => (
-            <Pressable
-              key={m}
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setMetric(m);
-              }}
-              style={[styles.chip, effectiveMetric === m && styles.chipActive]}
-              testID={`donut-metric-${m}`}
-            >
-              <Text style={[styles.chipText, effectiveMetric === m && styles.chipTextActive]}>
-                {m === 'bets' ? 'Bets' : 'Wagered'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <SegmentKeys
+          width={70}
+          height={26}
+          radius={8}
+          value={effectiveMetric}
+          onChange={m => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setMetric(m);
+          }}
+          options={[
+            { value: 'bets' as Metric, label: 'Bets', testID: 'donut-metric-bets' },
+            { value: 'wagered' as Metric, label: 'Wagered', testID: 'donut-metric-wagered' },
+          ]}
+        />
       )}
 
-      <View style={{ width: size, height: size }}>
+      <Animated.View
+        style={{
+          width: size,
+          height: size,
+          transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }],
+        }}
+      >
         <Svg width={size} height={size}>
           <SvgCircle
             cx={cx}
@@ -511,7 +502,7 @@ export default React.memo(function DonutChart({
             </>
           )}
         </View>
-      </View>
+      </Animated.View>
 
       <View style={styles.legend}>
         {slices.map((item, i) => {
@@ -520,7 +511,8 @@ export default React.memo(function DonutChart({
           return (
             <Pressable
               key={item.label}
-              style={[styles.legendItem, isSelected && styles.legendItemSelected]}
+              // Picked, it's pressed into the card like a key that's on.
+              style={[styles.legendItem, isSelected && { backgroundColor: T.pressedInBg, boxShadow: T.pressedIn }]}
               onPress={() => toggle(item.label)}
               testID={`donut-legend-${item.label}`}
             >

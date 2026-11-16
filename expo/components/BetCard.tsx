@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { Bet, BetResult } from '@/types/bet';
-import { formatNumber, formatOdds } from '@/utils/calculations';
+import { formatNumber, formatOdds, formatSlipAmount } from '@/utils/calculations';
 import { splitNotes } from '@/utils/notes';
 import Ticket, { tearDash, ticketEdge } from '@/components/Ticket';
 
@@ -32,6 +32,8 @@ interface BetCardProps {
   staggerDelay?: number;
   /** Changed, the slip lands again (coming back to the tab): a shorter rise. */
   landKey?: number;
+  /** It doesn't land by itself: whatever it's on brings it in (a slip hung in the Rafters). */
+  still?: boolean;
 }
 
 function getCardTint(status: BetResult, C: ColorScheme): string {
@@ -62,6 +64,11 @@ function makeStyles(C: ColorScheme) {
     lift: {
       borderRadius: 16,
       boxShadow: '0px 12px 24px rgba(0,0,0,0.35)',
+    },
+    // On light, a soft shadow under each slip: it sits up off the page as it does on dark.
+    liftLight: {
+      borderRadius: 16,
+      boxShadow: '0px 1px 2px rgba(15,23,42,0.07), 0px 6px 16px rgba(15,23,42,0.07)',
     },
     stub: {
       paddingHorizontal: 14,
@@ -95,10 +102,14 @@ function makeStyles(C: ColorScheme) {
       textTransform: 'uppercase' as const,
       ...receipt(700),
     },
+    // The stake and its notes. The amounts are never cut short for the notes'
+    // sake: with no room beside them, the notes drop to a line of their own.
     topRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
-      gap: 6,
+      columnGap: 6,
+      rowGap: 5,
     },
     stakeText: {
       color: C.textSecondary,
@@ -143,8 +154,11 @@ function makeStyles(C: ColorScheme) {
     noteBadges: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'flex-end',
       gap: 4,
       flexShrink: 1,
+      marginLeft: 'auto',
+      maxWidth: '100%',
     },
     noteBadge: {
       backgroundColor: C.gradientOrange,
@@ -296,7 +310,7 @@ function StakeLine({ stake, odds, hidden, hiddenNow, styles, testID }: {
  */
 export const Sorting = React.createContext<{ current: boolean }>({ current: false });
 
-export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0, landKey = 0 }: BetCardProps) {
+export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0, landKey = 0, still = false }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -306,11 +320,12 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
 
   // The list lands one slip at a time: each rises a little way, a little
   // smaller, and springs into place. A new bet drops in from further.
-  const entranceOpacity = useRef(new Animated.Value(0)).current;
-  const entranceTranslateY = useRef(new Animated.Value(isNew ? 32 : 22)).current;
-  const entranceScale = useRef(new Animated.Value(isNew ? 0.9 : 0.95)).current;
+  const entranceOpacity = useRef(new Animated.Value(still ? 1 : 0)).current;
+  const entranceTranslateY = useRef(new Animated.Value(still ? 0 : isNew ? 32 : 22)).current;
+  const entranceScale = useRef(new Animated.Value(still ? 1 : isNew ? 0.9 : 0.95)).current;
 
   useEffect(() => {
+    if (still) return;
     const a = Animated.sequence([
       Animated.delay(staggerDelay),
       Animated.parallel([
@@ -407,13 +422,8 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const freeAmount = bet.freeBetAmount ?? (bet.isFreeBet ? bet.amount : 0);
   const fullyFree = freeAmount > 0 && freeAmount >= bet.amount;
 
-  const fmt = (n: number | undefined | null) => {
-    if (n == null || isNaN(n)) return '0.00';
-    if (Number.isInteger(n)) {
-      return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    }
-    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  };
+  // In dollars or in units, as Settings > Tracking Mode has it.
+  const amt = (n: number | undefined | null) => formatSlipAmount(n, trackingMode, unitSize);
 
   const cardBg = bet.status !== 'pending' ? getCardTint(bet.status, Colors) : Colors.card;
   // Each note its own badge; past two, a count of the rest.
@@ -431,7 +441,7 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
   const cardInner = (
     <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
       <Ticket
-        style={isDark ? styles.lift : undefined}
+        style={isDark ? styles.lift : styles.liftLight}
         fill={glowBg}
         edge={ticketEdge(Colors, isDark)}
         dash={tearDash(Colors, isDark, bet.status)}
@@ -464,20 +474,20 @@ export default React.memo(function BetCard({ bet, onPress, onLongPress, privacyM
                   {/* The amount is part of the stake, so it stays hidden under
                       privacy mode the same way the stake line does. */}
                   <Text style={styles.freeBadgeText}>
-                    {fullyFree || privacyMode ? 'FREE' : `$${fmt(freeAmount)} FREE`}
+                    {fullyFree || privacyMode ? 'FREE' : `${amt(freeAmount)} FREE`}
                   </Text>
                 </View>
               )}
               {/* Hiding amounts folds the stake away and the odds slide into its place. */}
               <StakeLine
-                stake={`$${fmt(bet.amount)} to win $${fmt(toWin)}`}
+                stake={`${amt(bet.amount)} to win ${amt(toWin)}`}
                 odds={formatOdds(bet.odds)}
                 hidden={privacy}
                 hiddenNow={privacyNow}
                 styles={styles}
                 testID={`bet-stake-${bet.id}`}
               />
-              <View style={{ flex: 1 }} />
+              {/* Over to the right; and under the stake, on a line of their own, when the two won't fit side by side. */}
               {notes.length > 0 ? (
                 <View style={styles.noteBadges} testID={`bet-notes-${bet.id}`}>
                   {notes.slice(0, MAX_NOTE_BADGES).map(n => (

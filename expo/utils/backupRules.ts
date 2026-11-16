@@ -111,10 +111,10 @@ export function readBackupData(text: string): BackupData | null {
 }
 
 /**
- * Settings that stay as they are on this phone through a restore: a purchase,
- * and having been set up. A backup brings back data, not a purchase.
+ * Settings that stay as they are on this phone through a restore: having been
+ * set up. A backup brings back data, not a first run.
  */
-export const KEPT_SETTINGS = ['hasLifetimeUnlock', 'subscriptionActive', 'onboardingComplete'] as const;
+export const KEPT_SETTINGS = ['onboardingComplete'] as const;
 
 /** The settings after a restore: the backup's, over what's here, but for the kept ones. */
 export function restoredSettings(fromBackup: Record<string, unknown> | null, current: Record<string, unknown>): Record<string, unknown> {

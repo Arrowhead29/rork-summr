@@ -24,19 +24,26 @@ function faceFor(style: unknown, nested: boolean): TextStyle | null {
   return { fontFamily: monoFace(flat.fontWeight), fontWeight: 'normal' };
 }
 
+/**
+ * How far the phone's Larger Text setting may grow the app's type. The slips,
+ * keys and charts are drawn to fixed sizes, so past this they'd clip; up to it
+ * everything still fits. A Text can ask for its own limit.
+ */
+export const MAX_TEXT_SCALE = 1.2;
+
 type MonoTextProps = React.ComponentPropsWithRef<typeof RNText>;
 type MonoTextInputProps = React.ComponentPropsWithRef<typeof RNTextInput>;
 
 export function Text(props: MonoTextProps) {
   const nested = useContext(InText);
   const face = faceFor(props.style, nested);
-  const text = <RNText {...props} style={face ? [props.style, face] : props.style} />;
+  const text = <RNText maxFontSizeMultiplier={MAX_TEXT_SCALE} {...props} style={face ? [props.style, face] : props.style} />;
   return nested ? text : <InText.Provider value>{text}</InText.Provider>;
 }
 
 export function TextInput(props: MonoTextInputProps) {
   const face = faceFor(props.style, false);
-  return <RNTextInput {...props} style={face ? [props.style, face] : props.style} />;
+  return <RNTextInput maxFontSizeMultiplier={MAX_TEXT_SCALE} {...props} style={face ? [props.style, face] : props.style} />;
 }
 
 export const AnimatedText = Animated.createAnimatedComponent(Text);

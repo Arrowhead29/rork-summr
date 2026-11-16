@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
+import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 import {
   proposeChanges, groupChanges, applyChanges, revertChanges, changeKey, betsIn,
   ChangePair, FieldChange, ReformatRule,
@@ -61,10 +62,10 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flexDirection: 'row', gap: 10, padding: 16, paddingBottom: 28, backgroundColor: C.background,
       borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.tabBarBorder,
     },
-    skipBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center', backgroundColor: C.cardLight },
+    skipBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.cardLight },
     skipText: { color: C.textSecondary, fontSize: 15, fontWeight: '600' as const },
-    applyBtn: { flex: 2, borderRadius: 12, paddingVertical: 14, alignItems: 'center', backgroundColor: C.gradientTeal },
-    applyText: { color: C.white, fontSize: 15, fontWeight: '700' as const },
+    applyKey: { flex: 2 },
+    applyText: { fontSize: 16, fontWeight: '700' as const },
     disabled: { opacity: 0.5 },
     doneHead: { alignItems: 'center', paddingTop: 24 },
     doneTitle: { color: C.textPrimary, fontSize: 20, fontWeight: '700' as const, textAlign: 'center' as const },
@@ -155,6 +156,7 @@ function PairRow({ pair, index, ticked, edited, editing, onToggle, onEdit, onDra
 
 export default function ReformatScreen() {
   const Colors = useColors();
+  const ink = useRingInk();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const { bets, editBets, isLoading } = useApp();
@@ -499,16 +501,19 @@ export default function ReformatScreen() {
         <Pressable style={[styles.skipBtn, busy && styles.disabled]} onPress={() => { void skip(); }} disabled={busy} testID="reformat-skip">
           <Text style={styles.skipText}>Skip</Text>
         </Pressable>
-        <Pressable
-          style={[styles.applyBtn, (busy || chosenBets === 0) && styles.disabled]}
+        <RingKey
           onPress={() => { void apply(); }}
           disabled={busy || chosenBets === 0}
+          unavailable={!busy && chosenBets === 0}
+          style={styles.applyKey}
+          contentStyle={ringKeyFace}
+          accessibilityRole="button"
           testID="reformat-apply"
         >
-          {busy ? <ActivityIndicator color={Colors.white} /> : (
-            <Text style={styles.applyText}>{chosenBets === 0 ? 'Nothing ticked' : `Change ${plural(chosenBets, 'Bet')}`}</Text>
+          {busy ? <ActivityIndicator color={ink.soft} /> : (
+            <Text style={[styles.applyText, { color: ink.ink }]}>{chosenBets === 0 ? 'Nothing ticked' : `Change ${plural(chosenBets, 'Bet')}`}</Text>
           )}
-        </Pressable>
+        </RingKey>
       </View>
     </View>
   );

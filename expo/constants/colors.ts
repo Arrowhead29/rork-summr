@@ -62,7 +62,8 @@ export const DarkColors: ColorScheme = {
 
   textPrimary: '#F1F5F9',
   textSecondary: '#94A3B8',
-  textMuted: '#64748B',
+  // Light enough to read at label size on a card (4.9:1); the slate it was came to 3.6:1.
+  textMuted: '#7A8AA3',
 
   tabBar: '#0D1121',
   tabBarBorder: '#1A1F35',

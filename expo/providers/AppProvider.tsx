@@ -11,7 +11,6 @@ import { restoredSettings } from '@/utils/backupRules';
 const SETTINGS_KEY = '@summr_settings';
 const BETS_KEY = '@summr_bets';
 const PROMOS_KEY = '@summr_promos';
-const FREE_BET_LIMIT = 50;
 
 function migrateBet(raw: Record<string, unknown>): Bet {
   const now = new Date().toISOString();
@@ -137,9 +136,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as Record<string, unknown>;
-        // App Lock was removed; a phone that had it on still has the flag
-        // stored. Dropped here, it's gone for good at the next settings save.
+        // App Lock and the paywall were removed; a phone that had them still
+        // has their flags stored. Dropped here, they're gone for good at the
+        // next settings save.
         delete parsed.appLock;
+        delete parsed.hasLifetimeUnlock;
+        delete parsed.subscriptionActive;
         const merged = { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
         // Custom leagues were once stored as bare names; normalize whatever
         // shape is on disk into {name, sport} records before anything reads it.
@@ -237,9 +239,6 @@ export const [AppProvider, useApp] = createContextHook(() => {
     saveSettingsMutation.mutate(updated);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
-
-  const isPro = settings.hasLifetimeUnlock || settings.subscriptionActive;
-  const canAddBet = isPro || bets.length < FREE_BET_LIMIT;
 
   const addBet = useCallback((betData: Omit<Bet, 'id' | 'profit' | 'createdAt' | 'updatedAt'>) => {
     const now = new Date().toISOString();
@@ -484,10 +483,6 @@ export const [AppProvider, useApp] = createContextHook(() => {
     deleteAllBets,
     editBets,
     restoreData,
-    isPro,
-    canAddBet,
-    betCount: bets.length,
-    freeBetLimit: FREE_BET_LIMIT,
     isLoading: settingsQuery.isLoading || betsQuery.isLoading || promosQuery.isLoading,
     // Exposed separately so screens that render persisted settings (e.g. privacy
     // mode) can hold off until the stored value is in, instead of briefly
@@ -502,5 +497,5 @@ export const [AppProvider, useApp] = createContextHook(() => {
     requestAddBet,
     clearAddBetRequest,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, bets, promos, isPro, canAddBet, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest, settingsHydrated]);
+  }), [settings, bets, promos, settingsQuery.isLoading, betsQuery.isLoading, promosQuery.isLoading, addBetRequest, settingsHydrated]);
 });

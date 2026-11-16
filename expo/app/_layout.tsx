@@ -35,8 +35,10 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="bet-detail" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
-      <Stack.Screen name="edit-bet" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="settings" options={{ headerShown: false }} />
+      {/* See-through, so the glow that lights the slips runs on up behind the title and the back
+          button; and the back button's just its arrow, as the one on Settings is. */}
+      <Stack.Screen name="rafters" options={{ title: 'The Rafters', headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, headerBackButtonDisplayMode: 'minimal' }} />
     </Stack>
   );
 }

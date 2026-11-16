@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { View, StyleSheet, Animated, PanResponder, Easing, Pressable } from 'react-native';
+import { View, StyleSheet, Animated, PanResponder, Easing } from 'react-native';
 import { Text, AnimatedText } from '@/components/MonoText';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle, Line, ClipPath, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -7,6 +7,7 @@ import { ColorScheme } from '@/constants/colors';
 import { useColors } from '@/providers/ThemeProvider';
 import { formatCurrency, formatNumber, formatUnits, parseLocalDayKey } from '@/utils/calculations';
 import { LOOPS_OFF, motionReduced } from '@/constants/motion';
+import SegmentKeys from '@/components/premium/SegmentKeys';
 
 interface DataPoint {
   date: string;
@@ -115,23 +116,6 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center' as const,
       gap: 6,
       height: RANGE_ROW_H,
-    },
-    rangeChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 8,
-      backgroundColor: C.card,
-    },
-    rangeChipActive: {
-      backgroundColor: C.chipActiveBg,
-    },
-    rangeText: {
-      color: C.textMuted,
-      fontSize: 11,
-      fontWeight: '600' as const,
-    },
-    rangeTextActive: {
-      color: C.textPrimary,
     },
     touchOverlay: {
       backgroundColor: 'transparent',
@@ -265,21 +249,20 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
     };
   }, []);
 
+  // The window, in keys whose pressed-in well slides to the one picked.
   const rangeSelector = (
     <View style={styles.rangeRow}>
-      {RANGES.map(r => (
-        <Pressable
-          key={r.key}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setRangeKey(r.key);
-          }}
-          style={[styles.rangeChip, rangeKey === r.key && styles.rangeChipActive]}
-          testID={`chart-range-${r.key}`}
-        >
-          <Text style={[styles.rangeText, rangeKey === r.key && styles.rangeTextActive]}>{r.label}</Text>
-        </Pressable>
-      ))}
+      <SegmentKeys
+        width={44}
+        height={26}
+        radius={8}
+        value={rangeKey}
+        onChange={key => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setRangeKey(key);
+        }}
+        options={RANGES.map(r => ({ value: r.key, label: r.label, testID: `chart-range-${r.key}` }))}
+      />
     </View>
   );
 

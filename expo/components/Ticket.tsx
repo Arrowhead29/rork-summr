@@ -8,9 +8,12 @@ import { fadeTo, motionReduced } from '@/constants/motion';
 /** How wide a ticket's edge line is. */
 const EDGE = 0.5;
 
-/** A ticket's edge line: faint white on dark, the card border's grey on light. */
+/**
+ * A ticket's edge line: faint white on dark; on light, a grey a step darker
+ * than the cards' border, so a white slip still has an edge on the near-white page.
+ */
 export function ticketEdge(C: ColorScheme, isDark: boolean): string {
-  return isDark ? 'rgba(255,255,255,0.08)' : C.border;
+  return isDark ? 'rgba(255,255,255,0.08)' : '#CDD6E2';
 }
 
 /** The perforation's colour: the bet's result, faintly, or the ticket's edge while it's open. */

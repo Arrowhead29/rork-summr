@@ -14,7 +14,6 @@ import { BetDraft, ParlayLeg } from '@/types/bet';
 import { buildLeagueOptions, buildSportsbookOptions, sportForLeague } from '@/constants/sports';
 import { generateId, calculateOddsFromStakeAndToWin, formatOdds } from '@/utils/calculations';
 import { joinNotes, knownNotes, notesToSave, sameNote, splitNotes } from '@/utils/notes';
-import PremiumModal from '@/components/PremiumModal';
 import SuggestionRow from '@/components/SuggestionRow';
 import NoteTags from '@/components/NoteTags';
 import { FreePartRow, FreeStakePicker, StakeKind, freePart } from '@/components/FreeStake';
@@ -39,6 +38,7 @@ import Rise from '@/components/premium/Rise';
 import Spinner from '@/components/premium/Spinner';
 import SmoothHeight from '@/components/premium/SmoothHeight';
 import { Well, WellButton, WellInput } from '@/components/premium/Well';
+import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import { EnterSpring, RowShell } from '@/components/premium/RowMotion';
 import { Box, flipOffsets, GlideView, useGlides } from '@/components/premium/glide';
 import { usePremium } from '@/components/premium/tokens';
@@ -248,7 +248,21 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     scrollContent: {
       padding: 20,
-      paddingBottom: 30,
+      paddingBottom: 18,
+    },
+    saveDock: {
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 14,
+      borderTopWidth: 0.5,
+      borderTopColor: C.border,
+    },
+    stillNeeded: {
+      color: C.loss,
+      fontSize: 12,
+      lineHeight: 16,
+      textAlign: 'center',
+      marginBottom: 8,
     },
     fieldGap: {
       marginTop: 12,
@@ -357,11 +371,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     savedLegActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 4,
     },
+    // Each one a full fingertip wide, side by side without their reach overlapping.
     legActionBtn: {
-      width: 26,
-      height: 26,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -635,7 +650,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
 }
 
 export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSheetProps) {
-  const { addBet, bets, canAddBet, settings } = useApp();
+  const { addBet, bets, settings } = useApp();
   // Notes on bets already saved, to pick from rather than type again.
   const noteChoices = useMemo(() => knownNotes(bets), [bets]);
   const Colors = useColors();
@@ -643,7 +658,6 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const [showPremium, setShowPremium] = useState(false);
 
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -815,6 +829,18 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     if (s > 0 && tw > 0) return calculateOddsFromStakeAndToWin(s, tw);
     return '';
   }, [stake, toWinInput]);
+
+  // What a bet can't be saved without, and which of it is still missing. Once
+  // Save Bet has been tried, each missing one is marked on its field until
+  // it's filled in.
+  const lacking = useMemo(() => missingFields({
+    leagues: sports.length,
+    line: legs[0]?.betType ?? '',
+    wager: stake,
+    toWin: toWinInput,
+  }), [sports.length, legs, stake, toWinInput]);
+  const [asked, setAsked] = useState(false);
+  const marked = (field: MissingField) => asked && lacking.includes(field);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1135,17 +1161,30 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     }
   }, [scanning, fillFromSlip, parseRead]);
 
+  // Opened from the Scan Slip quick action: once the sheet's up, straight to the
+  // screenshots. Marked done only as the picker opens, so the sheet drawing
+  // again in the meantime (its bets coming in) can't lose the request.
+  const scannedFor = useRef<BetDraft | null>(null);
+  const scanRef = useRef(handleScan);
+  scanRef.current = handleScan;
+  useEffect(() => {
+    if (!visible || !draft?.scan || !scanAvailable || scannedFor.current === draft) return;
+    const t = setTimeout(() => {
+      scannedFor.current = draft;
+      void scanRef.current();
+    }, motionReduced() ? 0 : 380);
+    return () => clearTimeout(t);
+  }, [visible, draft, scanAvailable]);
+
   const handleSave = useCallback(() => {
-    if (sports.length === 0) { Alert.alert('Required', 'Please select at least one league'); return; }
-    const primaryLeg = legs[0];
-    if (!primaryLeg?.betType) { Alert.alert('Required', 'Please enter a bet type'); return; }
-    if (!calculatedOdds) { Alert.alert('Required', 'Please enter stake and to win amounts'); return; }
-    if (!stake || parseFloat(stake) <= 0) { Alert.alert('Required', 'Please enter a valid stake'); return; }
-    if (!canAddBet) {
+    // Anything still needed is marked on its field and named over the key, rather than stopping at an alert.
+    if (lacking.length > 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setShowPremium(true);
+      setAsked(true);
+      if (lacking.includes('league')) addBetScrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
+    const primaryLeg = legs[0];
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const isParlay = legs.length > 1;
     const parlayLegs: ParlayLeg[] | null = isParlay
@@ -1189,7 +1228,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     // The key pulls into a spinner, turns into a check, then the sheet goes.
     if (saveKeyRef.current) saveKeyRef.current.saved(handleClose);
     else handleClose();
-  }, [sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, canAddBet, addBet, handleClose, batch, goToSlip]);
+  }, [lacking, sports, legs, calculatedOdds, stake, toWinInput, leagues, sportsbook, note, noteDraft, freeBetAmount, stakeNum, placedDate, addBet, handleClose, batch, goToSlip]);
 
   const getModalOptions = (): readonly string[] => {
     switch (activeModal) {
@@ -1440,7 +1479,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                       <Text style={sportsbook ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{sportsbook || 'Sportsbook'}</Text>
                       <ChevronDown size={18} color={Colors.textMuted} />
                     </WellButton>
-                    <WellButton style={[styles.pickerBtn, styles.halfInput]} onPress={() => openPicker('league')} accessibilityLabel="League" testID="league-picker">
+                    <WellButton style={[styles.pickerBtn, styles.halfInput]} missing={marked('league')} onPress={() => openPicker('league')} accessibilityLabel="League" testID="league-picker">
                       <Text style={leaguesDisplay ? styles.pickerValue : styles.pickerPlaceholder} numberOfLines={1}>{leaguesDisplay || 'League(s)'}</Text>
                       <ChevronDown size={18} color={Colors.textMuted} />
                     </WellButton>
@@ -1504,6 +1543,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                                     )}
                                     <WellInput
                                       style={styles.input}
+                                      missing={i === 0 && marked('line')}
                                       value={leg.betType}
                                       onChangeText={v => updateLeg(leg.id, 'betType', v)}
                                       onFocus={() => setFocusedField(`${leg.id}:betType`)}
@@ -1531,13 +1571,13 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                                     <View style={[StyleSheet.absoluteFill, styles.savedLegFace, { boxShadow: premium.rowLip }]} pointerEvents="none" />
                                     <View style={styles.savedLegInfo}>
                                       <Text style={styles.savedLegTeam} numberOfLines={1}>{leg.team || 'No Team'}</Text>
-                                      <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Bet Type'}</Text>
+                                      <Text style={styles.savedLegType} numberOfLines={1}>{leg.betType || 'No Line'}</Text>
                                     </View>
                                     <View style={styles.savedLegActions}>
-                                      <Pressy onPress={() => startEditLeg(leg.id)} hitSlop={8} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Edit leg" testID={`leg-edit-${leg.id}`}>
+                                      <Pressy onPress={() => startEditLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Edit leg" testID={`leg-edit-${leg.id}`}>
                                         <Pencil size={15} color={Colors.gradientOrange} />
                                       </Pressy>
-                                      <Pressy onPress={() => removeLeg(leg.id)} hitSlop={8} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Remove leg" testID={`leg-remove-${leg.id}`}>
+                                      <Pressy onPress={() => removeLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Remove leg" testID={`leg-remove-${leg.id}`}>
                                         <Trash2 size={15} color={Colors.loss} />
                                       </Pressy>
                                       {/* Reordering, with the other things done to a leg — at the
@@ -1604,8 +1644,9 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
 
                 <Rise index={5} {...ROW_RISE}>
                   <View style={[styles.row, styles.fieldGap]}>
-                    <WellInput wellStyle={styles.halfInput} style={styles.input} value={stake} onChangeText={setStake} placeholder="Risk ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
-                    <WellInput wellStyle={styles.halfInput} style={styles.input} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
+                    {/* Each keeps its name over the number once there's one in it. */}
+                    <WellInput wellStyle={styles.halfInput} style={styles.input} label="Wager ($)" missing={marked('wager')} value={stake} onChangeText={setStake} placeholder="Wager ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="stake-input" />
+                    <WellInput wellStyle={styles.halfInput} style={styles.input} label="To Win ($)" missing={marked('toWin')} value={toWinInput} onChangeText={setToWinInput} placeholder="To Win ($)" placeholderTextColor={Colors.placeholder} keyboardType="numeric" testID="towin-input" />
                   </View>
 
                   {stakeKind === 'part' && (
@@ -1643,10 +1684,17 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
                   />
                 </Rise>
 
-                <Rise index={8} {...ROW_RISE} style={styles.saveSection}>
+              </ScrollView>
+
+              {/* Save Bet stays in reach under the form, however long it gets or small the phone. */}
+              <View style={styles.saveDock}>
+                {asked && lacking.length > 0 && (
+                  <Text style={styles.stillNeeded} testID="add-bet-needed">{stillNeeded(lacking)}</Text>
+                )}
+                <Rise index={8} {...ROW_RISE}>
                   <SaveKey ref={saveKeyRef} onPress={handleSave} testID="save-bet" label={batch && batch.at + 1 < batch.items.length ? 'Save & Next' : 'Save Bet'} />
                 </Rise>
-              </ScrollView>
+              </View>
 
             </View>
           </KeyboardAvoidingView>
@@ -1742,7 +1790,6 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
           </Pressable>
         </Modal>
 
-        <PremiumModal visible={showPremium} onClose={() => setShowPremium(false)} />
       </GestureHandlerRootView>
     </Modal>
   );
