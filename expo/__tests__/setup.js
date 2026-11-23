@@ -23,6 +23,14 @@ jest.mock('expo-text-extractor', () => ({
 
 // Gesture handler's native side, mocked for tests (swipe to settle).
 require('react-native-gesture-handler/jestSetup');
+// Gesture handler 3 throws when a GestureDetector has no GestureHandlerRootView
+// above it. The app's root layout and each sheet have one; the tests render a
+// screen on its own, so the check is switched off here.
+for (const dir of ['src', 'lib/module']) {
+  jest.mock(`react-native-gesture-handler/${dir}/v3/detectors/useEnsureGestureHandlerRootView`, () => ({
+    useEnsureGestureHandlerRootView: () => undefined,
+  }));
+}
 
 // expo-file-system's File, Directory and Paths, pretend and in memory: enough
 // for backups. `__files` is the store, for tests to look in and to clear.

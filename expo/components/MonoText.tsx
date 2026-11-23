@@ -1,5 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { Animated, StyleSheet, Text as RNText, TextInput as RNTextInput, TextStyle } from 'react-native';
+import type { TextInputInstance, TextInstance } from 'react-native';
 import { monoFace } from '@/constants/fonts';
 
 /**
@@ -48,8 +49,8 @@ export function TextInput(props: MonoTextInputProps) {
 
 export const AnimatedText = Animated.createAnimatedComponent(Text);
 
-// So `useRef<TextInput>` and the like still name React Native's own.
+// So `useRef<TextInput>` and the like name what React Native hands a ref.
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export type Text = RNText;
+export type Text = TextInstance;
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export type TextInput = RNTextInput;
+export type TextInput = TextInputInstance;

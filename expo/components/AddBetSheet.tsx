@@ -1,11 +1,13 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { exitTo, fadeTo, motionReduced, springTo } from '@/constants/motion';
 import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, Easing, useWindowDimensions, Image } from 'react-native';
+import type { ScrollViewInstance, ViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, Import } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sheetFrame, usePanes } from '@/components/premium/usePanes';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -201,7 +203,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flex: 1,
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: 'rgba(0,0,0,0.6)',
     },
     backdropPress: {
@@ -663,6 +665,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
+  // A phone's full width; on the open Duo, over the right pane.
+  const frame = sheetFrame(usePanes());
   const { height: screenHeight } = useWindowDimensions();
 
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
@@ -714,9 +718,9 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   const [viewingSlip, setViewingSlip] = useState<string | null>(null);
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
-  const monthScrollRef = useRef<ScrollView>(null);
-  const dayScrollRef = useRef<ScrollView>(null);
-  const yearScrollRef = useRef<ScrollView>(null);
+  const monthScrollRef = useRef<ScrollViewInstance>(null);
+  const dayScrollRef = useRef<ScrollViewInstance>(null);
+  const yearScrollRef = useRef<ScrollViewInstance>(null);
   const prevDayCountRef = useRef(0);
   // Where each wheel starts when the picker opens: on the date already set.
   const [wheelStart, setWheelStart] = useState({ month: 0, day: 0, year: 0 });
@@ -736,9 +740,9 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setNope(n => ({ id, n: (n?.n ?? 0) + 1 }));
   }, []);
-  const sheetRef = useRef<View | null>(null);
+  const sheetRef = useRef<ViewInstance | null>(null);
   const saveKeyRef = useRef<SaveKeyHandle>(null);
-  const addBetScrollRef = useRef<ScrollView>(null);
+  const addBetScrollRef = useRef<ScrollViewInstance>(null);
 
   /**
    * Moves one saved leg a single slot. Unsaved legs always sit at the end, so
@@ -1384,8 +1388,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
         <SheetSlide y={slideAnim} testID="add-bet-slide">
           <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
             <View
-              ref={(v: View | null) => { sheetRef.current = v; }}
-              style={[styles.sheetContainer, { paddingBottom: insets.bottom }]}
+              ref={(v: ViewInstance | null) => { sheetRef.current = v; }}
+              style={[styles.sheetContainer, { paddingBottom: insets.bottom, marginLeft: frame.left, width: frame.width }]}
               testID="add-bet-sheet"
             >
               <SheetGrab gesture={sheetDrag}>

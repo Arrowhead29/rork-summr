@@ -115,5 +115,5 @@ export default function Stamp({ label, color, size = 'md', delay = 0, playKey, p
 
 const styles = StyleSheet.create({
   stamp: { alignSelf: 'flex-start' },
-  wear: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  wear: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
 });

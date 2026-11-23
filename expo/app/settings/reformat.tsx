@@ -433,7 +433,7 @@ export default function ReformatScreen() {
             <Pressable style={styles.undoAll} onPress={confirmUndoAll} disabled={busy} testID="reformat-undo-all">
               <Text style={styles.undoAllText}>Undo All Reformatting</Text>
             </Pressable>
-          ) : null}
+          ) : undefined}
         />
       </View>
     );

@@ -1,5 +1,5 @@
 import React, { useContext, useState } from 'react';
-import { HeaderHeightContext } from '@react-navigation/elements';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useIsDark } from '@/providers/ThemeProvider';

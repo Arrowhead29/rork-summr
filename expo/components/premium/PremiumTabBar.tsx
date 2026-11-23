@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/MonoText';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 import { Plus } from 'lucide-react-native';
 import { motionReduced, pressIn, pressOut, springConfig, springTo } from '@/constants/motion';
 import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
+import { COLUMN_MAX } from '@/components/premium/usePanes';
 
 /** The slot the + sits in: the route that's there only to hold its place. */
 const ADD_ROUTE = 'history';
@@ -24,7 +25,7 @@ interface PremiumTabBarProps extends BottomTabBarProps {
  * wobble, so it stretches across and settles. The + in the middle is a dark key
  * in the sunset ring, and turns into an x while what it opened is up.
  */
-export default function PremiumTabBar({ state, descriptors, navigation, insets, onAdd, addOpen }: PremiumTabBarProps) {
+export default function PremiumTabBar({ state, descriptors, emitter, navigateToTab, insets, onAdd, addOpen }: PremiumTabBarProps) {
   const C = useColors();
   const isDark = useIsDark();
   const [w, setW] = useState(0);
@@ -67,59 +68,64 @@ export default function PremiumTabBar({ state, descriptors, navigation, insets, 
   const inactive = isDark ? '#75849A' : C.tabInactive;
   return (
     <View
-      onLayout={e => setW(Math.round(e.nativeEvent.layout.width))}
       style={[
         styles.bar,
         {
           height: 49 + insets.bottom,
           paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
           backgroundColor: C.tabBar,
           borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : C.tabBarBorder,
         },
       ]}
     >
-      {w > 0 && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.well,
-            {
-              left: L,
-              right: R,
-              backgroundColor: isDark ? 'rgba(4,7,15,0.55)' : 'rgba(15,23,42,0.05)',
-              boxShadow: isDark
-                ? 'inset 0px 2px 5px rgba(0,0,0,0.6), inset 0px 0px 0px 0.5px rgba(0,0,0,0.45), 0px 1px 0px rgba(255,255,255,0.05)'
-                : 'inset 0px 2px 4px rgba(15,23,42,0.12), 0px 1px 0px rgba(255,255,255,0.9)',
-            },
-          ]}
-        >
-          {isDark && <View style={styles.dot} />}
-        </Animated.View>
-      )}
-      {state.routes.map((route, i) => {
-        if (route.name === ADD_ROUTE) {
-          return <AddKey key={route.key} onPress={onAdd} open={addOpen} />;
-        }
-        const { options } = descriptors[route.key];
-        const focused = index === i;
-        const color = focused ? C.tabActive : inactive;
-        const label = typeof options.title === 'string' ? options.title : route.name;
-        return (
-          <TabKey
-            key={route.key}
-            label={label}
-            focused={focused}
-            color={color}
-            icon={options.tabBarIcon?.({ focused, color, size: 24 })}
-            testID={`tab-${route.name}`}
-            onPress={() => {
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
-            }}
-            onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-          />
-        );
-      })}
+      {/* The keys keep to a phone's spread: on the open Duo they sit together in
+          the middle rather than strung out across it. */}
+      <View style={styles.keys} onLayout={e => setW(Math.round(e.nativeEvent.layout.width))}>
+        {w > 0 && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.well,
+              {
+                left: L,
+                right: R,
+                backgroundColor: isDark ? 'rgba(4,7,15,0.55)' : 'rgba(15,23,42,0.05)',
+                boxShadow: isDark
+                  ? 'inset 0px 2px 5px rgba(0,0,0,0.6), inset 0px 0px 0px 0.5px rgba(0,0,0,0.45), 0px 1px 0px rgba(255,255,255,0.05)'
+                  : 'inset 0px 2px 4px rgba(15,23,42,0.12), 0px 1px 0px rgba(255,255,255,0.9)',
+              },
+            ]}
+          >
+            {isDark && <View style={styles.dot} />}
+          </Animated.View>
+        )}
+        {state.routes.map((route, i) => {
+          if (route.name === ADD_ROUTE) {
+            return <AddKey key={route.key} onPress={onAdd} open={addOpen} />;
+          }
+          const { options } = descriptors[route.key];
+          const focused = index === i;
+          const color = focused ? C.tabActive : inactive;
+          const label = typeof options.title === 'string' ? options.title : route.name;
+          return (
+            <TabKey
+              key={route.key}
+              label={label}
+              focused={focused}
+              color={color}
+              icon={options.tabBarIcon?.({ focused, color, size: 24 })}
+              testID={`tab-${route.name}`}
+              onPress={() => {
+                const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+              }}
+              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+            />
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -230,9 +236,15 @@ function AddKey({ onPress, open }: { onPress: () => void; open: boolean }) {
 
 const styles = StyleSheet.create({
   bar: {
+    alignItems: 'center',
+    borderTopWidth: 0.5,
+  },
+  keys: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderTopWidth: 0.5,
+    width: '100%',
+    maxWidth: COLUMN_MAX,
   },
   well: {
     position: 'absolute',

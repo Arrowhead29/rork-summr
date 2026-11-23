@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Animated, Dimensions, Image, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { View, StyleSheet, ScrollView, Animated, Image, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -32,9 +33,7 @@ import Scope, { SCOPE_PAD } from '@/components/premium/Scope';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
 import { fadeTo, springTo } from '@/constants/motion';
-
-const { width: SCREEN_W } = Dimensions.get('window');
-const CHART_W = SCREEN_W - 48;
+import { EDGE, usePanes } from '@/components/premium/usePanes';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -194,6 +193,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     bottomSpacer: {
       height: 40,
     },
+    // One pane's room, or the one column's: its content 16pt in from either side.
+    pane: {
+      position: 'absolute' as const,
+      top: 0,
+      bottom: 0,
+    },
+    calendarPane: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+    },
     chartCenter: {
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
@@ -218,10 +227,14 @@ export default function DashboardScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const headerHeight = useHeaderOffset();
+  // One column on a phone; on the open Duo, two panes either side of the fold.
+  const { two, colW, leftX, rightX } = usePanes();
+  const chartW = colW - 16;
+  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
   // Back from another tab, what changes lands again: the tiles, their meters, the days and the chart.
   const back = useTabReturn('(dashboard)');
   // A tap on the Dashboard tab while it's showing: back to the top.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   useTabTop(scrollRef);
   // The net rolls up once the card has landed; tap it to roll it again.
   const [rollKey, setRollKey] = useState(0);
@@ -342,6 +355,40 @@ export default function DashboardScreen() {
     </Animated.View>
   );
 
+  const statsRow = (
+    <View style={styles.statsRow}>
+      <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} replayKey={back} />
+      <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} replayKey={back} />
+      <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} replayKey={back} />
+    </View>
+  );
+
+  const calendar = (
+    <Rise index={4} delay={60} replay={back}>
+      <ProfitCalendar
+        bets={bets}
+        trackingMode={settings.trackingMode}
+        unitSize={settings.unitSize}
+        replayKey={back}
+        width={colW}
+      />
+    </Rise>
+  );
+
+  const chart = (
+    <Rise index={5} delay={60} replay={back}>
+      <View style={styles.chartCard}>
+        <Text style={styles.chartTitle}>Profit Over Time</Text>
+        {/* The chart sits on an oscilloscope's screen, its trace glowing. */}
+        <Scope>
+          <View style={styles.chartCenter}>
+            <LineChart key={chartW} data={profitOverTime} width={isDark ? chartW - SCOPE_PAD * 2 : chartW} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} draw replayKey={back} />
+          </View>
+        </Scope>
+      </View>
+    </Rise>
+  );
+
   return (
     // The header's see-through: the glow starts at the very top, behind it,
     // and everything else starts below it.
@@ -351,7 +398,7 @@ export default function DashboardScreen() {
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
-          <View style={styles.scrollContent}>
+          <View style={[styles.scrollContent, paneAt(leftX)]}>
             {heroCard}
           </View>
           <View style={styles.emptyOverlay} pointerEvents="none">
@@ -377,46 +424,34 @@ export default function DashboardScreen() {
         </View>
       ) : (
         <View style={{ flex: 1 }}>
-          <View style={styles.heroDock}>{heroCard}</View>
-          <View style={{ flex: 1 }}>
-            <ScrollView
-              ref={scrollRef}
-              contentContainerStyle={styles.belowHero}
-              showsVerticalScrollIndicator={false}
-              onScroll={onScroll}
-              scrollEventThrottle={16}
-            >
-              <View style={styles.statsRow}>
-                <StatCard label="Win %" value={winRate} format={(v) => `${formatNumber(v, 1)}%`} staggerDelay={120} countFrom={0} meter={winSegments(winRate)} replayKey={back} />
-                <StatCard label="ROI" value={roi} format={(v) => `${formatNumber(v, 1)}%`} color={roi >= 0 ? Colors.win : Colors.loss} staggerDelay={170} countFrom={0} meter={roiSegments(roi)} replayKey={back} />
-                <StatCard label="Bets" value={totalCount} format={(v) => formatNumber(v)} staggerDelay={220} countFrom={0} meter={recordSegments(record.wins, record.losses)} replayKey={back} />
-              </View>
-
-              <Rise index={4} delay={60} replay={back}>
-                <ProfitCalendar
-                  bets={bets}
-                  trackingMode={settings.trackingMode}
-                  unitSize={settings.unitSize}
-                  replayKey={back}
-                />
-              </Rise>
-
-              <Rise index={5} delay={60} replay={back}>
-                <View style={styles.chartCard}>
-                  <Text style={styles.chartTitle}>Profit Over Time</Text>
-                  {/* The chart sits on an oscilloscope's screen, its trace glowing. */}
-                  <Scope>
-                    <View style={styles.chartCenter}>
-                      <LineChart data={profitOverTime} width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W} height={180} trackingMode={settings.trackingMode} unitSize={settings.unitSize} draw replayKey={back} />
-                    </View>
-                  </Scope>
-                </View>
-              </Rise>
-
-              <View style={styles.bottomSpacer} />
-            </ScrollView>
-            <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+          {/* The card, and under it what scrolls: on the open Duo, the left pane. */}
+          <View style={[styles.pane, paneAt(leftX)]}>
+            <View style={styles.heroDock}>{heroCard}</View>
+            <View style={{ flex: 1 }}>
+              <ScrollView
+                ref={scrollRef}
+                contentContainerStyle={styles.belowHero}
+                showsVerticalScrollIndicator={false}
+                onScroll={onScroll}
+                scrollEventThrottle={16}
+              >
+                {statsRow}
+                {two ? chart : calendar}
+                {two ? null : chart}
+                <View style={styles.bottomSpacer} />
+              </ScrollView>
+              <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+            </View>
           </View>
+          {/* On the open Duo the calendar has the right pane to itself. */}
+          {two && (
+            <View style={[styles.pane, paneAt(rightX)]}>
+              <ScrollView contentContainerStyle={styles.calendarPane} showsVerticalScrollIndicator={false}>
+                {calendar}
+                <View style={styles.bottomSpacer} />
+              </ScrollView>
+            </View>
+          )}
         </View>
       )}
     </View>

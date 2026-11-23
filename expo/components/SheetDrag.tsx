@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Modal, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { sheetFrame, usePanes } from '@/components/premium/usePanes';
 
 /** How far a sheet's pulled down before letting go closes it. */
 const CLOSE_DISTANCE = 110;
@@ -103,6 +104,8 @@ export function ModalSheet({ visible, onClose, overlayStyle, contentStyle, heade
   testID?: string;
 }) {
   const y = useRef(new Animated.Value(0)).current;
+  // A phone's full width; on the open Duo, over the right pane, as the sheet it came from.
+  const frame = sheetFrame(usePanes());
   // Each time it opens, it opens all the way.
   useEffect(() => { if (visible) y.setValue(0); }, [visible, y]);
   const drag = useSheetDrag(y, onClose, testID ? `${testID}-drag` : undefined);
@@ -112,7 +115,7 @@ export function ModalSheet({ visible, onClose, overlayStyle, contentStyle, heade
       {/* A Modal is outside the app's own gesture root, so it has one of its own. */}
       <GestureHandlerRootView style={styles.fill}>
         <Pressable style={overlayStyle} onPress={onClose}>
-          <AnimatedPressable style={[contentStyle, { transform: [{ translateY: y }] }]} onPress={() => {}} testID={testID}>
+          <AnimatedPressable style={[contentStyle, { marginLeft: frame.left, width: frame.width, transform: [{ translateY: y }] }]} onPress={() => {}} testID={testID}>
             <SheetGrab gesture={drag}>{header}</SheetGrab>
             {children}
           </AnimatedPressable>
@@ -124,5 +127,5 @@ export function ModalSheet({ visible, onClose, overlayStyle, contentStyle, heade
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  slide: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
+  slide: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
 });

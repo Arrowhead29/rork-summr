@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Pressable, StyleSheet, StyleProp, TextStyle, Keyboard, ScrollView } from 'react-native';
+import { View, Pressable, StyleSheet, StyleProp, TextStyle, Keyboard } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { Plus, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -25,7 +26,7 @@ interface NoteTagsProps {
    * Save: kept scrolled to the end while a note's typed, so the box and what's
    * offered under it stay above the keyboard.
    */
-  scrollRef?: React.RefObject<ScrollView | null>;
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
   /** The box pressed into the sheet, as Add Bet's fields are. */
   well?: boolean;
   testID?: string;

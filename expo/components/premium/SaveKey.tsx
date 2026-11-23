@@ -139,5 +139,5 @@ const styles = StyleSheet.create({
   key: { flex: 1 },
   face: { paddingHorizontal: 0 },
   label: { fontSize: 17, fontWeight: '700' },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });

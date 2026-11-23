@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, Pressable, Dimensions, FlatList, ScrollView, Animated, Easing } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Pressable, FlatList, ScrollView, Animated, Easing, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -41,6 +41,8 @@ interface Props {
   unitSize: number;
   /** Changed, the month's days pop in again (back from another tab). */
   replayKey?: number;
+  /** How wide the card is. Left out, the window's width less 16pt either side. */
+  width?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -52,12 +54,12 @@ interface Props {
 const INTENSITY_SHADING = true;
 const YEAR_VIEW = true;
 
-const { width: SCREEN_W } = Dimensions.get('window');
 // One page spans the whole card, matching the dashboard's chart carousel so the
-// two line up and snap identically.
-const PAGE_W = SCREEN_W - 32;
+// two line up and snap identically. The card's as wide as the screen gives it
+// (a phone, or a pane of the open Duo), so the sizes follow from its width.
 const PAGE_PAD = 18;
-const CELL_SIZE = Math.floor((SCREEN_W - 32 - 36 - 12) / 7);
+/** A day's square stops growing here; past it, the month sits in the middle of its page. */
+const CELL_MAX = 60;
 // Every month renders six week rows whether it needs them or not, so the card
 // never changes height as you swipe between a 5-row month and a 6-row one.
 const WEEK_ROWS = 6;
@@ -65,8 +67,20 @@ const WEEK_ROWS = 6;
 // Year view: twelve mini month grids, four across.
 const YEAR_COLS = 4;
 const YEAR_GAP = 8;
-const MINI_MONTH_W = Math.floor((PAGE_W - PAGE_PAD * 2 - YEAR_GAP * (YEAR_COLS - 1)) / YEAR_COLS);
-const MINI_CELL = Math.max(6, Math.floor((MINI_MONTH_W - 6) / 7));
+
+/** A page's sizes, from the card's width. */
+function pageSizes(pageW: number) {
+  const fit = Math.floor((pageW - PAGE_PAD * 2 - 12) / 7);
+  const cell = Math.min(CELL_MAX, fit);
+  const miniMonthW = Math.floor((pageW - PAGE_PAD * 2 - YEAR_GAP * (YEAR_COLS - 1)) / YEAR_COLS);
+  return {
+    cell,
+    // What a capped grid leaves over, half each side.
+    inset: Math.floor((fit - cell) * 7 / 2),
+    miniMonthW,
+    miniCell: Math.max(6, Math.floor((miniMonthW - 6) / 7)),
+  };
+}
 // Year pages drawn either side of the one showing; further off, an empty page
 // holds their place until it's swiped near.
 const YEAR_PAGES_AROUND = 2;
@@ -147,7 +161,8 @@ function intensitySuffix(magnitude: number, monthMax: number, isDark: boolean): 
   return Math.round(alpha * 255).toString(16).padStart(2, '0');
 }
 
-function makeStyles(C: ColorScheme, isDark: boolean) {
+function makeStyles(C: ColorScheme, isDark: boolean, PAGE_W: number) {
+  const { cell: CELL_SIZE, inset, miniMonthW: MINI_MONTH_W, miniCell: MINI_CELL } = pageSizes(PAGE_W);
   return StyleSheet.create({
     container: {
       backgroundColor: C.card,
@@ -257,7 +272,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     monthPage: {
       width: PAGE_W,
-      paddingHorizontal: PAGE_PAD,
+      paddingHorizontal: PAGE_PAD + inset,
       paddingBottom: 4,
     },
     dayHeaderRow: {
@@ -681,13 +696,15 @@ const YearPage = React.memo(function YearPage({
 
 // ---------------------------------------------------------------------------
 
-export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey = 0 }: Props) {
+export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey = 0, width }: Props) {
   const Colors = useColors();
   const isDark = useIsDark();
-  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const win = useWindowDimensions();
+  const PAGE_W = Math.max(1, Math.round(width ?? win.width - 32));
+  const styles = useMemo(() => makeStyles(Colors, isDark, PAGE_W), [Colors, isDark, PAGE_W]);
   const { requestAddBet } = useApp();
   const monthListRef = useRef<FlatList<number> | null>(null);
-  const yearScrollRef = useRef<ScrollView | null>(null);
+  const yearScrollRef = useRef<ScrollViewInstance | null>(null);
 
   const today = new Date();
   const todayId = monthId(today.getFullYear(), today.getMonth());
@@ -807,7 +824,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey
     const target = monthId(years[i], monthOf(activeId));
     setActiveId(months.includes(target) ? target : monthId(years[i], 0));
     yearScrollRef.current?.scrollTo({ x: PAGE_W * i, animated: true });
-  }, [years, months, activeId]);
+  }, [years, months, activeId, PAGE_W]);
 
   const handleMonthMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / PAGE_W);
@@ -816,7 +833,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey
       setActiveId(id);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-  }, [months, activeId]);
+  }, [months, activeId, PAGE_W]);
 
   const handleYearMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / PAGE_W);
@@ -826,7 +843,7 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey
       setActiveId(months.includes(target) ? target : monthId(y, 0));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-  }, [years, activeYear, activeId, months]);
+  }, [years, activeYear, activeId, months, PAGE_W]);
 
   // Stats for whatever period the header is describing.
   const periodStats = useMemo(() => {
@@ -916,7 +933,18 @@ export default function ProfitCalendar({ bets, trackingMode, unitSize, replayKey
     length: PAGE_W,
     offset: PAGE_W * i,
     index: i,
-  }), []);
+  }), [PAGE_W]);
+
+  // The card's width changed (the Duo folded or opened, the phone turned): back
+  // to the page that was showing, at its new place.
+  const shownW = useRef(PAGE_W);
+  useEffect(() => {
+    if (shownW.current === PAGE_W) return;
+    shownW.current = PAGE_W;
+    monthListRef.current?.scrollToOffset({ offset: PAGE_W * index, animated: false });
+    yearScrollRef.current?.scrollTo({ x: PAGE_W * yearIndex, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [PAGE_W]);
 
   const isYear = YEAR_VIEW && viewMode === 'year';
   const net = periodStats.net;

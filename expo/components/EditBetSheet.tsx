@@ -2,11 +2,13 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { springTo } from '@/constants/motion';
 import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
 import { View, StyleSheet, ScrollView, Pressable, Platform, KeyboardAvoidingView, Modal, FlatList, Animated, useWindowDimensions } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sheetFrame, usePanes } from '@/components/premium/usePanes';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ColorScheme, Shadows, DarkShadows } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -101,7 +103,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       flex: 1,
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: 'rgba(0,0,0,0.6)',
     },
     backdropPress: {
@@ -439,6 +441,8 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
+  // A phone's full width; on the open Duo, over the right pane.
+  const frame = sheetFrame(usePanes());
   const { height: screenHeight } = useWindowDimensions();
 
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
@@ -471,10 +475,10 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const [activeModal, setActiveModal] = useState<PickerMode>(null);
-  const monthScrollRef = useRef<ScrollView>(null);
-  const sheetScrollRef = useRef<ScrollView>(null);
-  const dayScrollRef = useRef<ScrollView>(null);
-  const yearScrollRef = useRef<ScrollView>(null);
+  const monthScrollRef = useRef<ScrollViewInstance>(null);
+  const sheetScrollRef = useRef<ScrollViewInstance>(null);
+  const dayScrollRef = useRef<ScrollViewInstance>(null);
+  const yearScrollRef = useRef<ScrollViewInstance>(null);
   const prevDayCountRef = useRef(0);
   // Where each wheel starts when the picker opens: on the date already set.
   const [wheelStart, setWheelStart] = useState({ month: 0, day: 0, year: 0 });
@@ -836,7 +840,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
         <SheetSlide y={slideAnim} testID="edit-bet-slide">
           <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-            <View style={[styles.sheetContainer, { paddingBottom: insets.bottom }]} testID="edit-bet-sheet">
+            <View style={[styles.sheetContainer, { paddingBottom: insets.bottom, marginLeft: frame.left, width: frame.width }]} testID="edit-bet-sheet">
               <SheetGrab gesture={sheetDrag}>
                 <View style={styles.handleBar} />
                 <View style={styles.sheetHeader}>

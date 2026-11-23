@@ -4,11 +4,11 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
-  useWindowDimensions,
   Image,
   Pressable,
   GestureResponderEvent,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,6 +36,7 @@ import KeyFace from '@/components/premium/KeyFace';
 import SwellPanel from '@/components/premium/SwellPanel';
 import { usePremium } from '@/components/premium/tokens';
 import { useTabTop } from '@/components/premium/useTabReturn';
+import { EDGE, usePanes } from '@/components/premium/usePanes';
 
 /** The Filters key's height, and the panel's top row once it's grown out of it. */
 const TOGGLE_H = 31;
@@ -369,6 +370,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     rows: {
       gap: 12,
     },
+    // A pane's room, or the one column's.
+    pane: {
+      position: 'absolute' as const,
+      top: 0,
+      bottom: 0,
+    },
+    // Level with the active promos beside it, under their toolbar.
+    savedPane: {
+      paddingTop: 16,
+    },
     // Room for Sort's keys, always, as on Bets: while Sort's off the rows are
     // that much wider (rowsWide) and the keys sit past the list's clipped edge.
     rowsWide: {
@@ -565,12 +576,14 @@ export default function PromosScreen() {
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const premium = usePremium();
   const headerHeight = useHeaderOffset();
+  // One column on a phone; on the open Duo, two panes either side of the fold.
+  const { two, colW, leftX, rightX } = usePanes();
+  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
   // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
   const [rowW, setRowW] = useState(0);
-  const screenW = useWindowDimensions().width;
   const [pillW, setPillW] = useState(104);
   // A tap on the Promos tab while it's showing: back to the top.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   // A shade along the list's top edge once it's scrolled under the pinned toolbar, as on Bets.
   const edge = useRef(new Animated.Value(0)).current;
   const edgeOn = useRef(false);
@@ -880,7 +893,7 @@ export default function PromosScreen() {
         open={filtersExpanded}
         onClose={() => setFiltersExpanded(false)}
         // The row's measured width, or until it's measured, the screen less its margins (which is what it is).
-        width={rowW || screenW - 32}
+        width={rowW || colW}
         closedWidth={pillW}
         closedHeight={TOGGLE_H}
         testID="promo-filters-panel"
@@ -906,6 +919,38 @@ export default function PromosScreen() {
       </SwellPanel>
     </View>
   );
+
+  // One promo's row, at its place in the list (the active ones, then the saved).
+  const promoRow = (item: Promo, index: number) => {
+    const isSaved = isSavedPromo(item);
+    return (
+      <PromoRow
+        key={item.id}
+        promo={item}
+        index={index}
+        isSaved={isSaved}
+        // The saved promos come after the active ones, so the
+        // first of them is the one that carries the divider.
+        showSavedHeader={isSaved && index === activePromos.length}
+        savedCount={savedPromos.length}
+        isFirst={index === 0}
+        isLast={index === activePromos.length - 1}
+        isNew={newPromoId === item.id}
+        staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
+        sorting={reorderMode}
+        onPress={handleEditPromo}
+        onLongPress={handlePromoLongPress}
+        onMove={movePromo}
+        onSwipe={handlePromoSwipe}
+        swipeRight={isSaved ? swipeUnsave : swipeSave}
+        swipeLeft={swipeClear}
+        glide={isSaved ? undefined : glideOf(item.id)}
+        lifted={!!lifted[item.id]}
+        onBox={onRowBox}
+        styles={styles}
+      />
+    );
+  };
 
   return (
     // The header's see-through, as on the other tabs: the glow starts at the
@@ -945,66 +990,52 @@ export default function PromosScreen() {
           </View>
         ) : (
           <>
-          {/* Filters and sort stay at the top; the promos scroll under them. */}
-          <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
-            {listHeader}
-          </View>
-          <View style={styles.scrollWell}>
-          <ScrollView
-            ref={scrollRef}
-            contentContainerStyle={styles.listContent}
-            onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
-            onScroll={e => showEdge(e.nativeEvent.contentOffset.y)}
-            scrollEventThrottle={16}
-            showsVerticalScrollIndicator={false}
-          >
-            {listData.length === 0 ? (
-              <View style={styles.filteredEmptyState}>
-                <Tag size={36} color={Colors.textMuted} />
-                <Text style={styles.filteredEmptyTitle}>No promos match</Text>
-                <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
-              </View>
-            ) : (
-              <ListMotionContext.Provider value={motion}>
-                {/* Not sorted: the array is already newest-first (a new promo goes
-                    on the front), and leaving it alone is what lets the moves stick. */}
-                <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
-                  {listData.map((item, index) => {
-                    const isSaved = isSavedPromo(item);
-                    return (
-                      <PromoRow
-                        key={item.id}
-                        promo={item}
-                        index={index}
-                        isSaved={isSaved}
-                        // The saved promos come after the active ones, so the
-                        // first of them is the one that carries the divider.
-                        showSavedHeader={isSaved && index === activePromos.length}
-                        savedCount={savedPromos.length}
-                        isFirst={index === 0}
-                        isLast={index === activePromos.length - 1}
-                        isNew={newPromoId === item.id}
-                        staggerDelay={newPromoId === item.id ? 0 : Math.min(index * 50, 350)}
-                        sorting={reorderMode}
-                        onPress={handleEditPromo}
-                        onLongPress={handlePromoLongPress}
-                        onMove={movePromo}
-                        onSwipe={handlePromoSwipe}
-                        swipeRight={isSaved ? swipeUnsave : swipeSave}
-                        swipeLeft={swipeClear}
-                        glide={isSaved ? undefined : glideOf(item.id)}
-                        lifted={!!lifted[item.id]}
-                        onBox={onRowBox}
-                        styles={styles}
-                      />
-                    );
-                  })}
+          {/* Filters and sort stay at the top; the promos scroll under them. In
+              one column the saved promos follow the active ones. On the open Duo
+              the active ones have the left pane and the saved ones the right. */}
+          <View style={[styles.pane, paneAt(leftX)]}>
+            <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
+              {listHeader}
+            </View>
+            <View style={styles.scrollWell}>
+            <ScrollView
+              ref={scrollRef}
+              contentContainerStyle={styles.listContent}
+              onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
+              onScroll={e => showEdge(e.nativeEvent.contentOffset.y)}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+            >
+              {listData.length === 0 ? (
+                <View style={styles.filteredEmptyState}>
+                  <Tag size={36} color={Colors.textMuted} />
+                  <Text style={styles.filteredEmptyTitle}>No promos match</Text>
+                  <Text style={styles.filteredEmptySubtitle}>Try adjusting your filters</Text>
                 </View>
-              </ListMotionContext.Provider>
-            )}
-          </ScrollView>
-          <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+              ) : (
+                <ListMotionContext.Provider value={motion}>
+                  {/* Not sorted: the array is already newest-first (a new promo goes
+                      on the front), and leaving it alone is what lets the moves stick. */}
+                  <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
+                    {(two ? activePromos : listData).map(promoRow)}
+                  </View>
+                </ListMotionContext.Provider>
+              )}
+            </ScrollView>
+            <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+            </View>
           </View>
+          {two && (
+            <View style={[styles.pane, paneAt(rightX)]}>
+              <ScrollView contentContainerStyle={[styles.listContent, styles.savedPane]} showsVerticalScrollIndicator={false}>
+                <ListMotionContext.Provider value={motion}>
+                  <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
+                    {savedPromos.map((item, i) => promoRow(item, activePromos.length + i))}
+                  </View>
+                </ListMotionContext.Provider>
+              </ScrollView>
+            </View>
+          )}
           </>
         )}
       </SafeAreaView>

@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2, X, Pencil, Copy, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sheetFrame, usePanes } from '@/components/premium/usePanes';
 import { ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
@@ -35,7 +36,7 @@ function makeStyles(C: ColorScheme) {
       flex: 1,
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: 'rgba(0,0,0,0.6)',
     },
     backdropPress: {
@@ -43,8 +44,6 @@ function makeStyles(C: ColorScheme) {
     },
     sheetContainer: {
       position: 'absolute',
-      left: 0,
-      right: 0,
       bottom: 0,
       maxHeight: '90%',
       backgroundColor: C.background,
@@ -202,6 +201,8 @@ export default function BetDetailScreen() {
 
   const [editSheetBetId, setEditSheetBetId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  // A phone's full width; on the open Duo, over the right pane.
+  const frame = sheetFrame(usePanes());
   const { height: screenHeight } = useWindowDimensions();
 
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
@@ -290,7 +291,7 @@ export default function BetDetailScreen() {
         <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
           <Pressable style={styles.backdropPress} onPress={handleClose} />
         </Animated.View>
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
+        <Animated.View style={[styles.sheetContainer, frame, { transform: [{ translateY: slideAnim }], paddingBottom: insets.bottom }]}>
           <SheetGrab gesture={sheetDrag}>
             <View style={styles.handleBar} />
             <View style={styles.emptyState}>
@@ -359,6 +360,7 @@ export default function BetDetailScreen() {
       <Animated.View
         style={[
           styles.sheetContainer,
+          frame,
           {
             paddingBottom: insets.bottom,
             transformOrigin: 'top',

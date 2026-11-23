@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -196,7 +197,7 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       ...(isDark ? { boxShadow: 'inset 0px 1px 2px rgba(0,0,0,0.7)' } : null),
     },
     dotLit: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: 4,
       backgroundColor: C.gradientTeal,
       ...(isDark ? { boxShadow: '0px 0px 6px rgba(0,229,214,0.75)' } : null),
@@ -373,7 +374,7 @@ export default function RaftersScreen() {
   });
   const startAt = useRef(index).current;
   const at = useRef(index);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(new Animated.Value(startAt * step)).current;
   // And if the bets weren't read in yet when it opened, it goes to that slip once they are.
   const sought = useRef<string | null>(params.id ?? null);

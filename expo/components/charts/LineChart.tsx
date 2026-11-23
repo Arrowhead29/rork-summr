@@ -491,7 +491,7 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
         </Svg>
 
         <View
-          style={[StyleSheet.absoluteFillObject, styles.touchOverlay]}
+          style={[StyleSheet.absoluteFill, styles.touchOverlay]}
           {...panResponder.panHandlers}
         />
 

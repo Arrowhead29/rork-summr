@@ -145,7 +145,7 @@ export default React.memo(function SwipeActions({
 
 const styles = StyleSheet.create({
   behind: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 22,

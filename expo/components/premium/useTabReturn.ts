@@ -1,5 +1,5 @@
 import { RefObject, useContext, useEffect, useState } from 'react';
-import { NavigationContext, NavigationProp, ParamListBase } from '@react-navigation/native';
+import { NavigationContext, NavigationProp, ParamListBase } from 'expo-router/react-navigation';
 
 /**
  * Counts the times a tab's screen comes back from another tab, so what it

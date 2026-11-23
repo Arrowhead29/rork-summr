@@ -11,6 +11,7 @@ import {
   Easing,
   Image,
 } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
@@ -511,12 +512,12 @@ function makeStyles(C: ColorScheme) {
     },
     // Lifted, the slip casts a deeper shadow.
     liftShadow: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: 16,
       boxShadow: '0px 18px 22px rgba(0,0,0,0.45)',
     },
     flash: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: 16,
       backgroundColor: '#FFFFFF',
     },
@@ -639,7 +640,7 @@ export default function ShareBetsSheet({ visible, onClose, bets, trackingMode, u
   const ink = useRingInk();
   const Colors = useColors();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
-  const captureViewRef = useRef<View>(null);
+  const captureViewRef = useRef<ViewInstance>(null);
   const [exporting, setExporting] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(initialPrivacyMode);
   const single = bets.length === 1;

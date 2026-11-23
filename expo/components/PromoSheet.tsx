@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sheetFrame, usePanes } from '@/components/premium/usePanes';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { X, ChevronDown, Check, DollarSign, Trash2, Copy } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -52,7 +53,7 @@ function makeStyles(C: ColorScheme, _isDark: boolean) {
       flex: 1,
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: 'rgba(0,0,0,0.6)',
     },
     keyboardAvoidingContainer: {
@@ -289,6 +290,8 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
+  // A phone's full width; on the open Duo, over the right pane.
+  const frame = sheetFrame(usePanes());
   const { height: screenHeight } = useWindowDimensions();
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -428,7 +431,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
 
         <SheetSlide y={slideAnim} testID="promo-sheet-slide">
           <KeyboardAvoidingView style={styles.keyboardAvoidingContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">
-            <View style={[styles.sheetContainer, { paddingBottom: insets.bottom }]} testID="promo-sheet">
+            <View style={[styles.sheetContainer, { paddingBottom: insets.bottom, marginLeft: frame.left, width: frame.width }]} testID="promo-sheet">
               <SheetGrab gesture={sheetDrag}>
                 <View style={styles.handleBar} />
 

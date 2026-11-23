@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { View, StyleSheet, Pressable, Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
+import { View, StyleSheet, Pressable, Animated, KeyboardAvoidingView, Platform, ScrollView, Image, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, DollarSign, Hash, Import, Lock, Sparkles } from 'lucide-react-native';
@@ -10,6 +10,7 @@ import { useApp } from '@/providers/AppProvider';
 import { TrackingMode, DEFAULT_SETTINGS } from '@/types/bet';
 import { LEAGUES, SPORTSBOOKS, BUILT_IN_SPORTS, builtInLeaguesForSport } from '@/constants/sports';
 import RingKey, { ringKeyFace, useRingInk } from '@/components/premium/RingKey';
+import { COLUMN_MAX } from '@/components/premium/usePanes';
 
 const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = BUILT_IN_SPORTS
   .map(sport => ({ sport, leagues: builtInLeaguesForSport(sport) }))
@@ -21,7 +22,8 @@ const LEAGUES_BY_SPORT: { sport: string; leagues: string[] }[] = BUILT_IN_SPORTS
 const BUILT_IN_LEAGUE_SET = new Set(LEAGUES.filter(l => l !== 'Other') as string[]);
 const BUILT_IN_BOOK_SET = new Set(SPORTSBOOKS.filter(s => s !== 'Other') as string[]);
 
-const { width: SCREEN_W } = Dimensions.get('window');
+/** As wide as the steps get: a phone's width, and on the open Duo the same in the middle. */
+const STEPS_MAX = COLUMN_MAX + 48;
 
 /** The steps, in order. Unit size is only asked when tracking in units. */
 const STEP = {
@@ -53,12 +55,14 @@ const IMPORT_POINTS = [
   },
 ] as const;
 
-function makeStyles(C: ColorScheme, isDark: boolean) {
+function makeStyles(C: ColorScheme, isDark: boolean, windowW: number) {
+  // Laid out for a screen this wide, in the middle of the window.
+  const SCREEN_W = Math.min(windowW, STEPS_MAX);
   return StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: C.background,
-      paddingHorizontal: 24,
+      paddingHorizontal: 24 + (windowW - SCREEN_W) / 2,
       paddingTop: 80,
       paddingBottom: 50,
     },
@@ -335,7 +339,8 @@ export default function OnboardingScreen() {
   const { updateSettings, settings, isLoading } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
-  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  const { width: windowW } = useWindowDimensions();
+  const styles = useMemo(() => makeStyles(Colors, isDark, windowW), [Colors, isDark, windowW]);
 
   useEffect(() => {
     if (!isLoading && settings.onboardingComplete && !bypass) {

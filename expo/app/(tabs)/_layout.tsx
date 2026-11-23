@@ -9,11 +9,10 @@ import AddBetSheet from '@/components/AddBetSheet';
 import PromoSheet from '@/components/PromoSheet';
 import { maybeDailyBackup } from '@/utils/backups';
 import PremiumTabBar from '@/components/premium/PremiumTabBar';
-import * as QuickActions from 'expo-quick-actions';
-import { useQuickActionCallback } from 'expo-quick-actions/hooks';
+import * as QuickActions from '@/modules/quick-actions';
 
 /** Pressing and holding the app's icon on the home screen: straight to a new bet, or to reading one off a slip. */
-const QUICK_ACTIONS: QuickActions.Action[] = [
+const QUICK_ACTIONS: QuickActions.QuickAction[] = [
   { id: 'add-bet', title: 'Add Bet', icon: 'symbol:plus.circle' },
   { id: 'scan-slip', title: 'Scan Slip', subtitle: 'From a screenshot', icon: 'symbol:doc.text.viewfinder' },
 ];
@@ -41,11 +40,11 @@ function TabLayoutInner() {
   }, []);
   const askRef = useRef(requestAddBet);
   askRef.current = requestAddBet;
-  const onQuickAction = useCallback((action: QuickActions.Action) => {
+  const onQuickAction = useCallback((action: QuickActions.QuickAction) => {
     if (action.id === 'add-bet') askRef.current({});
     else if (action.id === 'scan-slip') askRef.current({ scan: true });
   }, []);
-  useQuickActionCallback(onQuickAction);
+  QuickActions.useQuickActionCallback(onQuickAction);
 
   const handleCloseAddBet = () => {
     setShowAddBet(false);

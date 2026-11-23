@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, useLayoutEffect, useContext } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, Animated, Easing, Image, Platform, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import type { ScrollViewInstance, ViewInstance } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -25,6 +26,7 @@ import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackgrou
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePremium } from '@/components/premium/tokens';
+import { EDGE, usePanes } from '@/components/premium/usePanes';
 import { fadeTo, motionReduced, springTo } from '@/constants/motion';
 import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
 import UndoToast from '@/components/UndoToast';
@@ -73,8 +75,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     // The card stays put above the list, which scrolls under its edge.
     cardDock: {
       position: 'absolute' as const,
-      left: 0,
-      right: 0,
       paddingHorizontal: 16,
       paddingTop: 16,
       zIndex: 2,
@@ -82,8 +82,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     },
     listArea: {
       position: 'absolute' as const,
-      left: 0,
-      right: 0,
       bottom: 0,
     },
     edgeShadow: {
@@ -289,8 +287,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     shareBar: {
       position: 'absolute' as const,
       bottom: 0,
-      left: 0,
-      right: 0,
       paddingHorizontal: 16,
       paddingBottom: 32,
       paddingTop: 12,
@@ -741,13 +737,17 @@ export default function BetsScreen() {
   const groupedBetsRef = useRef<DateGroup[]>([]);
   const reorderGroupRef = useRef<(dk: string, nb: Bet[]) => void>(() => {});
   const bounceAnim = useRef(new Animated.Value(0)).current;
-  const containerViewRef = useRef<View | null>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const containerViewRef = useRef<ViewInstance | null>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   // A tap on Bets while it's showing: back to the top.
   useTabTop(scrollViewRef);
   const premium = usePremium();
   const ink = useRingInk();
   const headerHeight = useHeaderOffset();
+  // One column on a phone. On the open Duo, two panes either side of the fold:
+  // the list on the left, the card on the right, so the list needn't make room for it.
+  const { two, colW, leftX, rightX } = usePanes();
+  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
 
   // A slip moved with Sort lifts and glides past its neighbour; the others make way.
   const { glideOf, lifted, start: glideRows } = useGlides('spring');
@@ -1488,7 +1488,7 @@ export default function BetsScreen() {
 
       {bets.length === 0 ? (
         <View style={{ flex: 1, paddingTop: headerHeight }}>
-          <View style={styles.noDataTopSection}>
+          <View style={[styles.noDataTopSection, { marginLeft: leftX - EDGE, width: colW + EDGE * 2 }]}>
             {privacyMode && <View style={styles.privacyToggleRow}>{toolbarPrivacyToggle}</View>}
             {profitCard}
           </View>
@@ -1520,7 +1520,8 @@ export default function BetsScreen() {
           <Animated.View
             style={[
               styles.listArea,
-              { top: headerHeight + 16, opacity: cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: listShift }] },
+              paneAt(leftX),
+              { top: headerHeight + 16, opacity: two || cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: two ? 0 : listShift }] },
             ]}
           >
           {/* Filters, the eye, share, sort and search stay at the top; the list scrolls
@@ -1735,7 +1736,7 @@ export default function BetsScreen() {
           <View style={styles.scrollWell}>
             <ScrollView
               ref={scrollViewRef}
-              contentContainerStyle={[styles.listContent, { paddingBottom: 40 + (privacyMode ? 0 : cardH) }]}
+              contentContainerStyle={[styles.listContent, { paddingBottom: 40 + (privacyMode || two ? 0 : cardH) }]}
               onLayout={e => { listW.current = e.nativeEvent.layout.width - 32; }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
@@ -1897,7 +1898,7 @@ export default function BetsScreen() {
               edge. Hiding amounts carries it up and fades it rather than taking
               it out, so nothing has to be laid out again as it goes. */}
           <Animated.View
-            style={[styles.cardDock, { top: headerHeight }, cardLook]}
+            style={[styles.cardDock, paneAt(two ? rightX : leftX), { top: headerHeight }, cardLook]}
             pointerEvents={privacyMode ? 'none' : 'box-none'}
             accessibilityElementsHidden={privacyMode}
             importantForAccessibility={privacyMode ? 'no-hide-descendants' : 'auto'}
@@ -1917,7 +1918,7 @@ export default function BetsScreen() {
           )}
 
           {selectMode && selectedBetIds.size > 0 && (
-            <View style={styles.shareBar}>
+            <View style={[styles.shareBar, paneAt(leftX)]}>
               {/* The big action: the dark key in the sunset ring, as Share as Image is. */}
               <RingKey
                 style={styles.shareBarRing}
