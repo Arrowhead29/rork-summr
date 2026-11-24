@@ -27,6 +27,8 @@ import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePremium } from '@/components/premium/tokens';
 import { EDGE, usePanes } from '@/components/premium/usePanes';
+import StatGrid from '@/components/premium/StatGrid';
+import { recordText, streakText, summarize } from '@/utils/summary';
 import { fadeTo, motionReduced, springTo } from '@/constants/motion';
 import SettleSwipe, { RESULT_LOOKS, resultColor, SwipeResult } from '@/components/SettleSwipe';
 import UndoToast from '@/components/UndoToast';
@@ -83,6 +85,29 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     listArea: {
       position: 'absolute' as const,
       bottom: 0,
+    },
+    // On the open Duo the card has the left pane to itself, down to the tab bar.
+    cardDockTall: {
+      bottom: 0,
+      paddingTop: 0,
+      paddingHorizontal: 0,
+    },
+    cardPaneTall: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 24,
+    },
+    profitTall: {
+      paddingTop: 16,
+      paddingBottom: 18,
+    },
+    heroMore: {
+      marginTop: 18,
+    },
+    heroMoreDivider: {
+      height: 1,
+      backgroundColor: C.border,
+      marginBottom: 14,
     },
     edgeShadow: {
       position: 'absolute' as const,
@@ -745,7 +770,8 @@ export default function BetsScreen() {
   const ink = useRingInk();
   const headerHeight = useHeaderOffset();
   // One column on a phone. On the open Duo, two panes either side of the fold:
-  // the list on the left, the card on the right, so the list needn't make room for it.
+  // the card on the left, grown tall, and the list on the right, so the list
+  // needn't make room for it.
   const { two, colW, leftX, rightX } = usePanes();
   const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
 
@@ -1436,11 +1462,33 @@ export default function BetsScreen() {
     </PopIn>
   );
 
+  // On the open Duo the card grows down its pane: more about the same bets.
+  const summary = useMemo(() => summarize(filteredBets), [filteredBets]);
+  const signed = (v: number) => (v > 0 ? Colors.win : v < 0 ? Colors.loss : Colors.textMuted);
+  const more = two ? (
+    <View style={styles.heroMore}>
+      <View style={styles.heroMoreDivider} />
+      <StatGrid
+        items={[
+          { label: 'Record', value: recordText(summary, n => formatNumber(n)), testID: 'bets-summary-record' },
+          { label: 'Win %', value: `${formatNumber(summary.winRate, 1)}%` },
+          { label: 'ROI', value: `${formatNumber(summary.roi, 1)}%`, color: signed(summary.roi) },
+          { label: 'Wagered', value: formatAmountAbs(summary.wagered) },
+          { label: 'Avg Wager', value: formatAmountAbs(summary.avgWager) },
+          { label: 'Open Bets', value: formatNumber(summary.open) },
+          { label: 'Biggest Win', value: formatAmount(summary.biggestWin), color: signed(summary.biggestWin) },
+          { label: 'Biggest Loss', value: formatAmount(summary.biggestLoss), color: signed(summary.biggestLoss) },
+          { label: 'Streak', value: streakText(summary.streak), color: summary.streak ? (summary.streak.kind === 'W' ? Colors.win : Colors.loss) : Colors.textMuted },
+        ]}
+      />
+    </View>
+  ) : null;
+
   // Privacy mode removes the card outright rather than blanking it, so nothing
   // on screen advertises that totals are being withheld.
   const profitCardBody = (
     <View style={styles.profitCardWrap}>
-      <LinearGradient colors={[Colors.cardLight, Colors.card]} style={styles.profitGradient}>
+      <LinearGradient colors={[Colors.cardLight, Colors.card]} style={[styles.profitGradient, two && styles.profitTall]}>
         <Text style={styles.heroLabel} numberOfLines={1} testID="bets-summary-scope">{scopeLabel}</Text>
         <View style={styles.heroMetricsRow}>
           <View style={styles.heroMetricItem}>
@@ -1473,6 +1521,7 @@ export default function BetsScreen() {
             />
           </View>
         </View>
+        {more}
       </LinearGradient>
       {!privacyMode && cardPrivacyToggle}
     </View>
@@ -1520,7 +1569,7 @@ export default function BetsScreen() {
           <Animated.View
             style={[
               styles.listArea,
-              paneAt(leftX),
+              paneAt(two ? rightX : leftX),
               { top: headerHeight + 16, opacity: two || cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: two ? 0 : listShift }] },
             ]}
           >
@@ -1898,12 +1947,18 @@ export default function BetsScreen() {
               edge. Hiding amounts carries it up and fades it rather than taking
               it out, so nothing has to be laid out again as it goes. */}
           <Animated.View
-            style={[styles.cardDock, paneAt(two ? rightX : leftX), { top: headerHeight }, cardLook]}
+            style={[styles.cardDock, paneAt(leftX), { top: headerHeight }, two && styles.cardDockTall, cardLook]}
             pointerEvents={privacyMode ? 'none' : 'box-none'}
             accessibilityElementsHidden={privacyMode}
             importantForAccessibility={privacyMode ? 'no-hide-descendants' : 'auto'}
           >
-            <View onLayout={e => measureCard(e.nativeEvent.layout.height)}>{profitCardBody}</View>
+            {two ? (
+              <ScrollView contentContainerStyle={styles.cardPaneTall} showsVerticalScrollIndicator={false}>
+                <View onLayout={e => measureCard(e.nativeEvent.layout.height)}>{profitCardBody}</View>
+              </ScrollView>
+            ) : (
+              <View onLayout={e => measureCard(e.nativeEvent.layout.height)}>{profitCardBody}</View>
+            )}
           </Animated.View>
 
           {lastSwiped && swiped && !selectMode && (
@@ -1918,7 +1973,7 @@ export default function BetsScreen() {
           )}
 
           {selectMode && selectedBetIds.size > 0 && (
-            <View style={[styles.shareBar, paneAt(leftX)]}>
+            <View style={[styles.shareBar, paneAt(rightX)]}>
               {/* The big action: the dark key in the sunset ring, as Share as Image is. */}
               <RingKey
                 style={styles.shareBarRing}

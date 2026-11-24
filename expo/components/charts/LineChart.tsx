@@ -99,6 +99,8 @@ const RANGE_ROW_H = 30;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+/** How far the ping at the line's end grows. */
+const PING_R = 16;
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -162,6 +164,13 @@ function makeStyles(C: ColorScheme) {
       fontSize: 10,
       fontWeight: '600' as const,
     },
+    ping: {
+      position: 'absolute' as const,
+      width: PING_R * 2,
+      height: PING_R * 2,
+      borderRadius: PING_R,
+      borderWidth: 1.5,
+    },
   });
 }
 
@@ -173,10 +182,14 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
   const ping = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!draw || LOOPS_OFF || motionReduced()) return;
+    // On the native driver: it runs for as long as the chart's up (on a tab
+    // out of sight too), and driven from JavaScript it sent the chart's SVG
+    // a change every frame, forever, which on React Native 0.88 kept the main
+    // thread busy enough for iOS to stop the app.
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(ping, { toValue: 1, duration: 1400, easing: Easing.bezier(0.2, 0.6, 0.3, 1), useNativeDriver: false }),
+      Animated.timing(ping, { toValue: 1, duration: 1400, easing: Easing.bezier(0.2, 0.6, 0.3, 1), useNativeDriver: true }),
       Animated.delay(1400),
-      Animated.timing(ping, { toValue: 0, duration: 0, useNativeDriver: false }),
+      Animated.timing(ping, { toValue: 0, duration: 0, useNativeDriver: true }),
     ]));
     const t = setTimeout(() => loop.start(), 2400);
     return () => { clearTimeout(t); loop.stop(); };
@@ -458,17 +471,6 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             </>
           ) : (
             <>
-              {draw && (
-                <AnimatedCircle
-                  cx={lastPoint.x}
-                  cy={lastPoint.y}
-                  r={ping.interpolate({ inputRange: [0, 1], outputRange: [4, 16] })}
-                  fill="none"
-                  stroke={isPositive ? Colors.win : Colors.loss}
-                  strokeWidth={1.5}
-                  opacity={ping.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.7, 0] })}
-                />
-              )}
               <AnimatedCircle
                 cx={lastPoint.x}
                 cy={lastPoint.y}
@@ -489,6 +491,24 @@ export default React.memo(function LineChart({ data, width, height, trackingMode
             </>
           )}
         </Svg>
+
+        {/* The ping at the line's end: a ring over the chart rather than in it,
+            so it grows and fades on the native driver. */}
+        {draw && !selPoint && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.ping,
+              {
+                left: lastPoint.x - PING_R,
+                top: lastPoint.y - PING_R,
+                borderColor: isPositive ? Colors.win : Colors.loss,
+                opacity: ping.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.7, 0] }),
+                transform: [{ scale: ping.interpolate({ inputRange: [0, 1], outputRange: [4 / PING_R, 1] }) }],
+              },
+            ]}
+          />
+        )}
 
         <View
           style={[StyleSheet.absoluteFill, styles.touchOverlay]}

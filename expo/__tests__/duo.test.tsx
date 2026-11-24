@@ -118,7 +118,7 @@ afterEach(() => {
   mockWindowW = PHONE;
 });
 
-test('Dashboard on the open Duo: the card on the left, the calendar on the right', async () => {
+test('Dashboard on the open Duo: the card, grown tall, on the left; the calendar and chart on the right', async () => {
   mockWindowW = DUO_OPEN;
   await seed([bet('a', {})]);
   const Dashboard = require('@/app/(tabs)/(dashboard)/index').default as React.ComponentType;
@@ -126,6 +126,7 @@ test('Dashboard on the open Duo: the card on the left, the calendar on the right
   await waitFor(() => expect(screen.getByTestId('cal-month-carousel')).toBeTruthy());
   expect(leftOf(screen.getByTestId('dashboard-net') as never)).toBeLessThan(DUO_OPEN / 2);
   expect(leftOf(screen.getByTestId('cal-month-carousel') as never)).toBeGreaterThan(DUO_OPEN / 2);
+  expect(screen.getByTestId('dashboard-record')).toHaveTextContent(/1-0/);
   await act(async () => { await new Promise(r => setTimeout(r, 300)); });
   view.unmount();
 });
@@ -140,15 +141,44 @@ test('Dashboard on a phone: one column, the calendar under the card', async () =
   view.unmount();
 });
 
-test('Promos on the open Duo: the active ones on the left, the saved ones on the right', async () => {
+test('Promos on the open Duo: the filters on the left, every promo on the right', async () => {
   mockWindowW = DUO_OPEN;
   await seed([], [promo('live'), promo('kept', { saved: true })]);
   const Promos = require('@/app/(tabs)/promos/index').default as React.ComponentType;
   const view = render(<Providers><Promos /></Providers>);
   await waitFor(() => expect(screen.getByTestId('promo-card-live')).toBeTruthy());
-  expect(leftOf(screen.getByTestId('promo-card-live') as never)).toBeLessThan(DUO_OPEN / 2);
+  expect(leftOf(screen.getByTestId('promo-filter-card') as never)).toBeLessThan(DUO_OPEN / 2);
+  expect(leftOf(screen.getByTestId('promo-card-live') as never)).toBeGreaterThan(DUO_OPEN / 2);
   expect(leftOf(screen.getByTestId('promo-card-kept') as never)).toBeGreaterThan(DUO_OPEN / 2);
-  expect(leftOf(screen.getByTestId('promo-saved-header') as never)).toBeGreaterThan(DUO_OPEN / 2);
+  // The filters are out for good, so there's no key for them in the toolbar.
+  expect(screen.queryByTestId('promo-filters-toggle')).toBeNull();
+  await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+  view.unmount();
+});
+
+test('Promos on a phone: the Filters key, as before', async () => {
+  await seed([], [promo('live')]);
+  const Promos = require('@/app/(tabs)/promos/index').default as React.ComponentType;
+  const view = render(<Providers><Promos /></Providers>);
+  await waitFor(() => expect(screen.getByTestId('promo-card-live')).toBeTruthy());
+  expect(screen.getByTestId('promo-filters-toggle')).toBeTruthy();
+  expect(screen.queryByTestId('promo-filter-card')).toBeNull();
+  await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+  view.unmount();
+});
+
+test('Bets on the open Duo: the card, grown tall, on the left; the slips on the right', async () => {
+  mockWindowW = DUO_OPEN;
+  // Dated today: Bets opens on today's.
+  const now = new Date().toISOString();
+  await seed([bet('a', { date: now }), bet('b', { status: 'loss', profit: -10, date: now })]);
+  const Bets = require('@/app/(tabs)/bets/index').default as React.ComponentType;
+  const view = render(<Providers><Bets /></Providers>);
+  await waitFor(() => expect(screen.getByTestId('bet-card-a')).toBeTruthy());
+  expect(leftOf(screen.getByTestId('bets-summary-net') as never)).toBeLessThan(DUO_OPEN / 2);
+  expect(leftOf(screen.getByTestId('bet-card-a') as never)).toBeGreaterThan(DUO_OPEN / 2);
+  // The taller card's extra figures: a win and a loss make a 1-1 record.
+  expect(screen.getByTestId('bets-summary-record')).toHaveTextContent(/1-1/);
   await act(async () => { await new Promise(r => setTimeout(r, 300)); });
   view.unmount();
 });
@@ -172,6 +202,9 @@ test('Stats on the open Duo: the summary on the left, the breakdowns on the righ
     return found;
   };
   const left = pane(screen.getByTestId('stats-net') as never);
+  // The filters, out for good, sit under the net in the left pane.
+  expect(pane(screen.getByTestId('stats-filter-card') as never)).toBe(left);
+  expect(screen.queryByTestId('stats-filters-toggle')).toBeNull();
   const right = pane(screen.getAllByTestId(/^stats-dimension-/)[0] as never);
   expect(left).toBeTruthy();
   expect(right).toBeTruthy();

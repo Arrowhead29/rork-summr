@@ -18,20 +18,20 @@ interface UndoToastProps {
  * "Marked Won · Chiefs Moneyline   Undo", faded in over the bottom of the
  * screen after a swipe. The screen takes it down after a few seconds; key it
  * by when the swipe happened so each one fades in fresh. It sits under the
- * list it's about: the column, or on the open Duo the left pane.
+ * list it's about: the column, or on the open Duo the right pane.
  */
 export default function UndoToast({ icon, text, onUndo, testID, undoTestID }: UndoToastProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
-  const { leftX, colW } = usePanes();
+  const { rightX, colW } = usePanes();
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
   }, [fade]);
 
   return (
-    <Animated.View style={[styles.wrap, { left: leftX, width: colW, opacity: fade }]} pointerEvents="box-none">
+    <Animated.View style={[styles.wrap, { left: rightX, width: colW, opacity: fade }]} pointerEvents="box-none">
       <View style={styles.toast} testID={testID}>
         {icon}
         <Text style={styles.text} numberOfLines={1}>{text}</Text>

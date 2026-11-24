@@ -55,6 +55,7 @@ import { WellInput } from '@/components/premium/Well';
 import { usePremium } from '@/components/premium/tokens';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePanes } from '@/components/premium/usePanes';
+import FilterCard from '@/components/premium/FilterCard';
 import { fadeTo } from '@/constants/motion';
 
 const BAR_CHART_H = 230;
@@ -105,9 +106,16 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingBottom: 40,
     },
     // Scrolled, the page's top edge casts a soft shadow under the header.
-    // The left pane on the open Duo: over the right one, so the filter panel lies over both.
+    // The left pane on the open Duo.
     statsPane: {
       zIndex: 2,
+    },
+    // In the filter card there's room for the chips to wrap rather than scroll.
+    filterWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingVertical: 3,
+      gap: 6,
     },
     edgeShadow: {
       position: 'absolute' as const,
@@ -457,6 +465,8 @@ export default function StatsScreen() {
 
   const [dimensionKey, setDimensionKey] = useState<DimensionKey>('league');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  // Opened on the open Duo, the filters are a card that's always out: no panel to leave open.
+  useEffect(() => { if (two) setFiltersExpanded(false); }, [two]);
   const [dateFilter, setDateFilter] = useState<DateRange>('all');
   const [leagueFilter, setLeagueFilter] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<string | null>(null);
@@ -782,13 +792,15 @@ export default function StatsScreen() {
     options: string[],
     selected: string | null,
     set: (v: string | null) => void,
-    testPrefix: string
+    testPrefix: string,
+    wrap = false,
   ) => {
     if (options.length < 2) return null;
+    const Row = wrap ? View : ScrollView;
     return (
       <>
         <Text style={styles.filterGroupLabel}>{label}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        <Row {...rowProps(wrap)}>
           <Pressable
             style={[styles.filterChip, selected === null && styles.filterChipActive]}
             onPress={() => tap(() => set(null))}
@@ -806,7 +818,57 @@ export default function StatsScreen() {
               <Text style={[styles.filterText, selected === opt && styles.filterTextActive]}>{opt}</Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </Row>
+      </>
+    );
+  };
+
+  // What the filter panel holds: in the panel that swells from the Filters key,
+  // or on the open Duo in a card that stays open, its chips wrapping.
+  const rowProps = (wrap: boolean) => (wrap
+    ? { style: styles.filterWrap }
+    : { horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.filterRow });
+  const filterBody = (wrap: boolean) => {
+    const Row = wrap ? View : ScrollView;
+    return (
+      <>
+        <Text style={styles.filterGroupLabel}>When</Text>
+        <Row {...rowProps(wrap)}>
+          {DATE_FILTERS.map(f => (
+            <Pressable
+              key={f.value}
+              style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
+              onPress={() => tap(() => setDateFilter(f.value))}
+              testID={`stats-date-${f.value}`}
+            >
+              <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>{f.label}</Text>
+            </Pressable>
+          ))}
+        </Row>
+        {chipRow('League', leagueOptions, leagueFilter, setLeagueFilter, 'stats-league', wrap)}
+        {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport', wrap)}
+        {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book', wrap)}
+        {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds', wrap)}
+        {chipRow('Wager', stakeOptions, stakeFilter, setStakeFilter, 'stats-stake', wrap)}
+        <Text style={styles.filterGroupLabel}>Note</Text>
+        <View style={styles.noteField}>
+          <WellInput
+            radius={10}
+            style={styles.noteInput}
+            value={noteQuery}
+            onChangeText={setNoteQuery}
+            placeholder="Note contains…"
+            placeholderTextColor={Colors.placeholder}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            testID="stats-note-input"
+          />
+          <View pointerEvents="none" style={styles.noteIcon}>
+            <Search size={14} color={Colors.textMuted} />
+          </View>
+        </View>
       </>
     );
   };
@@ -919,45 +981,7 @@ export default function StatsScreen() {
             </Pressable>
           )}
         >
-          <View style={styles.filtersPanelBody}>
-            <Text style={styles.filterGroupLabel}>When</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {DATE_FILTERS.map(f => (
-                <Pressable
-                  key={f.value}
-                  style={[styles.filterChip, dateFilter === f.value && styles.filterChipActive]}
-                  onPress={() => tap(() => setDateFilter(f.value))}
-                  testID={`stats-date-${f.value}`}
-                >
-                  <Text style={[styles.filterText, dateFilter === f.value && styles.filterTextActive]}>{f.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            {chipRow('League', leagueOptions, leagueFilter, setLeagueFilter, 'stats-league')}
-            {chipRow('Sport', sportOptions, sportFilter, setSportFilter, 'stats-sport')}
-            {chipRow('Sportsbook', bookOptions, bookFilter, setBookFilter, 'stats-book')}
-            {chipRow('Odds', oddsOptions, oddsFilter, setOddsFilter, 'stats-odds')}
-            {chipRow('Wager', stakeOptions, stakeFilter, setStakeFilter, 'stats-stake')}
-            <Text style={styles.filterGroupLabel}>Note</Text>
-            <View style={styles.noteField}>
-              <WellInput
-                radius={10}
-                style={styles.noteInput}
-                value={noteQuery}
-                onChangeText={setNoteQuery}
-                placeholder="Note contains…"
-                placeholderTextColor={Colors.placeholder}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-                clearButtonMode="while-editing"
-                testID="stats-note-input"
-              />
-              <View pointerEvents="none" style={styles.noteIcon}>
-                <Search size={14} color={Colors.textMuted} />
-              </View>
-            </View>
-          </View>
+          <View style={styles.filtersPanelBody}>{filterBody(false)}</View>
         </SwellPanel>
       </View>
 
@@ -1110,29 +1134,30 @@ export default function StatsScreen() {
       </View>
     </Rise>
   );
-  const trendPart = (
+  const linePart = (
+    <Rise index={2} delay={40} replay={back}>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Profit Over Time</Text>
+        {/* On an oscilloscope's screen, as on the Dashboard: the trace draws itself in, glowing. */}
+        <Scope>
+          <View style={styles.chartCenter}>
+            <LineChart
+              key={`line-${activeFilterCount}-${filteredBets.length}`}
+              data={profitOverTime}
+              width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W}
+              height={180}
+              trackingMode={settings.trackingMode}
+              unitSize={settings.unitSize}
+              draw
+              replayKey={back}
+            />
+          </View>
+        </Scope>
+      </View>
+    </Rise>
+  );
+  const highlightsPart = (
     <>
-      <Rise index={2} delay={40} replay={back}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Profit Over Time</Text>
-          {/* On an oscilloscope's screen, as on the Dashboard: the trace draws itself in, glowing. */}
-          <Scope>
-            <View style={styles.chartCenter}>
-              <LineChart
-                key={`line-${activeFilterCount}-${filteredBets.length}`}
-                data={profitOverTime}
-                width={isDark ? CHART_W - SCOPE_PAD * 2 : CHART_W}
-                height={180}
-                trackingMode={settings.trackingMode}
-                unitSize={settings.unitSize}
-                draw
-                replayKey={back}
-              />
-            </View>
-          </Scope>
-        </View>
-      </Rise>
-
       {standouts.length > 0 && (
         <Rise index={3} delay={40} replay={back}>
           <View style={[styles.card, styles.rowsCard]}>
@@ -1188,6 +1213,12 @@ export default function StatsScreen() {
           </View>
         </Rise>
       )}
+    </>
+  );
+  const trendPart = (
+    <>
+      {linePart}
+      {highlightsPart}
     </>
   );
   const breakdownPart = (
@@ -1256,12 +1287,17 @@ export default function StatsScreen() {
       >
         {two ? (
           <>
+            {/* The numbers on the left (what it came to, what's picked, the
+                standouts); the charts on the right. */}
             <View style={[styles.statsPane, { width: colW }]}>
-              {toolbarPart}
               {heroPart}
-              {filteredBets.length === 0 ? noMatchPart : trendPart}
+              <FilterCard active={activeFilterCount} onClear={clearAll} testID="stats-filter-card">
+                {filterBody(true)}
+              </FilterCard>
+              {filteredBets.length === 0 ? noMatchPart : highlightsPart}
             </View>
             <View style={{ width: colW }}>
+              {filteredBets.length === 0 ? null : linePart}
               {ringPart}
               {filteredBets.length === 0 ? null : breakdownPart}
             </View>

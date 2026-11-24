@@ -34,6 +34,8 @@ import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
 import { fadeTo, springTo } from '@/constants/motion';
 import { EDGE, usePanes } from '@/components/premium/usePanes';
+import StatGrid from '@/components/premium/StatGrid';
+import { netIn, recordText, streakText, summarize } from '@/utils/summary';
 
 function makeStyles(C: ColorScheme, isDark: boolean) {
   return StyleSheet.create({
@@ -203,6 +205,23 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       paddingHorizontal: 16,
       paddingTop: 16,
     },
+    // The left pane on the open Duo: the card grows to fill what the tiles under it leave.
+    tallPane: {
+      flexGrow: 1,
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 24,
+    },
+    fill: {
+      flexGrow: 1,
+    },
+    heroTall: {
+      flexGrow: 1,
+      justifyContent: 'space-between' as const,
+    },
+    heroMore: {
+      marginTop: 4,
+    },
     chartCenter: {
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
@@ -295,12 +314,38 @@ export default function DashboardScreen() {
 
   const profitColor = totalProfit > 0 ? Colors.win : totalProfit < 0 ? Colors.loss : Colors.textMuted;
 
+  // On the open Duo the card has the left pane, and grows to fill it with more of the story.
+  const tall = two && bets.length > 0;
+  const summary = useMemo(() => summarize(bets), [bets]);
+  const signed = (v: number) => (v > 0 ? Colors.win : v < 0 ? Colors.loss : Colors.textMuted);
+  const weekNet = useMemo(() => netIn(bets, 'week'), [bets]);
+  const monthNet = useMemo(() => netIn(bets, 'month'), [bets]);
+  const yearNet = useMemo(() => netIn(bets, 'year'), [bets]);
+  const more = tall ? (
+    <View style={styles.heroMore}>
+      <View style={styles.divider} />
+      <StatGrid
+        items={[
+          { label: 'Prev Week', value: fmt(weekNet), color: signed(weekNet), testID: 'dashboard-week' },
+          { label: 'Prev Month', value: fmt(monthNet), color: signed(monthNet) },
+          { label: 'Prev Year', value: fmt(yearNet), color: signed(yearNet) },
+          { label: 'Record', value: recordText(summary, n => formatNumber(n)), testID: 'dashboard-record' },
+          { label: 'Wagered', value: fmt(summary.wagered, false) },
+          { label: 'Avg Wager', value: fmt(summary.avgWager, false) },
+          { label: 'Biggest Win', value: fmt(summary.biggestWin), color: signed(summary.biggestWin) },
+          { label: 'Biggest Loss', value: fmt(summary.biggestLoss), color: signed(summary.biggestLoss) },
+          { label: 'Streak', value: streakText(summary.streak), color: summary.streak ? (summary.streak.kind === 'W' ? Colors.win : Colors.loss) : Colors.textMuted },
+        ]}
+      />
+    </View>
+  ) : null;
+
   const heroCard = (
-    <Animated.View style={{ opacity: heroOpacity, transform: [{ translateY: heroTranslateY }, { scale: heroScale }] }}>
-      <View style={styles.heroCard}>
+    <Animated.View style={[{ opacity: heroOpacity, transform: [{ translateY: heroTranslateY }, { scale: heroScale }] }, tall && styles.fill]}>
+      <View style={[styles.heroCard, tall && styles.fill]}>
       <LinearGradient
         colors={[Colors.cardLight, Colors.card]}
-        style={styles.heroGradient}
+        style={[styles.heroGradient, tall && styles.heroTall]}
       >
         <Text style={styles.heroSectionLabel}>All-Time Net</Text>
         <Odometer
@@ -350,6 +395,7 @@ export default function DashboardScreen() {
             />
           </View>
         </View>
+        {more}
       </LinearGradient>
       </View>
     </Animated.View>
@@ -423,36 +469,51 @@ export default function DashboardScreen() {
           </View>
         </View>
       ) : (
-        <View style={{ flex: 1 }}>
-          {/* The card, and under it what scrolls: on the open Duo, the left pane. */}
-          <View style={[styles.pane, paneAt(leftX)]}>
-            <View style={styles.heroDock}>{heroCard}</View>
-            <View style={{ flex: 1 }}>
+        two ? (
+          // On the open Duo: the card, grown tall, on the left; the calendar and
+          // the chart under it on the right.
+          <View style={{ flex: 1 }}>
+            <View style={[styles.pane, paneAt(leftX)]}>
               <ScrollView
                 ref={scrollRef}
-                contentContainerStyle={styles.belowHero}
+                contentContainerStyle={styles.tallPane}
                 showsVerticalScrollIndicator={false}
-                onScroll={onScroll}
-                scrollEventThrottle={16}
               >
+                {heroCard}
                 {statsRow}
-                {two ? chart : calendar}
-                {two ? null : chart}
-                <View style={styles.bottomSpacer} />
               </ScrollView>
-              <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
             </View>
-          </View>
-          {/* On the open Duo the calendar has the right pane to itself. */}
-          {two && (
             <View style={[styles.pane, paneAt(rightX)]}>
               <ScrollView contentContainerStyle={styles.calendarPane} showsVerticalScrollIndicator={false}>
                 {calendar}
+                {chart}
                 <View style={styles.bottomSpacer} />
               </ScrollView>
             </View>
-          )}
-        </View>
+          </View>
+        ) : (
+          <View style={{ flex: 1 }}>
+            {/* The card stays put; what's under it scrolls. */}
+            <View style={[styles.pane, paneAt(leftX)]}>
+              <View style={styles.heroDock}>{heroCard}</View>
+              <View style={{ flex: 1 }}>
+                <ScrollView
+                  ref={scrollRef}
+                  contentContainerStyle={styles.belowHero}
+                  showsVerticalScrollIndicator={false}
+                  onScroll={onScroll}
+                  scrollEventThrottle={16}
+                >
+                  {statsRow}
+                  {calendar}
+                  {chart}
+                  <View style={styles.bottomSpacer} />
+                </ScrollView>
+                <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
+              </View>
+            </View>
+          </View>
+        )
       )}
     </View>
   );

@@ -23,6 +23,7 @@ const queryClient = new QueryClient();
 
 function RootLayoutNav() {
   const Colors = useColors();
+  const isDark = useIsDark();
   // The phone's Larger Text setting, as far as the app follows it. When it
   // changes, React Native (0.81) redraws text at the new size but keeps each
   // piece's old measurements until something else changes it, so text clips.
@@ -36,6 +37,10 @@ function RootLayoutNav() {
       screenOptions={{
         headerBackTitle: "Back",
         ...HEADER_TYPE,
+        // The header's glass in the app's own light or dark. Left alone, it took the
+        // navigator's theme, which is always light, so on a dark app the glass behind
+        // the gear went pale.
+        headerUserInterfaceStyle: isDark ? 'dark' : 'light',
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,

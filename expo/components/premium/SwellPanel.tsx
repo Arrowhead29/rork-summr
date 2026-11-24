@@ -125,8 +125,9 @@ export default function SwellPanel({ open, onClose, width, closedWidth, closedHe
   );
 }
 
-const FACE = ['#212844', '#181D33'] as const;
-const FACE_LIGHT = ['#FFFFFF', '#F4F6FA'] as const;
+/** The panel's face, dark and light: shared with the filter card that stays open on the Duo. */
+export const FACE = ['#212844', '#181D33'] as const;
+export const FACE_LIGHT = ['#FFFFFF', '#F4F6FA'] as const;
 const DROP = '0px 1px 0px rgba(0,0,0,0.6), 0px 18px 40px rgba(0,0,0,0.55)';
 const DROP_LIGHT = '0px 1px 0px rgba(15,23,42,0.08), 0px 14px 30px rgba(15,23,42,0.18)';
 

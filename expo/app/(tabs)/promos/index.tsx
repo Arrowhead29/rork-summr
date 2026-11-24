@@ -37,6 +37,7 @@ import SwellPanel from '@/components/premium/SwellPanel';
 import { usePremium } from '@/components/premium/tokens';
 import { useTabTop } from '@/components/premium/useTabReturn';
 import { EDGE, usePanes } from '@/components/premium/usePanes';
+import FilterCard from '@/components/premium/FilterCard';
 
 /** The Filters key's height, and the panel's top row once it's grown out of it. */
 const TOGGLE_H = 31;
@@ -376,9 +377,18 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       top: 0,
       bottom: 0,
     },
-    // Level with the active promos beside it, under their toolbar.
-    savedPane: {
+    // The filter card's pane on the open Duo, level with the toolbar beside it.
+    filterPane: {
+      paddingHorizontal: 16,
       paddingTop: 16,
+      paddingBottom: 24,
+    },
+    // In the filter card there's room for the chips to wrap rather than scroll.
+    filterWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingVertical: 3,
+      gap: 6,
     },
     // Room for Sort's keys, always, as on Bets: while Sort's off the rows are
     // that much wider (rowsWide) and the keys sit past the list's clipped edge.
@@ -579,6 +589,8 @@ export default function PromosScreen() {
   // One column on a phone; on the open Duo, two panes either side of the fold.
   const { two, colW, leftX, rightX } = usePanes();
   const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
+  // Opened on the open Duo, the filters are a card that's always out: no panel to leave open.
+  useEffect(() => { if (two) setFiltersExpanded(false); }, [two]);
   // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
   const [rowW, setRowW] = useState(0);
   const [pillW, setPillW] = useState(104);
@@ -806,6 +818,13 @@ export default function PromosScreen() {
     setReorderMode(prev => !prev);
   }, [saveMoves]);
 
+  // The filter card's Clear all, on the open Duo.
+  const clearFilters = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSportsbookFilter('all');
+    setSportFilter('all');
+    setLeagueFilter('all');
+  }, []);
   const pickFilter = useCallback((set: (v: string) => void, value: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     set(value);
@@ -817,12 +836,17 @@ export default function PromosScreen() {
     value: string,
     set: (v: string) => void,
     testID: string,
+    wrap = false,
   ) => {
     if (options.length === 0) return null;
+    const Row = wrap ? View : ScrollView;
+    const rowProps = wrap
+      ? { style: styles.filterWrap }
+      : { horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.filterRow };
     return (
       <View>
         <Text style={styles.filterGroupLabel}>{label}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        <Row {...rowProps}>
           <Pressable
             style={[styles.filterChip, value === 'all' && styles.filterChipActive]}
             onPress={() => pickFilter(set, 'all')}
@@ -839,7 +863,7 @@ export default function PromosScreen() {
               <Text style={[styles.filterText, value === o && styles.filterTextActive]}>{o}</Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </Row>
       </View>
     );
   };
@@ -854,27 +878,31 @@ export default function PromosScreen() {
       style={[styles.toolbarRow, filtersExpanded && styles.toolbarRowOver]}
       onLayout={e => setRowW(Math.round(e.nativeEvent.layout.width))}
     >
-      {/* A raised key, as on Bets and Stats, that swells into the filter panel. */}
-      <Pressy
-        wide
-        style={[styles.filtersToggle, { boxShadow: premium.raisedDrop }]}
-        onLayout={e => setPillW(Math.round(e.nativeEvent.layout.width))}
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          setFiltersExpanded(e => !e);
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: filtersExpanded }}
-        testID="promo-filters-toggle"
-      >
-        <KeyFace radius={10} />
-        {/* In a view of its own, so it's drawn over the key's face everywhere. */}
-        <View style={styles.filtersFace}>
-          <SlidersHorizontal size={14} color={filterTint} />
-          <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
-          <ChevronDown size={14} color={filterTint} />
-        </View>
-      </Pressy>
+      {!two && (
+        <>
+          {/* A raised key, as on Bets and Stats, that swells into the filter panel. */}
+          <Pressy
+            wide
+            style={[styles.filtersToggle, { boxShadow: premium.raisedDrop }]}
+            onLayout={e => setPillW(Math.round(e.nativeEvent.layout.width))}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setFiltersExpanded(e => !e);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: filtersExpanded }}
+            testID="promo-filters-toggle"
+          >
+            <KeyFace radius={10} />
+            {/* In a view of its own, so it's drawn over the key's face everywhere. */}
+            <View style={styles.filtersFace}>
+              <SlidersHorizontal size={14} color={filterTint} />
+              <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+              <ChevronDown size={14} color={filterTint} />
+            </View>
+          </Pressy>
+        </>
+      )}
 
       <View style={{ flex: 1 }} />
 
@@ -888,35 +916,39 @@ export default function PromosScreen() {
         <ArrowUpDown size={16} color={reorderMode ? Colors.gradientTeal : Colors.textSecondary} />
       </Key>
 
-      {/* The panel lies over the promos below; a tap anywhere else folds it back. */}
-      <SwellPanel
-        open={filtersExpanded}
-        onClose={() => setFiltersExpanded(false)}
-        // The row's measured width, or until it's measured, the screen less its margins (which is what it is).
-        width={rowW || colW}
-        closedWidth={pillW}
-        closedHeight={TOGGLE_H}
-        testID="promo-filters-panel"
-        header={(
-          <Pressable
-            style={styles.filtersHeader}
-            onPress={() => setFiltersExpanded(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Close filters"
-            testID="promo-filters-close"
+      {!two && (
+        <>
+          {/* The panel lies over the promos below; a tap anywhere else folds it back. */}
+          <SwellPanel
+            open={filtersExpanded}
+            onClose={() => setFiltersExpanded(false)}
+            // The row's measured width, or until it's measured, the screen less its margins (which is what it is).
+            width={rowW || colW}
+            closedWidth={pillW}
+            closedHeight={TOGGLE_H}
+            testID="promo-filters-panel"
+            header={(
+              <Pressable
+                style={styles.filtersHeader}
+                onPress={() => setFiltersExpanded(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close filters"
+                testID="promo-filters-close"
+              >
+                <SlidersHorizontal size={14} color={filterTint} />
+                <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
+                <ChevronUp size={14} color={filterTint} />
+              </Pressable>
+            )}
           >
-            <SlidersHorizontal size={14} color={filterTint} />
-            <Text style={[styles.filtersToggleText, activeFilterCount > 0 && styles.filtersToggleTextActive]}>{filtersLabel}</Text>
-            <ChevronUp size={14} color={filterTint} />
-          </Pressable>
-        )}
-      >
-        <View style={styles.filtersPanelBody}>
-          {renderFilterRow('Sportsbook', availableSportsbooks, sportsbookFilter, setSportsbookFilter, 'promo-filter-book')}
-          {renderFilterRow('Sport', availableSports, sportFilter, setSportFilter, 'promo-filter-sport')}
-          {renderFilterRow('League', availableLeagues, leagueFilter, setLeagueFilter, 'promo-filter-league')}
-        </View>
-      </SwellPanel>
+            <View style={styles.filtersPanelBody}>
+              {renderFilterRow('Sportsbook', availableSportsbooks, sportsbookFilter, setSportsbookFilter, 'promo-filter-book')}
+              {renderFilterRow('Sport', availableSports, sportFilter, setSportFilter, 'promo-filter-sport')}
+              {renderFilterRow('League', availableLeagues, leagueFilter, setLeagueFilter, 'promo-filter-league')}
+            </View>
+          </SwellPanel>
+        </>
+      )}
     </View>
   );
 
@@ -990,10 +1022,21 @@ export default function PromosScreen() {
           </View>
         ) : (
           <>
-          {/* Filters and sort stay at the top; the promos scroll under them. In
-              one column the saved promos follow the active ones. On the open Duo
-              the active ones have the left pane and the saved ones the right. */}
-          <View style={[styles.pane, paneAt(leftX)]}>
+          {/* Filters and sort stay at the top; the promos scroll under them. On
+              the open Duo the filters are a card of their own in the left pane,
+              and the promos have the right. */}
+          {two && (
+            <View style={[styles.pane, paneAt(leftX)]}>
+              <ScrollView contentContainerStyle={styles.filterPane} showsVerticalScrollIndicator={false}>
+                <FilterCard active={activeFilterCount} onClear={clearFilters} testID="promo-filter-card">
+                  {renderFilterRow('Sportsbook', availableSportsbooks, sportsbookFilter, setSportsbookFilter, 'promo-filter-book', true)}
+                  {renderFilterRow('Sport', availableSports, sportFilter, setSportFilter, 'promo-filter-sport', true)}
+                  {renderFilterRow('League', availableLeagues, leagueFilter, setLeagueFilter, 'promo-filter-league', true)}
+                </FilterCard>
+              </ScrollView>
+            </View>
+          )}
+          <View style={[styles.pane, paneAt(two ? rightX : leftX)]}>
             <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
               {listHeader}
             </View>
@@ -1017,7 +1060,7 @@ export default function PromosScreen() {
                   {/* Not sorted: the array is already newest-first (a new promo goes
                       on the front), and leaving it alone is what lets the moves stick. */}
                   <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
-                    {(two ? activePromos : listData).map(promoRow)}
+                    {listData.map(promoRow)}
                   </View>
                 </ListMotionContext.Provider>
               )}
@@ -1025,17 +1068,6 @@ export default function PromosScreen() {
             <Animated.View pointerEvents="none" style={[styles.edgeShadow, { opacity: edge }]} />
             </View>
           </View>
-          {two && (
-            <View style={[styles.pane, paneAt(rightX)]}>
-              <ScrollView contentContainerStyle={[styles.listContent, styles.savedPane]} showsVerticalScrollIndicator={false}>
-                <ListMotionContext.Provider value={motion}>
-                  <View style={[styles.rows, !reorderMode && styles.rowsWide]}>
-                    {savedPromos.map((item, i) => promoRow(item, activePromos.length + i))}
-                  </View>
-                </ListMotionContext.Provider>
-              </ScrollView>
-            </View>
-          )}
           </>
         )}
       </SafeAreaView>
