@@ -29,7 +29,9 @@ import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { RingToggle } from '@/components/FreeStake';
 import Key from '@/components/premium/Key';
 import { WellButton, WellInput } from '@/components/premium/Well';
+import type { ScrollViewInstance } from 'react-native';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
+import useRevealFocused from '@/components/premium/useRevealFocused';
 
 /** The raised keys in the header, as on a bet's detail. */
 const CAP = { width: 36, radius: 10 } as const;
@@ -384,6 +386,9 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
     if (visible) setAsked(false);
   }, [visible]);
   const keyboardUp = useKeyboardUp();
+  // What's being typed stays in sight, on a short screen too (the Duo folded).
+  const formScrollRef = useRef<ScrollViewInstance>(null);
+  const { scrollProps, reveal } = useRevealFocused(formScrollRef);
   const needBook = useCallback(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setAsked(true);
@@ -481,6 +486,8 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
               </SheetGrab>
 
               <ScrollView
+                ref={formScrollRef}
+                {...scrollProps}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
@@ -527,7 +534,7 @@ export default function PromoSheet({ visible, editingPromo, onClose, onDelete }:
                   </View>
                 </View>
 
-                <WellInput wellStyle={styles.fieldGap} style={[styles.input, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" testID="promo-details" />
+                <WellInput wellStyle={styles.fieldGap} style={[styles.input, styles.detailsInput]} value={details} onChangeText={setDetails} placeholder="Details" placeholderTextColor={Colors.placeholder} multiline numberOfLines={3} textAlignVertical="top" onFocus={() => requestAnimationFrame(reveal)} onContentSizeChange={reveal} testID="promo-details" />
               </ScrollView>
 
               <View style={[styles.saveDock, keyboardUp && styles.dockAway]}>

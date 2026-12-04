@@ -58,12 +58,23 @@ test('deleting a bet asks first: Cancel keeps it, Delete closes the sheet and th
   expect(await ids()).toEqual(['b1', 'b2', 'b3']);
   expect(mockBack).not.toHaveBeenCalled();
 
-  // Delete: the sheet slides away, then the bet goes, once.
+  // Delete: the sheet slides away, then the bet goes, once. Checked by what
+  // had happened when the bets were saved without it, rather than by reading
+  // them back in time, which a busy machine can be too slow for.
+  let closedBeforeSave: boolean | null = null;
+  // The storage mock's own setItem, kept to put back and to pass each save on to.
+  const save = AsyncStorage.setItem as jest.Mock;
+  const setItem = save.getMockImplementation()!;
+  save.mockImplementation((key: string, value: string) => {
+    if (key === '@summr_bets' && closedBeforeSave === null) closedBeforeSave = mockBack.mock.calls.length > 0;
+    return setItem(key, value);
+  });
   await press('delete-bet');
   await act(async () => { buttons[1].onPress?.(); });
-  expect(await ids()).toEqual(['b1', 'b2', 'b3']);
   await waitFor(async () => expect(await ids()).toEqual(['b1', 'b3']));
+  expect(closedBeforeSave).toBe(true);
   expect(mockBack).toHaveBeenCalledTimes(1);
+  save.mockImplementation(setItem);
   expect(screen.queryByTestId('delete-undo-bar')).toBeNull();
 
   alert.mockRestore();

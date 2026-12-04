@@ -28,6 +28,7 @@ import { Well, WellButton, WellInput } from '@/components/premium/Well';
 import { usePremium } from '@/components/premium/tokens';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
+import useRevealFocused from '@/components/premium/useRevealFocused';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -633,6 +634,8 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     setEmptyLeg(null);
   }, [visible]);
   const keyboardUp = useKeyboardUp();
+  // What's being typed stays in sight, on a short screen too (the Duo folded).
+  const { scrollProps: revealProps } = useRevealFocused(sheetScrollRef);
   const saveLeg = useCallback((id: string) => {
     const leg = legs.find(l => l.id === id);
     if (!leg?.team.trim() && !leg?.betType.trim()) {
@@ -853,6 +856,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
 
               <ScrollView
                 ref={sheetScrollRef}
+                {...revealProps}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"

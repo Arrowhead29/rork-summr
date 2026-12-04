@@ -42,6 +42,7 @@ import SmoothHeight from '@/components/premium/SmoothHeight';
 import { Well, WellButton, WellInput } from '@/components/premium/Well';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
+import useRevealFocused from '@/components/premium/useRevealFocused';
 import { EnterSpring, RowShell } from '@/components/premium/RowMotion';
 import { Box, flipOffsets, GlideView, useGlides } from '@/components/premium/glide';
 import { usePremium } from '@/components/premium/tokens';
@@ -854,6 +855,8 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
   }), [sports.length, legs, stake, toWinInput]);
   const marked = (field: MissingField) => asked && lacking.includes(field);
   const keyboardUp = useKeyboardUp();
+  // What's being typed stays in sight, on a short screen too (the Duo folded).
+  const { scrollProps: revealProps } = useRevealFocused(addBetScrollRef);
 
   const addLeg = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1405,6 +1408,7 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
 
               <ScrollView
                 ref={addBetScrollRef}
+                {...revealProps}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
