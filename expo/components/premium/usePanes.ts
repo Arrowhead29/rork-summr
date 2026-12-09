@@ -31,8 +31,31 @@ export const PANE_MIN = 340;
 export const RIGHT_PANE_MIN = 300;
 /** In from the window's edge (past any notch). */
 export const EDGE = 16;
-/** The tab rail down the right-hand edge, when the tabs are at the side (past any notch). */
-export const RAIL_W = 72;
+/**
+ * The tabs at the side: a slim rail down the right-hand edge. On the iPhone Duo
+ * held sideways iOS keeps a column there for the time and battery (it's the
+ * window's right-hand safe area), and the rail goes in that column, below them,
+ * as Netflix's does, taking no room from the screen. Where there's no such
+ * column, it's this wide.
+ */
+export const RAIL_W = 64;
+/** A tab in the rail: a square, its icon alone. */
+export const RAIL_KEY = 42;
+/** Round the tabs, inside the rail's capsule. */
+export const RAIL_PAD = 3;
+/** The + over the capsule. */
+export const RAIL_ADD = 46;
+/** Between the + and the capsule. */
+export const RAIL_GAP = 12;
+/** Under the capsule, to the window's bottom edge. */
+export const RAIL_BOTTOM = 18;
+/** Where, up from the window's bottom edge, the middle of the rail's + is. */
+export const RAIL_ADD_MIDDLE = RAIL_BOTTOM + RAIL_PAD * 2 + RAIL_KEY * 4 + RAIL_GAP + RAIL_ADD / 2;
+
+/** How wide the rail is: the column iOS keeps down the right-hand side, or RAIL_W. */
+export function railWidth(insetRight: number): number {
+  return Math.max(RAIL_W, Math.round(insetRight));
+}
 
 /**
  * Whether the tabs run down the side rather than along the bottom. Apple's
@@ -98,7 +121,7 @@ export function panesFor(width: number, insetLeft = 0, insetRight = 0, rail = 0)
 export function usePanes(): Panes {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const rail = sideBarsFor(width, height) ? RAIL_W + insets.right : 0;
+  const rail = sideBarsFor(width, height) ? railWidth(insets.right) : 0;
   return panesFor(width, insets.left, insets.right, rail);
 }
 

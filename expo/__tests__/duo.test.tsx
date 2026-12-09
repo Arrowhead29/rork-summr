@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppProvider } from '@/providers/AppProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
-import { COLUMN_MAX, FOLD_GAP, RAIL_W, panesFor, sheetFrame, sideBarsFor } from '@/components/premium/usePanes';
+import { COLUMN_MAX, FOLD_GAP, RAIL_W, panesFor, railWidth, sheetFrame, sideBarsFor } from '@/components/premium/usePanes';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
@@ -21,7 +21,7 @@ let mockWindowW = 393;
 let mockRail = 0;
 jest.mock('@/components/premium/usePanes', () => {
   const actual = jest.requireActual('@/components/premium/usePanes');
-  return { ...actual, usePanes: () => actual.panesFor(mockWindowW, 0, 0, mockRail) };
+  return { ...actual, usePanes: () => actual.panesFor(mockWindowW, 0, mockRail, mockRail) };
 });
 
 const PHONE = 393;
@@ -29,6 +29,12 @@ const PHONE = 393;
 const DUO_OPEN = 951;
 /** The same, turned on its side: the fold runs across. */
 const DUO_TURNED = 669;
+/**
+ * Held sideways, open or folded, the Duo keeps a column down the right for the
+ * time and battery: the window's right-hand safe area, about this wide. The tab
+ * rail goes in it.
+ */
+const STATUS_COLUMN = 84;
 /** The Duo's cover screen. */
 const DUO_FOLDED = 466;
 const DUO_FOLDED_H = 678;
@@ -49,17 +55,23 @@ describe('where content goes', () => {
     expect(sideBarsFor(852, PHONE)).toBe(true);
   });
 
+  test('the rail fills the column iOS keeps for the time and battery, and takes no more', () => {
+    expect(railWidth(STATUS_COLUMN)).toBe(STATUS_COLUMN);
+    // Where there's no such column (a phone on its side, say), it's a slim one of its own.
+    expect(railWidth(0)).toBe(RAIL_W);
+  });
+
   test('the Duo folded: one column, stopping at the rail', () => {
-    const p = panesFor(DUO_FOLDED, 0, 0, RAIL_W);
+    const p = panesFor(DUO_FOLDED, 0, STATUS_COLUMN, STATUS_COLUMN);
     expect(p.two).toBe(false);
     expect(p.leftX).toBe(16);
-    expect(p.leftW).toBe(DUO_FOLDED - RAIL_W - 32);
+    expect(p.leftW).toBe(DUO_FOLDED - STATUS_COLUMN - 32);
     // A sheet covers the column but not the rail.
-    expect(sheetFrame(p)).toEqual({ left: 0, width: DUO_FOLDED - RAIL_W });
+    expect(sheetFrame(p)).toEqual({ left: 0, width: DUO_FOLDED - STATUS_COLUMN });
   });
 
   test('the Duo open: two panes, nothing across the fold or under the rail', () => {
-    const p = panesFor(DUO_OPEN, 0, 0, RAIL_W);
+    const p = panesFor(DUO_OPEN, 0, STATUS_COLUMN, STATUS_COLUMN);
     const fold = DUO_OPEN / 2;
     expect(p.two).toBe(true);
     expect(p.leftW).toBeGreaterThanOrEqual(340);
@@ -72,15 +84,16 @@ describe('where content goes', () => {
     expect(p.rightX - (p.leftX + p.leftW)).toBeLessThanOrEqual(FOLD_GAP + 1);
     // And both fit, 16pt in from the edge and from the rail.
     expect(p.leftX).toBeGreaterThanOrEqual(16);
-    expect(p.rightX + p.rightW).toBeLessThanOrEqual(DUO_OPEN - RAIL_W - 16);
+    expect(p.rightX + p.rightW).toBeLessThanOrEqual(DUO_OPEN - STATUS_COLUMN - 16);
     // A sheet comes up over the right pane, short of the rail.
     const sheet = sheetFrame(p);
     expect(sheet.left).toBeGreaterThan(fold);
-    expect(sheet.left + sheet.width).toBeLessThanOrEqual(DUO_OPEN - RAIL_W);
+    expect(sheet.left + sheet.width).toBeLessThanOrEqual(DUO_OPEN - STATUS_COLUMN);
   });
 
-  test('the Duo open, with a notch either side, still has two panes', () => {
-    expect(panesFor(DUO_OPEN, 44, 44, RAIL_W + 44).two).toBe(true);
+  test('the Duo open, with a rail beside the time column instead of in it, would lose its two panes', () => {
+    // What the first side rail did: it's why the open Duo showed one column.
+    expect(panesFor(DUO_OPEN, 0, STATUS_COLUMN, STATUS_COLUMN + 72).two).toBe(false);
   });
 
   test('the Duo turned: one column, no wider than a phone and a bit, in the middle', () => {
@@ -90,11 +103,11 @@ describe('where content goes', () => {
     expect(Math.abs(p.leftX * 2 + p.leftW - DUO_TURNED)).toBeLessThanOrEqual(1);
   });
 
-  test('a phone on its side: one column, clear of the notch and the rail', () => {
-    const p = panesFor(932, 59, 59, RAIL_W + 59);
-    expect(p.two).toBe(false);
+  test('a phone on its side: two panes, clear of the notch and of the rail in its column', () => {
+    const p = panesFor(932, 59, 59, railWidth(59));
+    expect(p.two).toBe(true);
     expect(p.leftX).toBeGreaterThanOrEqual(59 + 16);
-    expect(p.leftX + p.leftW).toBeLessThanOrEqual(932 - 59 - RAIL_W - 16);
+    expect(p.rightX + p.rightW).toBeLessThanOrEqual(932 - railWidth(59) - 16);
   });
 
   test('a window without a rail and wide enough: two panes, clear of the notches', () => {
@@ -151,7 +164,7 @@ afterEach(() => {
 
 test('Dashboard on the open Duo: the card, grown tall, on the left; the calendar and chart on the right', async () => {
   mockWindowW = DUO_OPEN;
-  mockRail = RAIL_W;
+  mockRail = STATUS_COLUMN;
   await seed([bet('a', {})]);
   const Dashboard = require('@/app/(tabs)/(dashboard)/index').default as React.ComponentType;
   const view = render(<Providers><Dashboard /></Providers>);
@@ -175,7 +188,7 @@ test('Dashboard on a phone: one column, the calendar under the card', async () =
 
 test('Promos on the open Duo: the filters on the left, every promo on the right', async () => {
   mockWindowW = DUO_OPEN;
-  mockRail = RAIL_W;
+  mockRail = STATUS_COLUMN;
   await seed([], [promo('live'), promo('kept', { saved: true })]);
   const Promos = require('@/app/(tabs)/promos/index').default as React.ComponentType;
   const view = render(<Providers><Promos /></Providers>);
@@ -202,7 +215,7 @@ test('Promos on a phone: the Filters key, as before', async () => {
 
 test('Bets on the open Duo: the card, grown tall, on the left; the slips on the right', async () => {
   mockWindowW = DUO_OPEN;
-  mockRail = RAIL_W;
+  mockRail = STATUS_COLUMN;
   // Dated today: Bets opens on today's.
   const now = new Date().toISOString();
   await seed([bet('a', { date: now }), bet('b', { status: 'loss', profit: -10, date: now })]);
@@ -222,7 +235,7 @@ const touch = { nativeEvent: { pageX: 100, pageY: 100 } };
 
 test('Bets on the open Duo: a slip tapped opens beside the list, not as a sheet', async () => {
   mockWindowW = DUO_OPEN;
-  mockRail = RAIL_W;
+  mockRail = STATUS_COLUMN;
   mockPush.mockClear();
   const now = new Date().toISOString();
   await seed([bet('a', { date: now }), bet('b', { status: 'loss', profit: -10, date: now, team: 'Bills' })]);
@@ -262,13 +275,13 @@ test('Bets on a phone: a slip tapped comes up as the sheet, as before', async ()
 
 test('Stats on the open Duo: the summary on the left, the breakdowns on the right', async () => {
   mockWindowW = DUO_OPEN;
-  mockRail = RAIL_W;
+  mockRail = STATUS_COLUMN;
   await seed([bet('a', {}), bet('b', { status: 'loss', profit: -10, league: 'NBA', sport: 'Basketball' })]);
   const Stats = require('@/app/(tabs)/stats/index').default as React.ComponentType;
   const view = render(<Providers><Stats /></Providers>);
   await waitFor(() => expect(screen.getByTestId('stats-net')).toBeTruthy());
   // The panes are side by side in one row: the net in the first, the breakdowns in the second.
-  const { leftW, rightW } = panesFor(DUO_OPEN, 0, 0, mockRail);
+  const { leftW, rightW } = panesFor(DUO_OPEN, 0, mockRail, mockRail);
   type Node = { parent: Node | null; props: { style?: unknown }; children: unknown[] };
   // The outermost of an element's ancestors that's one pane wide.
   const pane = (el: Node) => {

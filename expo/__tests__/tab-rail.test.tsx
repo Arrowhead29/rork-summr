@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppProvider } from '@/providers/AppProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import PremiumTabBar from '@/components/premium/PremiumTabBar';
-import { RAIL_W } from '@/components/premium/usePanes';
+import { RAIL_KEY, RAIL_PAD, RAIL_W } from '@/components/premium/usePanes';
 
 function Providers({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -20,7 +20,7 @@ function Providers({ children }: { children: React.ReactNode }) {
 const NAMES = ['(dashboard)', 'bets', 'history', 'promos', 'stats'];
 
 /** The tab bar as the tabs navigator hands it over, with the tabs at `position`. */
-function bar(position: 'bottom' | 'right', navigateToTab = jest.fn(), onAdd = jest.fn()) {
+function bar(position: 'bottom' | 'right', navigateToTab = jest.fn(), onAdd = jest.fn(), right = 0) {
   const routes = NAMES.map(name => ({ key: `${name}-key`, name }));
   const descriptors = Object.fromEntries(
     routes.map(r => [
@@ -33,7 +33,7 @@ function bar(position: 'bottom' | 'right', navigateToTab = jest.fn(), onAdd = je
     descriptors,
     emitter: { emit: () => ({ defaultPrevented: false }) },
     navigateToTab,
-    insets: { top: 20, right: 0, bottom: 20, left: 0 },
+    insets: { top: 20, right, bottom: 20, left: 0 },
     onAdd,
     addOpen: false,
   };
@@ -55,10 +55,26 @@ test('down the side: a rail on the right-hand edge, the keys stacked and working
   const rail = StyleSheet.flatten(screen.getByTestId('tab-rail').props.style) as { width?: number; height?: number };
   expect(rail.width).toBe(RAIL_W);
   expect(rail.height).toBeUndefined();
+  // The tabs are icons in a capsule no wider than the time and battery above it.
+  const pill = StyleSheet.flatten(screen.getByTestId('tab-rail-pill').props.style) as { padding?: number };
+  expect(pill.padding).toBe(RAIL_PAD);
+  expect(RAIL_KEY + RAIL_PAD * 2).toBeLessThanOrEqual(48);
+  expect(screen.queryByText('stats')).toBeTruthy(); // the test's icon stand-in, not a label
   fireEvent.press(screen.getByTestId('tab-stats'));
   expect(go).toHaveBeenCalledWith('stats-key');
   fireEvent.press(screen.getByTestId('add-fab-tab'));
   expect(add).toHaveBeenCalled();
+  await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+  view.unmount();
+});
+
+test('on the Duo held sideways: the rail is the column iOS keeps for the time and battery', async () => {
+  const view = render(bar('right', jest.fn(), jest.fn(), 84));
+  await waitFor(() => expect(screen.getByTestId('tab-rail')).toBeTruthy());
+  const rail = StyleSheet.flatten(screen.getByTestId('tab-rail').props.style) as { width?: number; paddingLeft?: number; paddingRight?: number };
+  expect(rail.width).toBe(84);
+  // Lined up under the time and battery: its middle 48pt in from the right-hand edge.
+  expect((rail.paddingRight ?? 0) + (RAIL_KEY + RAIL_PAD * 2) / 2).toBe(48);
   await act(async () => { await new Promise(r => setTimeout(r, 300)); });
   view.unmount();
 });
