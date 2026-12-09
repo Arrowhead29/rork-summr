@@ -21,6 +21,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({ id: 'b2' }),
   usePathname: () => '/',
+  useNavigation: () => ({ goBack: jest.fn() }),
 }));
 jest.mock('react-native-view-shot', () => ({ captureRef: jest.fn(async () => 'file:///tmp/x.png') }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(async () => false), shareAsync: jest.fn() }));

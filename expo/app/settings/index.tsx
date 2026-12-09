@@ -1,7 +1,9 @@
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator, Animated, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '@/components/MonoText';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useNavigation, usePathname, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SettingsPanes } from '@/components/settingsPanes';
 import { DollarSign, Hash, Download, Upload, ChevronLeft, ChevronRight, X, FolderOpen, CheckCircle, Trophy, BarChart2, Trash2, LayoutDashboard, Sun, Moon, Smartphone, ListChecks, BookOpen, Tag, Tags, WandSparkles, DatabaseBackup, Waves, ListEnd } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
@@ -45,6 +47,22 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     // Same treatment as SettingsButton: a fixed square with the icon centred
     // rather than padding on one side, so the glass container iOS 26 draws
     // around a header button has something symmetric to wrap.
+    // The left pane's own header, in two panes: as the native one looks.
+    paneHeader: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingBottom: 6,
+      minHeight: 44,
+      borderBottomWidth: 0.5,
+      borderBottomColor: C.tabBarBorder,
+    },
+    paneTitle: {
+      color: C.textPrimary,
+      fontSize: 17,
+      fontFamily: 'PlexMono-SemiBold',
+    },
     headerBackBtn: {
       width: 40,
       height: 40,
@@ -294,8 +312,48 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
   });
 }
 
+/**
+ * Settings' own route. In two panes (the open Duo) the menu is already in the
+ * left pane, so here, in the right one, there's only a note to pick something.
+ */
 export default function SettingsScreen() {
+  const inPanes = useContext(SettingsPanes);
+  return inPanes ? <SettingsPick /> : <SettingsMenu />;
+}
+
+/** The right pane before anything's been picked from the menu. */
+function SettingsPick() {
+  const Colors = useColors();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 }} testID="settings-pick">
+      <Stack.Screen options={{ headerShown: false }} />
+      <ChevronLeft size={28} color={Colors.textMuted} />
+      <Text style={{ color: Colors.textMuted, fontSize: 15, textAlign: 'center' }}>Pick a setting on the left</Text>
+    </View>
+  );
+}
+
+/**
+ * The menu. On a phone it's Settings' first page, under the native header. As
+ * the left pane (`pane`) it draws its own header, and its pages open in the
+ * right pane: each in place of the last, rather than piling up behind it, with
+ * the open one's arrow lit.
+ */
+export function SettingsMenu({ pane = false }: { pane?: boolean }) {
   const router = useRouter();
+  // In the left pane, this is Settings' own place in the app: closing it closes Settings
+  // whatever's open on the right (going back would only close that).
+  const navigation = useNavigation();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const go = (page: string) => {
+    const path = `/settings/${page}`;
+    if (pane && pathname === path) return;
+    if (pane && pathname.startsWith('/settings/')) router.replace(path as never);
+    else router.push(path as never);
+  };
+  const close = () => (pane ? navigation.goBack() : router.back());
+  const isOpen = (page: string) => pane && pathname === `/settings/${page}`;
   const { settings, updateSettings, bets, exportData, importJSON, importCSV, deleteAllBets, restoreData } = useApp();
   const Colors = useColors();
   const isDark = useIsDark();
@@ -549,6 +607,14 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.container}>
+      {pane ? (
+        <View style={[styles.paneHeader, { paddingTop: insets.top }]}>
+          <Pressable onPress={close} hitSlop={6} style={styles.headerBackBtn} testID="close-settings">
+            <ChevronLeft size={24} color={Colors.textPrimary} />
+          </Pressable>
+          <Text style={styles.paneTitle}>Settings</Text>
+        </View>
+      ) : (
       <Stack.Screen
         options={{
           headerShown: true,
@@ -558,12 +624,13 @@ export default function SettingsScreen() {
           // supplied for it — the one that matters goes back to the tab we came
           // from, which is a level up in the root stack.
           headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={6} style={styles.headerBackBtn} testID="close-settings">
+            <Pressable onPress={close} hitSlop={6} style={styles.headerBackBtn} testID="close-settings">
               <ChevronLeft size={24} color={Colors.textPrimary} />
             </Pressable>
           ),
         }}
       />
+      )}
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         <Animated.View style={{ opacity: section1Opacity, transform: [{ translateY: section1TranslateY }] }}>
@@ -764,7 +831,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings/leagues' as never);
+              go('leagues');
             }}
           >
             <View style={styles.menuLeft}>
@@ -776,7 +843,7 @@ export default function SettingsScreen() {
                 </Text>
               </View>
             </View>
-            <RowChevron><ChevronRight size={18} color={Colors.textMuted} /></RowChevron>
+            <RowChevron><ChevronRight size={18} color={isOpen('leagues') ? Colors.gradientTeal : Colors.textMuted} /></RowChevron>
           </PressRow>
 
           <View style={styles.divider} />
@@ -785,7 +852,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings/sportsbooks' as never);
+              go('sportsbooks');
             }}
           >
             <View style={styles.menuLeft}>
@@ -797,7 +864,7 @@ export default function SettingsScreen() {
                 </Text>
               </View>
             </View>
-            <RowChevron><ChevronRight size={18} color={Colors.textMuted} /></RowChevron>
+            <RowChevron><ChevronRight size={18} color={isOpen('sportsbooks') ? Colors.gradientTeal : Colors.textMuted} /></RowChevron>
           </PressRow>
         </View>
         </Animated.View>
@@ -854,7 +921,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings/backups' as never);
+              go('backups');
             }}
             testID="backups-btn"
           >
@@ -862,7 +929,7 @@ export default function SettingsScreen() {
               <RowIcon><DatabaseBackup size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Backups</Text>
             </View>
-            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+            <RowChevron><ChevronRight size={16} color={isOpen('backups') ? Colors.gradientTeal : Colors.textMuted} /></RowChevron>
           </PressRow>
 
           <View style={styles.divider} />
@@ -871,7 +938,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings/reformat' as never);
+              go('reformat');
             }}
             testID="reformat-bets-btn"
           >
@@ -879,7 +946,7 @@ export default function SettingsScreen() {
               <RowIcon><WandSparkles size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Reformat Bets</Text>
             </View>
-            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+            <RowChevron><ChevronRight size={16} color={isOpen('reformat') ? Colors.gradientTeal : Colors.textMuted} /></RowChevron>
           </PressRow>
 
           <View style={styles.divider} />
@@ -888,7 +955,7 @@ export default function SettingsScreen() {
             style={styles.menuRow}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings/tag' as never);
+              go('tag');
             }}
             testID="tag-bets-btn"
           >
@@ -896,7 +963,7 @@ export default function SettingsScreen() {
               <RowIcon><Tags size={18} color={Colors.gradientTeal} /></RowIcon>
               <Text style={styles.menuText}>Tag Bets</Text>
             </View>
-            <RowChevron><ChevronRight size={16} color={Colors.textMuted} /></RowChevron>
+            <RowChevron><ChevronRight size={16} color={isOpen('tag') ? Colors.gradientTeal : Colors.textMuted} /></RowChevron>
           </PressRow>
         </View>
 

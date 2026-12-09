@@ -6,12 +6,14 @@ import { Plus } from 'lucide-react-native';
 import { motionReduced, pressIn, pressOut, springConfig, springTo } from '@/constants/motion';
 import RingKey, { useRingInk } from '@/components/premium/RingKey';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
-import { COLUMN_MAX } from '@/components/premium/usePanes';
+import { COLUMN_MAX, RAIL_W } from '@/components/premium/usePanes';
 
 /** The slot the + sits in: the route that's there only to hold its place. */
 const ADD_ROUTE = 'history';
 /** The pressed-in well sits this far inside its tab's slot. */
 const WELL_INSET = 6;
+/** A tab's height in the rail, when the tabs are down the side. */
+const SLOT_H = 64;
 
 interface PremiumTabBarProps extends BottomTabBarProps {
   onAdd: () => void;
@@ -24,17 +26,27 @@ interface PremiumTabBarProps extends BottomTabBarProps {
  * well's edge runs ahead to the new tab and the other edge catches up with a
  * wobble, so it stretches across and settles. The + in the middle is a dark key
  * in the sunset ring, and turns into an x while what it opened is up.
+ *
+ * Where the tabs are at the side (the Duo's cover screen, the open Duo held
+ * sideways: see sideBarsFor) it's a rail down the right-hand edge, the keys
+ * stacked in the middle of it within the thumb's reach, and the well runs up
+ * and down instead.
  */
 export default function PremiumTabBar({ state, descriptors, emitter, navigateToTab, insets, onAdd, addOpen }: PremiumTabBarProps) {
   const C = useColors();
   const isDark = useIsDark();
-  const [w, setW] = useState(0);
-  const n = state.routes.length;
-  const slot = w / Math.max(1, n);
   const index = state.index;
+  const side = descriptors[state.routes[index].key]?.options.tabBarPosition === 'right';
+  const [measured, setW] = useState(0);
+  const n = state.routes.length;
+  // Along the bottom the keys share the bar's width; down the side each has a fixed height.
+  const w = side ? SLOT_H * n : measured;
+  const slot = w / Math.max(1, n);
+  // The well's two ends: its left and right along the bottom, its top and bottom down the side.
   const L = useRef(new Animated.Value(0)).current;
   const R = useRef(new Animated.Value(0)).current;
   const shown = useRef<number | null>(null);
+  const sideWas = useRef(side);
 
   useEffect(() => {
     if (!w) return;
@@ -42,6 +54,13 @@ export default function PremiumTabBar({ state, descriptors, emitter, navigateToT
     const r = (n - 1 - index) * slot + WELL_INSET;
     const from = shown.current;
     shown.current = index;
+    // Turned between bottom and side, it's simply where it is: nothing to run from.
+    if (sideWas.current !== side) {
+      sideWas.current = side;
+      L.setValue(l);
+      R.setValue(r);
+      return;
+    }
     if (from === null || from === index || motionReduced()) {
       L.setValue(l);
       R.setValue(r);
@@ -63,34 +82,47 @@ export default function PremiumTabBar({ state, descriptors, emitter, navigateToT
     const anim = Animated.parallel([lead, trail]);
     anim.start();
     return () => anim.stop();
-  }, [index, w, slot, n, L, R]);
+  }, [index, w, slot, n, side, L, R]);
 
   const inactive = isDark ? '#75849A' : C.tabInactive;
+  const edgeColor = isDark ? 'rgba(255,255,255,0.08)' : C.tabBarBorder;
   return (
     <View
+      testID={side ? 'tab-rail' : 'tab-bar'}
       style={[
-        styles.bar,
-        {
-          height: 49 + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
-          backgroundColor: C.tabBar,
-          borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : C.tabBarBorder,
-        },
+        side ? styles.rail : styles.bar,
+        side
+          ? {
+              width: RAIL_W + insets.right,
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom,
+              paddingRight: insets.right,
+              backgroundColor: C.tabBar,
+              borderLeftColor: edgeColor,
+            }
+          : {
+              height: 49 + insets.bottom,
+              paddingBottom: insets.bottom,
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+              backgroundColor: C.tabBar,
+              borderTopColor: edgeColor,
+            },
       ]}
     >
-      {/* The keys keep to a phone's spread: on the open Duo they sit together in
+      {/* The keys keep to a phone's spread: on a wide screen they sit together in
           the middle rather than strung out across it. */}
-      <View style={styles.keys} onLayout={e => setW(Math.round(e.nativeEvent.layout.width))}>
+      <View
+        style={side ? [styles.railKeys, { height: w }] : styles.keys}
+        onLayout={side ? undefined : e => setW(Math.round(e.nativeEvent.layout.width))}
+      >
         {w > 0 && (
           <Animated.View
             pointerEvents="none"
             style={[
-              styles.well,
+              side ? styles.railWell : styles.well,
               {
-                left: L,
-                right: R,
+                ...(side ? { top: L, bottom: R } : { left: L, right: R }),
                 backgroundColor: isDark ? 'rgba(4,7,15,0.55)' : 'rgba(15,23,42,0.05)',
                 boxShadow: isDark
                   ? 'inset 0px 2px 5px rgba(0,0,0,0.6), inset 0px 0px 0px 0.5px rgba(0,0,0,0.45), 0px 1px 0px rgba(255,255,255,0.05)'
@@ -103,7 +135,7 @@ export default function PremiumTabBar({ state, descriptors, emitter, navigateToT
         )}
         {state.routes.map((route, i) => {
           if (route.name === ADD_ROUTE) {
-            return <AddKey key={route.key} onPress={onAdd} open={addOpen} />;
+            return <AddKey key={route.key} onPress={onAdd} open={addOpen} side={side} />;
           }
           const { options } = descriptors[route.key];
           const focused = index === i;
@@ -116,6 +148,7 @@ export default function PremiumTabBar({ state, descriptors, emitter, navigateToT
               focused={focused}
               color={color}
               icon={options.tabBarIcon?.({ focused, color, size: 24 })}
+              side={side}
               testID={`tab-${route.name}`}
               onPress={() => {
                 const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -136,12 +169,13 @@ interface TabKeyProps {
   color: string;
   icon: React.ReactNode;
   testID: string;
+  side: boolean;
   onPress: () => void;
   onLongPress: () => void;
 }
 
 /** A tab: its icon squashes as you press it and gives a little pop when you arrive. */
-function TabKey({ label, focused, color, icon, testID, onPress, onLongPress }: TabKeyProps) {
+function TabKey({ label, focused, color, icon, testID, side, onPress, onLongPress }: TabKeyProps) {
   const press = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(1)).current;
   const was = useRef(focused);
@@ -162,7 +196,7 @@ function TabKey({ label, focused, color, icon, testID, onPress, onLongPress }: T
       onLongPress={onLongPress}
       onPressIn={() => pressIn(press).start()}
       onPressOut={() => pressOut(press).start()}
-      style={styles.tab}
+      style={side ? styles.railTab : styles.tab}
     >
       <Animated.View
         style={{
@@ -182,7 +216,7 @@ function TabKey({ label, focused, color, icon, testID, onPress, onLongPress }: T
 }
 
 /** The +: a dark key in the sunset ring. A ring bursts off it as it's pressed. */
-function AddKey({ onPress, open }: { onPress: () => void; open: boolean }) {
+function AddKey({ onPress, open, side }: { onPress: () => void; open: boolean; side: boolean }) {
   const ink = useRingInk();
   const spin = useRef(new Animated.Value(open ? 1 : 0)).current;
   const burst = useRef(new Animated.Value(1)).current;
@@ -190,8 +224,9 @@ function AddKey({ onPress, open }: { onPress: () => void; open: boolean }) {
     springTo(spin, open ? 1 : 0, 'spring').start();
   }, [open, spin]);
   return (
-    <View style={styles.tab}>
-      <View style={styles.addWrap}>
+    <View style={side ? styles.railTab : styles.tab}>
+      {/* Along the bottom it stands up out of the bar; down the side it sits in its slot. */}
+      <View style={side ? styles.railAddWrap : styles.addWrap}>
         <Animated.View
           pointerEvents="none"
           style={[
@@ -251,6 +286,29 @@ const styles = StyleSheet.create({
     top: 2,
     height: 51,
     borderRadius: 15,
+  },
+  rail: {
+    justifyContent: 'center',
+    borderLeftWidth: 0.5,
+  },
+  railKeys: {
+    width: '100%',
+  },
+  railWell: {
+    position: 'absolute',
+    left: 7,
+    right: 7,
+    borderRadius: 15,
+  },
+  railTab: {
+    height: SLOT_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  railAddWrap: {
+    width: 56,
+    height: 56,
   },
   dot: {
     position: 'absolute',

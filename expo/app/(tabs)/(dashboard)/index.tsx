@@ -4,7 +4,7 @@ import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ticket, ChevronDown } from 'lucide-react-native';
+import { Ticket } from 'lucide-react-native';
 
 import { Shadows, DarkShadows, DARK_CARD_BORDER, ColorScheme } from '@/constants/colors';
 import { useColors, useIsDark } from '@/providers/ThemeProvider';
@@ -33,7 +33,8 @@ import Scope, { SCOPE_PAD } from '@/components/premium/Scope';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { recordSegments, roiSegments, winSegments } from '@/components/premium/LedMeter';
 import { fadeTo, springTo } from '@/constants/motion';
-import { EDGE, usePanes } from '@/components/premium/usePanes';
+import { paneBox, usePanes } from '@/components/premium/usePanes';
+import AddHint from '@/components/premium/AddHint';
 import StatGrid from '@/components/premium/StatGrid';
 import { netIn, recordText, streakText, summarize } from '@/utils/summary';
 
@@ -247,9 +248,11 @@ export default function DashboardScreen() {
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const headerHeight = useHeaderOffset();
   // One column on a phone; on the open Duo, two panes either side of the fold.
-  const { two, colW, leftX, rightX } = usePanes();
-  const chartW = colW - 16;
-  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
+  const panes = usePanes();
+  const { two, rightW } = panes;
+  // The calendar and the chart are in the right pane (or the one column).
+  const chartW = rightW - 16;
+  const paneAt = (side: 'left' | 'right') => paneBox(panes, side);
   // Back from another tab, what changes lands again: the tiles, their meters, the days and the chart.
   const back = useTabReturn('(dashboard)');
   // A tap on the Dashboard tab while it's showing: back to the top.
@@ -279,7 +282,6 @@ export default function DashboardScreen() {
     return () => loop.stop();
   }, [bounceAnim, bets.length]);
 
-  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
   const heroTranslateY = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [22, 0] });
   const heroScale = fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] });
   const heroOpacity = fadeAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' });
@@ -416,7 +418,7 @@ export default function DashboardScreen() {
         trackingMode={settings.trackingMode}
         unitSize={settings.unitSize}
         replayKey={back}
-        width={colW}
+        width={rightW}
       />
     </Rise>
   );
@@ -444,7 +446,7 @@ export default function DashboardScreen() {
 
       {bets.length === 0 ? (
         <View style={{ flex: 1 }}>
-          <View style={[styles.scrollContent, paneAt(leftX)]}>
+          <View style={[styles.scrollContent, paneAt('left')]}>
             {heroCard}
           </View>
           <View style={styles.emptyOverlay} pointerEvents="none">
@@ -460,12 +462,7 @@ export default function DashboardScreen() {
               <Text style={styles.emptyTitle}>No Bets Yet</Text>
               <Text style={styles.emptySubtitle}>Start tracking your bets{`\n`}to see your performance</Text>
             </View>
-            <View style={styles.emptyHintContainer}>
-              <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
-              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
-                <ChevronDown size={20} color={Colors.gradientTeal} />
-              </Animated.View>
-            </View>
+            <AddHint text="Tap + to add a bet" bounce={bounceAnim} style={styles.emptyHintContainer} textStyle={styles.emptyHintText} />
           </View>
         </View>
       ) : (
@@ -473,7 +470,7 @@ export default function DashboardScreen() {
           // On the open Duo: the card, grown tall, on the left; the calendar and
           // the chart under it on the right.
           <View style={{ flex: 1 }}>
-            <View style={[styles.pane, paneAt(leftX)]}>
+            <View style={[styles.pane, paneAt('left')]}>
               <ScrollView
                 ref={scrollRef}
                 contentContainerStyle={styles.tallPane}
@@ -483,7 +480,7 @@ export default function DashboardScreen() {
                 {statsRow}
               </ScrollView>
             </View>
-            <View style={[styles.pane, paneAt(rightX)]}>
+            <View style={[styles.pane, paneAt('right')]}>
               <ScrollView contentContainerStyle={styles.calendarPane} showsVerticalScrollIndicator={false}>
                 {calendar}
                 {chart}
@@ -494,7 +491,7 @@ export default function DashboardScreen() {
         ) : (
           <View style={{ flex: 1 }}>
             {/* The card stays put; what's under it scrolls. */}
-            <View style={[styles.pane, paneAt(leftX)]}>
+            <View style={[styles.pane, paneAt('left')]}>
               <View style={styles.heroDock}>{heroCard}</View>
               <View style={{ flex: 1 }}>
                 <ScrollView

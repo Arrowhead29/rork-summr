@@ -36,7 +36,8 @@ import KeyFace from '@/components/premium/KeyFace';
 import SwellPanel from '@/components/premium/SwellPanel';
 import { usePremium } from '@/components/premium/tokens';
 import { useTabTop } from '@/components/premium/useTabReturn';
-import { EDGE, usePanes } from '@/components/premium/usePanes';
+import { paneBox, usePanes } from '@/components/premium/usePanes';
+import AddHint from '@/components/premium/AddHint';
 import FilterCard from '@/components/premium/FilterCard';
 
 /** The Filters key's height, and the panel's top row once it's grown out of it. */
@@ -587,8 +588,9 @@ export default function PromosScreen() {
   const premium = usePremium();
   const headerHeight = useHeaderOffset();
   // One column on a phone; on the open Duo, two panes either side of the fold.
-  const { two, colW, leftX, rightX } = usePanes();
-  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
+  const panes = usePanes();
+  const { two, rightW } = panes;
+  const paneAt = (side: 'left' | 'right') => paneBox(panes, side);
   // Opened on the open Duo, the filters are a card that's always out: no panel to leave open.
   useEffect(() => { if (two) setFiltersExpanded(false); }, [two]);
   // The toolbar's width and the Filters key's, for the panel to grow from one to the other.
@@ -636,7 +638,6 @@ export default function PromosScreen() {
     return () => loop.stop();
   }, [bounceAnim]);
 
-  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   const handleEditPromo = useCallback((promo: Promo) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -923,7 +924,7 @@ export default function PromosScreen() {
             open={filtersExpanded}
             onClose={() => setFiltersExpanded(false)}
             // The row's measured width, or until it's measured, the screen less its margins (which is what it is).
-            width={rowW || colW}
+            width={rowW || rightW}
             closedWidth={pillW}
             closedHeight={TOGGLE_H}
             testID="promo-filters-panel"
@@ -1012,12 +1013,7 @@ export default function PromosScreen() {
                 <Text style={styles.emptyTitle}>No Promos Yet</Text>
                 <Text style={styles.emptySubtitle}>Track available sportsbook promos{'\n'}and boosts in one place</Text>
               </View>
-              <View style={styles.emptyHintContainer}>
-                <Text style={styles.emptyHintText}>Tap + to add a promo</Text>
-                <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
-                  <ChevronDown size={20} color={Colors.gradientTeal} />
-                </Animated.View>
-              </View>
+              <AddHint text="Tap + to add a promo" bounce={bounceAnim} style={styles.emptyHintContainer} textStyle={styles.emptyHintText} />
             </View>
           </View>
         ) : (
@@ -1026,7 +1022,7 @@ export default function PromosScreen() {
               the open Duo the filters are a card of their own in the left pane,
               and the promos have the right. */}
           {two && (
-            <View style={[styles.pane, paneAt(leftX)]}>
+            <View style={[styles.pane, paneAt('left')]}>
               <ScrollView contentContainerStyle={styles.filterPane} showsVerticalScrollIndicator={false}>
                 <FilterCard active={activeFilterCount} onClear={clearFilters} testID="promo-filter-card">
                   {renderFilterRow('Sportsbook', availableSportsbooks, sportsbookFilter, setSportsbookFilter, 'promo-filter-book', true)}
@@ -1036,7 +1032,7 @@ export default function PromosScreen() {
               </ScrollView>
             </View>
           )}
-          <View style={[styles.pane, paneAt(two ? rightX : leftX)]}>
+          <View style={[styles.pane, paneAt('right')]}>
             <View style={[styles.toolbarDock, filtersExpanded && styles.toolbarDockOver]}>
               {listHeader}
             </View>

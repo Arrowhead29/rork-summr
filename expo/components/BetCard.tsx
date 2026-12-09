@@ -28,6 +28,8 @@ interface BetCardProps {
   reorderMode?: boolean;
   selectMode?: boolean;
   isSelected?: boolean;
+  /** Its details are open beside the list (the open Duo): its edge lights up teal. */
+  shown?: boolean;
   isNew?: boolean;
   staggerDelay?: number;
   /** Changed, the slip lands again (coming back to the tab): a shorter rise. */
@@ -310,7 +312,7 @@ function StakeLine({ stake, odds, hidden, hiddenNow, styles, testID }: {
  */
 export const Sorting = React.createContext<{ current: boolean }>({ current: false });
 
-export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, isNew = false, staggerDelay = 0, landKey = 0, still = false }: BetCardProps) {
+export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPress, onLongPress, privacyMode = false, reorderMode = false, selectMode = false, isSelected = false, shown = false, isNew = false, staggerDelay = 0, landKey = 0, still = false }: BetCardProps) {
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors), [Colors]);
@@ -443,7 +445,7 @@ export default React.memo(function BetCard({ bet, trackingMode, unitSize, onPres
       <Ticket
         style={isDark ? styles.lift : styles.liftLight}
         fill={glowBg}
-        edge={ticketEdge(Colors, isDark)}
+        edge={shown ? Colors.gradientTeal : ticketEdge(Colors, isDark)}
         dash={tearDash(Colors, isDark, bet.status)}
         notch={8}
         above={4}

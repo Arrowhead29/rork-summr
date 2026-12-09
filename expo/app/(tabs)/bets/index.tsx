@@ -12,6 +12,7 @@ import { useColors, useIsDark } from '@/providers/ThemeProvider';
 import { useApp } from '@/providers/AppProvider';
 import { Bet, BetResult, TrackingMode } from '@/types/bet';
 import BetCard, { Sorting } from '@/components/BetCard';
+import BetDetailBody, { useLegPicks } from '@/components/BetDetail';
 import Collapse from '@/components/premium/Collapse';
 import PopIn from '@/components/premium/PopIn';
 import Key from '@/components/premium/Key';
@@ -26,7 +27,8 @@ import LitBackground, { useHeaderOffset } from '@/components/premium/LitBackgrou
 import { Box, flipOffsets, GlideView, useGlides, type Glide } from '@/components/premium/glide';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePremium } from '@/components/premium/tokens';
-import { EDGE, usePanes } from '@/components/premium/usePanes';
+import { paneBox, usePanes } from '@/components/premium/usePanes';
+import AddHint from '@/components/premium/AddHint';
 import StatGrid from '@/components/premium/StatGrid';
 import { recordText, streakText, summarize } from '@/utils/summary';
 import { fadeTo, motionReduced, springTo } from '@/constants/motion';
@@ -91,6 +93,21 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
       bottom: 0,
       paddingTop: 0,
       paddingHorizontal: 0,
+    },
+    // Behind a bet's details, on the open Duo.
+    cardDockAway: {
+      display: 'none' as const,
+    },
+    detailPane: {
+      flex: 1,
+      marginHorizontal: 16,
+      marginTop: 16,
+      marginBottom: 16,
+      borderRadius: 20,
+      overflow: 'hidden' as const,
+      backgroundColor: C.background,
+      borderWidth: 1,
+      borderColor: C.border,
     },
     cardPaneTall: {
       paddingHorizontal: 16,
@@ -550,7 +567,7 @@ const UNDO_MS = 5000;
  * from the list's ListMotion, on the native driver.
  */
 const BetRow = React.memo(function BetRow({
-  bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, hideFreeAmount, selectMode, isSelected, isNew,
+  bet, dateKey, index, isFirst, isLast, trackingMode, unitSize, hideFreeAmount, selectMode, isSelected, shown, isNew,
   onPressBet, onLongPressBet, onMove, onSettleBet, styles, glide, lifted, onBox, landKey,
 }: {
   bet: Bet;
@@ -564,6 +581,8 @@ const BetRow = React.memo(function BetRow({
   hideFreeAmount: boolean;
   selectMode: boolean;
   isSelected: boolean;
+  /** Its details are open beside the list, on the open Duo. */
+  shown: boolean;
   isNew: boolean;
   onPressBet: (bet: Bet) => void;
   onLongPressBet: (bet: Bet) => void;
@@ -615,6 +634,7 @@ const BetRow = React.memo(function BetRow({
               privacyMode={hideFreeAmount}
               selectMode={selectMode}
               isSelected={isSelected}
+              shown={shown}
               isNew={isNew}
               staggerDelay={isNew ? 0 : 40 + Math.min(index, 8) * 45}
               landKey={landKey}
@@ -627,6 +647,27 @@ const BetRow = React.memo(function BetRow({
     </GlideView>
   );
 });
+
+/**
+ * A bet's details in the left pane, beside the list (on the open Duo). Keyed by
+ * the bet, so picking another lands it fresh and saves any legs still waiting.
+ */
+function DetailPane({ bet, onClose, styles }: { bet: Bet; onClose: () => void; styles: Styles }) {
+  const legs = useLegPicks(bet);
+  return (
+    <View style={styles.detailPane}>
+      <BetDetailBody
+        bet={bet}
+        legs={legs}
+        stampDelay={260}
+        onClose={after => {
+          onClose();
+          after?.();
+        }}
+      />
+    </View>
+  );
+}
 
 export default function BetsScreen() {
   const { bets: savedBets, settings, settingsLoading, updateSettings, reorderBets, editBets } = useApp();
@@ -772,8 +813,23 @@ export default function BetsScreen() {
   // One column on a phone. On the open Duo, two panes either side of the fold:
   // the card on the left, grown tall, and the list on the right, so the list
   // needn't make room for it.
-  const { two, colW, leftX, rightX } = usePanes();
-  const paneAt = (x: number) => ({ left: x - EDGE, width: colW + EDGE * 2 });
+  const panes = usePanes();
+  const { two } = panes;
+  const paneAt = (side: 'left' | 'right') => paneBox(panes, side);
+  // On the open Duo a bet tapped in the list opens beside it, in the left pane,
+  // as Mail opens a message beside its inbox; the card comes back when it's
+  // closed. On a phone it comes up as a sheet (app/bet-detail).
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const twoRef = useRef(two);
+  twoRef.current = two;
+  const detailBet = two && detailId ? savedBets.find(b => b.id === detailId) : undefined;
+  // Folded with a bet open beside the list, it stays open: as the sheet.
+  useEffect(() => {
+    if (two || !detailId) return;
+    setDetailId(null);
+    if (savedBets.some(b => b.id === detailId)) router.push({ pathname: '/bet-detail', params: { id: detailId } });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [two]);
 
   // A slip moved with Sort lifts and glides past its neighbour; the others make way.
   const { glideOf, lifted, start: glideRows } = useGlides('spring');
@@ -855,7 +911,6 @@ export default function BetsScreen() {
     return () => loop.stop();
   }, [bounceAnim, bets.length]);
 
-  const arrowTranslateY = bounceAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
 
   // One chip per league: a bet across leagues ("NFL, NCAAF") adds each of
   // them rather than a chip of its own.
@@ -1159,6 +1214,11 @@ export default function BetsScreen() {
         else next.add(bet.id);
         return next;
       });
+      return;
+    }
+    if (twoRef.current) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setDetailId(bet.id);
       return;
     }
     router.push({ pathname: '/bet-detail', params: { id: bet.id } });
@@ -1537,7 +1597,7 @@ export default function BetsScreen() {
 
       {bets.length === 0 ? (
         <View style={{ flex: 1, paddingTop: headerHeight }}>
-          <View style={[styles.noDataTopSection, { marginLeft: leftX - EDGE, width: colW + EDGE * 2 }]}>
+          <View style={[styles.noDataTopSection, { marginLeft: paneAt('left').left, width: paneAt('left').width }]}>
             {privacyMode && <View style={styles.privacyToggleRow}>{toolbarPrivacyToggle}</View>}
             {profitCard}
           </View>
@@ -1554,12 +1614,7 @@ export default function BetsScreen() {
               <Text style={styles.emptyTitle}>No Bets Yet</Text>
               <Text style={styles.emptySubtitle}>Start tracking your bets{'\n'}to see your performance</Text>
             </View>
-            <View style={styles.emptyHintContainer}>
-              <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
-              <Animated.View style={{ transform: [{ translateY: arrowTranslateY }] }}>
-                <ChevronDown size={20} color={Colors.gradientTeal} />
-              </Animated.View>
-            </View>
+            <AddHint text="Tap + to add a bet" bounce={bounceAnim} style={styles.emptyHintContainer} textStyle={styles.emptyHintText} />
           </View>
         </View>
       ) : (
@@ -1569,7 +1624,7 @@ export default function BetsScreen() {
           <Animated.View
             style={[
               styles.listArea,
-              paneAt(two ? rightX : leftX),
+              paneAt('right'),
               { top: headerHeight + 16, opacity: two || cardH > 0 || privacyMode ? 1 : 0, transform: [{ translateY: two ? 0 : listShift }] },
             ]}
           >
@@ -1915,6 +1970,7 @@ export default function BetsScreen() {
                           hideFreeAmount={privacyMode && partlyFree(bet)}
                           selectMode={selectMode}
                           isSelected={selectedBetIds.has(bet.id)}
+                          shown={two && detailId === bet.id}
                           isNew={newBetId === bet.id}
                           onPressBet={handleBetPress}
                           onLongPressBet={handleBetLongPress}
@@ -1946,8 +2002,13 @@ export default function BetsScreen() {
           {/* The card stays put over the top of the list, which scrolls under its
               edge. Hiding amounts carries it up and fades it rather than taking
               it out, so nothing has to be laid out again as it goes. */}
+          {detailBet && (
+            <View style={[styles.cardDock, paneAt('left'), { top: headerHeight }, styles.cardDockTall]} testID="bet-detail-pane">
+              <DetailPane key={detailBet.id} bet={detailBet} onClose={() => setDetailId(null)} styles={styles} />
+            </View>
+          )}
           <Animated.View
-            style={[styles.cardDock, paneAt(leftX), { top: headerHeight }, two && styles.cardDockTall, cardLook]}
+            style={[styles.cardDock, paneAt('left'), { top: headerHeight }, two && styles.cardDockTall, cardLook, detailBet && styles.cardDockAway]}
             pointerEvents={privacyMode ? 'none' : 'box-none'}
             accessibilityElementsHidden={privacyMode}
             importantForAccessibility={privacyMode ? 'no-hide-descendants' : 'auto'}
@@ -1973,7 +2034,7 @@ export default function BetsScreen() {
           )}
 
           {selectMode && selectedBetIds.size > 0 && (
-            <View style={[styles.shareBar, paneAt(rightX)]}>
+            <View style={[styles.shareBar, paneAt('right')]}>
               {/* The big action: the dark key in the sunset ring, as Share as Image is. */}
               <RingKey
                 style={styles.shareBarRing}

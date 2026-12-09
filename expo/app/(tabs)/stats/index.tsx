@@ -55,6 +55,7 @@ import { WellInput } from '@/components/premium/Well';
 import { usePremium } from '@/components/premium/tokens';
 import { useTabReturn, useTabTop } from '@/components/premium/useTabReturn';
 import { usePanes } from '@/components/premium/usePanes';
+import AddHint from '@/components/premium/AddHint';
 import FilterCard from '@/components/premium/FilterCard';
 import { fadeTo } from '@/constants/motion';
 
@@ -455,8 +456,9 @@ export default function StatsScreen() {
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
   const headerHeight = useHeaderOffset();
   // One column on a phone; on the open Duo, two panes either side of the fold.
-  const { two, colW, leftX, rightX, width } = usePanes();
-  const CHART_W = colW - 36;
+  const { two, leftW, rightW, leftX, rightX, width, rail } = usePanes();
+  // The charts are in the right pane (or the one column).
+  const CHART_W = rightW - 36;
   // Back from another tab, the cards land again and the charts draw themselves in.
   const back = useTabReturn('stats');
   // A tap on the Stats tab while it's showing: back to the top.
@@ -779,10 +781,7 @@ export default function StatsScreen() {
             Log a few bets to see{'\n'}what’s actually working
           </Text>
         </View>
-        <View style={styles.emptyHint} pointerEvents="none">
-          <Text style={styles.emptyHintText}>Tap + to add a bet</Text>
-          <ChevronDown size={20} color={Colors.gradientTeal} />
-        </View>
+        <AddHint text="Tap + to add a bet" style={styles.emptyHint} textStyle={styles.emptyHintText} />
       </View>
     );
   }
@@ -1276,8 +1275,9 @@ export default function StatsScreen() {
         ref={scrollRef}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingLeft: leftX, paddingRight: width - leftX - colW },
-          two && { flexDirection: 'row', gap: rightX - leftX - colW },
+          // The screen stops at the tab rail, when the tabs are at the side.
+          { paddingLeft: leftX, paddingRight: width - rail - rightX - rightW },
+          two && { flexDirection: 'row', gap: rightX - leftX - leftW },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -1289,14 +1289,14 @@ export default function StatsScreen() {
           <>
             {/* The numbers on the left (what it came to, what's picked, the
                 standouts); the charts on the right. */}
-            <View style={[styles.statsPane, { width: colW }]}>
+            <View style={[styles.statsPane, { width: leftW }]}>
               {heroPart}
               <FilterCard active={activeFilterCount} onClear={clearAll} testID="stats-filter-card">
                 {filterBody(true)}
               </FilterCard>
               {filteredBets.length === 0 ? noMatchPart : highlightsPart}
             </View>
-            <View style={{ width: colW }}>
+            <View style={{ width: rightW }}>
               {filteredBets.length === 0 ? null : linePart}
               {ringPart}
               {filteredBets.length === 0 ? null : breakdownPart}

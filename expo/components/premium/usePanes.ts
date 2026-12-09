@@ -23,54 +23,100 @@ export const COLUMN_MAX = 560;
 export const FOLD_GAP = 48;
 /** Panes narrower than this and the screen stays one column. */
 export const PANE_MIN = 340;
+/**
+ * The right pane, beside the tab rail, may come out narrower: down to this (an
+ * older, smaller iPhone's column), so the open Duo keeps its two panes whatever
+ * room the rail and the screen's edge take.
+ */
+export const RIGHT_PANE_MIN = 300;
 /** In from the window's edge (past any notch). */
 export const EDGE = 16;
+/** The tab rail down the right-hand edge, when the tabs are at the side (past any notch). */
+export const RAIL_W = 72;
+
+/**
+ * Whether the tabs run down the side rather than along the bottom. Apple's
+ * guidance for the iPhone Duo puts tab bars and toolbars at the side on the
+ * cover screen, which is short, and on the open Duo held sideways, where a bar
+ * along the bottom would cross the fold; only the open Duo held upright keeps
+ * them along the bottom. So: any window wider than it's tall (the open Duo, a
+ * phone on its side), and the cover screen, a phone's width but much squatter
+ * than a phone. An ordinary iPhone held upright keeps the bar at the bottom.
+ */
+export function sideBarsFor(width: number, height: number): boolean {
+  if (width > height) return true;
+  return width < 600 && height / width < 1.6;
+}
+
+export function useSideBars(): boolean {
+  const { width, height } = useWindowDimensions();
+  return sideBarsFor(width, height);
+}
 
 export interface Panes {
   /** Two panes side by side, the fold between them. */
   two: boolean;
-  /** How wide content is laid out: one pane, or the one column. */
-  colW: number;
+  /** How wide the left pane is, or the one column. */
+  leftW: number;
+  /**
+   * How wide the right pane is, or the one column. With the tabs down the
+   * right-hand side it's the narrower one: the left pane is the wide one, as
+   * in Notes and Mail.
+   */
+  rightW: number;
   /** The left edge of the left pane, or of the one column. */
   leftX: number;
   /** The left edge of the right pane (the same as leftX in one column). */
   rightX: number;
   /** The window's width. */
   width: number;
+  /** How much of the window's right-hand side the tab rail takes (0 with the tabs at the bottom). */
+  rail: number;
 }
 
-export function panesFor(width: number, insetLeft = 0, insetRight = 0): Panes {
+/**
+ * `rail` is how much of the right-hand side the tab rail takes, notch and all;
+ * the content stops short of it. The panes still sit either side of the middle
+ * of the window, where the fold is, so the right one comes out narrower.
+ */
+export function panesFor(width: number, insetLeft = 0, insetRight = 0, rail = 0): Panes {
   const half = width / 2;
-  // Two panes sit evenly about the middle, so both keep clear of the edge on the deeper side.
-  const paneW = Math.min(COLUMN_MAX, Math.floor(half - FOLD_GAP / 2 - Math.max(insetLeft, insetRight) - EDGE));
-  if (paneW >= PANE_MIN) {
-    return {
-      two: true,
-      colW: paneW,
-      leftX: Math.round(half - FOLD_GAP / 2 - paneW),
-      rightX: Math.round(half + FOLD_GAP / 2),
-      width,
-    };
+  const leftEdge = insetLeft + EDGE;
+  const rightEdge = width - Math.max(insetRight, rail) - EDGE;
+  const leftW = Math.min(COLUMN_MAX, Math.floor(half - FOLD_GAP / 2 - leftEdge));
+  const rightX = Math.round(half + FOLD_GAP / 2);
+  const rightW = Math.min(COLUMN_MAX, Math.floor(rightEdge - rightX));
+  if (leftW >= PANE_MIN && rightW >= RIGHT_PANE_MIN) {
+    return { two: true, leftW, rightW, leftX: Math.round(half - FOLD_GAP / 2 - leftW), rightX, width, rail };
   }
-  const room = width - insetLeft - insetRight;
-  const colW = Math.max(0, Math.min(COLUMN_MAX, Math.floor(room - EDGE * 2)));
-  const leftX = Math.round(insetLeft + (room - colW) / 2);
-  return { two: false, colW, leftX, rightX: leftX, width };
+  const room = rightEdge - leftEdge;
+  const colW = Math.max(0, Math.min(COLUMN_MAX, Math.floor(room)));
+  const leftX = Math.round(leftEdge + (room - colW) / 2);
+  return { two: false, leftW: colW, rightW: colW, leftX, rightX: leftX, width, rail };
 }
 
 export function usePanes(): Panes {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return panesFor(width, insets.left, insets.right);
+  const rail = sideBarsFor(width, height) ? RAIL_W + insets.right : 0;
+  return panesFor(width, insets.left, insets.right, rail);
+}
+
+/** A pane's box, reaching EDGE past the content either side, for whatever's laid in it. */
+export function paneBox(p: Panes, side: 'left' | 'right'): { left: number; width: number } {
+  return side === 'left' || !p.two
+    ? { left: p.leftX - EDGE, width: p.leftW + EDGE * 2 }
+    : { left: p.rightX - EDGE, width: p.rightW + EDGE * 2 };
 }
 
 /**
  * Where a sheet comes up: over the right pane when there are two (so what it
  * was opened from stays in view on the left), otherwise over the column. It
- * keeps the 16pt either side the content has, so on a phone it's the full width.
+ * keeps the 16pt either side the content has, so on a phone it's the full
+ * width, and it stops at the tab rail.
  */
 export function sheetFrame(p: Panes): { left: number; width: number } {
-  const x = (p.two ? p.rightX : p.leftX) - EDGE;
-  const left = Math.max(0, x);
-  return { left, width: Math.min(p.width - left, p.colW + EDGE * 2 + (x - left)) };
+  const box = paneBox(p, 'right');
+  const left = Math.max(0, box.left);
+  return { left, width: Math.min(p.width - p.rail - left, box.width + (box.left - left)) };
 }

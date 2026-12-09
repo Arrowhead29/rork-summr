@@ -24,14 +24,14 @@ export default function UndoToast({ icon, text, onUndo, testID, undoTestID }: Un
   const Colors = useColors();
   const isDark = useIsDark();
   const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
-  const { rightX, colW } = usePanes();
+  const { rightX, rightW } = usePanes();
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
   }, [fade]);
 
   return (
-    <Animated.View style={[styles.wrap, { left: rightX, width: colW, opacity: fade }]} pointerEvents="box-none">
+    <Animated.View style={[styles.wrap, { left: rightX, width: rightW, opacity: fade }]} pointerEvents="box-none">
       <View style={styles.toast} testID={testID}>
         {icon}
         <Text style={styles.text} numberOfLines={1}>{text}</Text>

@@ -12,6 +12,8 @@ jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), back: jest.fn(), push: jest.fn(), canGoBack: () => false },
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({}),
+  usePathname: () => '/settings',
+  useNavigation: () => ({ goBack: jest.fn() }),
 }));
 
 test('Settings > Animation: Jelly to start; a pick is saved and every spring follows it', async () => {
