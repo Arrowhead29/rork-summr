@@ -1,0 +1,160 @@
+name: iOS
+
+# Summr builds and ships the way Headless does: on GitHub's runners, signed with
+# Codemagic's free command-line tools, uploaded straight to TestFlight. No EAS.
+#
+# - Every push to main (and every pull request):
+#     1. typecheck, lint and the tests, on Linux (a minute or two);
+#     2. the real iOS app compiled for the simulator on a Mac, unsigned, with the
+#        JavaScript bundled as for release: the native code, the modules and the
+#        bundle all have to build. Read a failure with `gh run view <id> --log-failed`.
+# - A build for TestFlight: run this workflow by hand with "testflight" ticked
+#   (`gh workflow run ios.yml --ref main -f testflight=true`), or push a commit
+#   whose message has [ship] in it. Instead of the simulator build, the Mac signs
+#   the app, numbers it one past the latest build on TestFlight, builds the IPA
+#   and uploads it. The run's summary has the version and build number.
+#
+# The iOS project isn't kept in the repo (ios/ is ignored): `expo prebuild`
+# makes it fresh from app.json each run.
+#
+# Secrets, in this repo's GitHub secrets (the same four as Headless, and the
+# same values will do: same Apple team, and the same certificate key reuses the
+# same distribution certificate):
+#   APP_STORE_CONNECT_PRIVATE_KEY     the App Store Connect API key (.p8 contents)
+#   APP_STORE_CONNECT_KEY_IDENTIFIER  the key's ID
+#   APP_STORE_CONNECT_ISSUER_ID       the issuer ID
+#   CERTIFICATE_PRIVATE_KEY           the key the distribution certificate is made with
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Sign, build and upload to TestFlight
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name }}
+  # A newer push makes an older push's checks moot; a build for TestFlight is left to finish.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[ship]') }}
+
+env:
+  BUNDLE_ID: app.summr-bet-tracker
+  SCHEME: SummrBetTracker
+  WORKSPACE: ios/SummrBetTracker.xcworkspace
+  INFO_PLIST: ios/SummrBetTracker/Info.plist
+
+defaults:
+  run:
+    working-directory: expo
+
+jobs:
+  checks:
+    name: Typecheck, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - name: Install
+        run: bun install
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        # The app's code; the test files have older warnings of their own.
+        run: bunx eslint app components modules utils providers constants types
+      - name: Test
+        run: bun run test
+
+  ios:
+    name: ${{ ((github.event_name == 'workflow_dispatch' && inputs.testflight) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ship]'))) && 'Build and upload to TestFlight' || 'Build the iOS app (unsigned)' }}
+    needs: checks
+    # macOS with Xcode 27, Apple Silicon.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      SHIP: ${{ (github.event_name == 'workflow_dispatch' && inputs.testflight) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ship]')) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - name: Install
+        run: bun install
+      - name: Make the iOS project
+        # From app.json and the config plugins, then the CocoaPods install.
+        run: bunx expo prebuild --platform ios --clean
+        env:
+          CI: 1
+
+      # --- Every push: does it build? ---
+      - name: Build for the simulator
+        if: env.SHIP != 'true'
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
+
+      # --- A build for TestFlight ---
+      - name: Install Codemagic's tools
+        if: env.SHIP == 'true'
+        run: pipx install codemagic-cli-tools
+      - name: Signing
+        if: env.SHIP == 'true'
+        env:
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+        run: |
+          keychain initialize
+          # The App Store certificate and profile: made the first time, fetched after.
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Number the build
+        if: env.SHIP == 'true'
+        id: number
+        env:
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          # One past the latest build on TestFlight, so it carries on from the EAS builds.
+          app_id=$(app-store-connect apps list --json | jq -r --arg b "$BUNDLE_ID" '.[] | select(.attributes.bundleId == $b) | .id' | head -1)
+          latest=$(app-store-connect get-latest-testflight-build-number "$app_id" | tail -1 | tr -dc '0-9')
+          next=$(( ${latest:-0} + 1 ))
+          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO_PLIST")
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $next" "$INFO_PLIST"
+          echo "build=$next" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Summr $version, build $next (the latest on TestFlight was ${latest:-none})"
+      - name: Build the IPA
+        if: env.SHIP == 'true'
+        run: xcode-project build-ipa --workspace "$WORKSPACE" --scheme "$SCHEME"
+      - name: Upload to TestFlight
+        if: env.SHIP == 'true'
+        env:
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          app-store-connect publish --path build/ios/ipa/*.ipa
+          echo "Uploaded Summr ${{ steps.number.outputs.version }} (${{ steps.number.outputs.build }}) to TestFlight. It shows up there once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Summr ${{ steps.number.outputs.version }} (${{ steps.number.outputs.build }}) uploaded to TestFlight"
+      - name: Put the keychain back
+        if: always() && env.SHIP == 'true'
+        run: keychain use-login
