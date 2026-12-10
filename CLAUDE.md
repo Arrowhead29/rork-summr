@@ -40,6 +40,7 @@ Run all three checks before pushing. CI runs the same ones.
 ## Working with Kyle
 
 - Keep answers terse and direct.
+- **Commit and ship without asking.** Kyle has given standing permission: once a change passes the three checks, commit it, push to main with `[ship]` in the message and let it go to TestFlight. Don't stop to ask first.
 - When you've shipped, tell him the build number.
 - Never accept Apple, Expo or other agreements or terms on his behalf.
 - He tests on an **iPhone Duo**, Apple's foldable. See "Duo layout" below.
