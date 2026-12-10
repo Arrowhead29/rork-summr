@@ -7,6 +7,7 @@ import { AppProvider } from '@/providers/AppProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import PremiumTabBar from '@/components/premium/PremiumTabBar';
 import { RAIL_KEY, RAIL_PAD, RAIL_W } from '@/components/premium/usePanes';
+import { DarkColors } from '@/constants/colors';
 
 function Providers({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -87,4 +88,26 @@ test('along the bottom, as before', async () => {
   expect(b.height).toBe(49 + 20);
   await act(async () => { await new Promise(r => setTimeout(r, 300)); });
   view.unmount();
+});
+
+test('in dark mode the glowing dot marks the tab along the bottom, but not down the side', async () => {
+  await AsyncStorage.setItem('@summr_settings', JSON.stringify({ onboardingComplete: true, themePreference: 'dark' }));
+
+  const bottom = render(bar('bottom'));
+  await waitFor(() => expect(screen.getByTestId('tab-bar')).toBeTruthy());
+  // The well (and its dot) only shows once the bar knows how wide its keys are.
+  const [keys] = screen.UNSAFE_root.findAll(n => typeof n.props.onLayout === 'function');
+  fireEvent(keys, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 49 } } });
+  await waitFor(() => expect(screen.getByTestId('tab-dot')).toBeTruthy());
+  await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+  bottom.unmount();
+
+  const side = render(bar('right'));
+  await waitFor(() => {
+    const rail = StyleSheet.flatten(screen.getByTestId('tab-rail').props.style) as { backgroundColor?: string };
+    expect(rail.backgroundColor).toBe(DarkColors.background);
+  });
+  expect(screen.queryByTestId('tab-dot')).toBeNull();
+  await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+  side.unmount();
 });

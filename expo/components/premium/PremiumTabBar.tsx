@@ -108,7 +108,8 @@ export default function PremiumTabBar({ state, descriptors, emitter, navigateToT
         },
       ]}
     >
-      {isDark && <View style={side ? styles.railDot : styles.dot} />}
+      {/* The glowing dot is only along the bottom: down the side the well alone marks the tab. */}
+      {isDark && !side && <View testID="tab-dot" style={styles.dot} />}
     </Animated.View>
   );
 
@@ -384,17 +385,6 @@ const styles = StyleSheet.create({
     left: RAIL_WELL_SIDE,
     right: RAIL_WELL_SIDE,
     borderRadius: (RAIL_KEY - RAIL_WELL_SIDE * 2) / 2,
-  },
-  railDot: {
-    position: 'absolute',
-    left: '50%',
-    bottom: 3,
-    marginLeft: -1.5,
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#8AFBF1',
-    boxShadow: '0px 0px 5px rgba(0,229,214,0.9)',
   },
   railTab: {
     width: RAIL_KEY,
