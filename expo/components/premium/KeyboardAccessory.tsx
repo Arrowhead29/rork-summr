@@ -14,10 +14,16 @@ import { useColors } from '@/providers/ThemeProvider';
  *
  * Each field needs its own, with its own nativeID: the phone joins one of
  * these to the one field whose inputAccessoryViewID matches.
+ *
+ * The key itself is moved onto the keyboard, but an empty box the screen's
+ * width stays behind in the page, over its field. It's meant to be hidden, but
+ * the phone shows it again when it's laid out, and then it swallowed every tap
+ * on the field: no keyboard, no typing. So the box left in the page is made
+ * see-through and lets touches pass, which leaves the key on the keyboard as is.
  */
 export default function KeyboardAccessory({ nativeID }: { nativeID: string }) {
   return (
-    <InputAccessoryView nativeID={nativeID} backgroundColor="transparent">
+    <InputAccessoryView nativeID={nativeID} backgroundColor="transparent" style={styles.leftInPage}>
       <View style={styles.row} pointerEvents="box-none">
         <HideKey />
       </View>
@@ -25,10 +31,13 @@ export default function KeyboardAccessory({ nativeID }: { nativeID: string }) {
   );
 }
 
+// The keyboard goes as the key's touched. A tap that waits for the lift can be
+// lost here: a press is judged against where the key sits in the page, which
+// isn't where it shows on the keyboard, so the least slide reads as sliding off.
 function HideKey() {
   const Colors = useColors();
   return (
-    <Key onPress={() => Keyboard.dismiss()} accessibilityLabel="Hide keyboard" testID="hide-keyboard">
+    <Key onPressIn={() => Keyboard.dismiss()} accessibilityLabel="Hide keyboard" testID="hide-keyboard">
       <View style={styles.glyph}>
         <KeyboardGlyph size={16} color={Colors.textMuted} />
         <ChevronDown size={11} color={Colors.textMuted} strokeWidth={2.6} style={styles.chevron} />
@@ -38,6 +47,7 @@ function HideKey() {
 }
 
 const styles = StyleSheet.create({
+  leftInPage: { opacity: 0, pointerEvents: 'none' },
   row: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

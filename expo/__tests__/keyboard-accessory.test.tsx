@@ -1,5 +1,5 @@
 import React from 'react';
-import { InputAccessoryView, Keyboard, TextInput as RNTextInput } from 'react-native';
+import { InputAccessoryView, Keyboard, StyleSheet, TextInput as RNTextInput, ViewStyle } from 'react-native';
 import { render, fireEvent, waitFor, screen, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -76,7 +76,8 @@ test('Add Bet and Edit Bet: every field has its own key, and the key puts the ke
     await waitFor(() => expect(screen.getByTestId(ready)).toBeTruthy());
     // At least the leg's two fields and the wager.
     expect(expectEveryFieldKeyed()).toBeGreaterThanOrEqual(3);
-    await act(async () => { fireEvent.press(screen.getAllByTestId('hide-keyboard')[0], { nativeEvent: { pageX: 0, pageY: 0 } }); });
+    // On the touch, not the lift (see KeyboardAccessory).
+    await act(async () => { fireEvent(screen.getAllByTestId('hide-keyboard')[0], 'pressIn', { nativeEvent: { pageX: 0, pageY: 0 } }); });
     expect(dismiss).toHaveBeenCalledTimes(1);
     await wait(400);
     view.unmount();
@@ -100,6 +101,17 @@ test('Settings and Bets: the fields there have their keys too', async () => {
   }
   expect(fields).toBeGreaterThan(0);
 }, 60000);
+
+test('The box each key leaves in the page lets taps through to its field', () => {
+  // The phone shows that box again when it's laid out, the screen's width, over
+  // the field; it took every tap meant for the field.
+  show(<TextInput testID="plain" />);
+  const host = screen.UNSAFE_root.findAll(n => (n.type as unknown) === 'RCTInputAccessoryView');
+  expect(host).toHaveLength(1);
+  const style = StyleSheet.flatten(host[0].props.style) as ViewStyle;
+  expect(style.pointerEvents).toBe('none');
+  expect(style.opacity).toBe(0);
+});
 
 test('A field that brings its own accessory keeps it, with no key added', () => {
   show(<><TextInput inputAccessoryViewID="mine" testID="own" /><TextInput testID="plain" /></>);
