@@ -43,7 +43,6 @@ import { Well, WellButton, WellInput } from '@/components/premium/Well';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
 import useRevealFocused from '@/components/premium/useRevealFocused';
-import KeyboardDownKey from '@/components/premium/KeyboardDownKey';
 import { EnterSpring, RowShell } from '@/components/premium/RowMotion';
 import { Box, flipOffsets, GlideView, useGlides } from '@/components/premium/glide';
 import { usePremium } from '@/components/premium/tokens';
@@ -249,12 +248,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     closeBtn: {
       position: 'absolute',
       right: 8,
-      top: 1,
-    },
-    // Across from the close key, while the keyboard's up.
-    keyboardBtn: {
-      position: 'absolute',
-      left: 8,
       top: 1,
     },
     scrollContent: {
@@ -1422,7 +1415,6 @@ export default function AddBetSheet({ visible, onClose, draft = null }: AddBetSh
 
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Add Bet</Text>
-                  <KeyboardDownKey up={keyboardUp} color={Colors.textMuted} style={styles.keyboardBtn} testID="hide-keyboard" />
                   <Key onPress={requestClose} style={styles.closeBtn} accessibilityLabel="Close" testID="close-add-bet">
                     <X size={18} color={Colors.textMuted} />
                   </Key>

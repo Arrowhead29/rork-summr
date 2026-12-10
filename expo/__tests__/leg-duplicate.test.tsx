@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Keyboard } from 'react-native';
+import { Alert } from 'react-native';
 import { render, fireEvent, waitFor, screen, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,8 +7,7 @@ import { AppProvider } from '@/providers/AppProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import type { Bet } from '@/types/bet';
 
-// On Add Bet and Edit Bet: a saved leg can be duplicated, and the keyboard put
-// away from the sheet's header.
+// On Add Bet and Edit Bet, a saved leg can be duplicated.
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { replace: jest.fn(), back: jest.fn(), push: jest.fn(), canGoBack: () => false },
@@ -136,41 +135,4 @@ test('Edit Bet: a duplicated leg comes in under its own and starts pending, what
   expect(legs[1].id).not.toBe('l1');
   await wait(600);
   view.unmount();
-}, 60000);
-
-test('Add Bet and Edit Bet: while the keyboard is up, a key in the header puts it away', async () => {
-  const listeners: Record<string, (() => void)[]> = {};
-  const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation((...args: unknown[]) => {
-    const [name, fn] = args as [string, () => void];
-    (listeners[name] ??= []).push(fn);
-    return { remove: () => {} } as never;
-  });
-  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
-  const keyboard = async (event: 'keyboardWillShow' | 'keyboardWillHide') => {
-    await act(async () => { (listeners[event] ?? []).forEach(f => f()); });
-  };
-
-  await seed([bet('b1')]);
-  const AddBetSheet = require('@/components/AddBetSheet').default as React.ComponentType<{ visible: boolean; onClose: () => void }>;
-  const EditBetSheet = require('@/components/EditBetSheet').default as React.ComponentType<{ betId: string | null; onClose: () => void }>;
-  const sheets: [React.ReactElement, string][] = [
-    [<AddBetSheet key="add" visible onClose={jest.fn()} />, 'save-bet'],
-    [<EditBetSheet key="edit" betId="b1" onClose={jest.fn()} />, 'save-edit-bet'],
-  ];
-  for (const [sheet, ready] of sheets) {
-    dismiss.mockClear();
-    const view = show(sheet);
-    await waitFor(() => expect(screen.getByTestId(ready)).toBeTruthy());
-    expect(screen.queryByTestId('hide-keyboard')).toBeNull();
-    await keyboard('keyboardWillShow');
-    expect(screen.getByTestId('hide-keyboard')).toBeTruthy();
-    await press('hide-keyboard');
-    expect(dismiss).toHaveBeenCalledTimes(1);
-    await keyboard('keyboardWillHide');
-    expect(screen.queryByTestId('hide-keyboard')).toBeNull();
-    await wait(400);
-    view.unmount();
-  }
-  dismiss.mockRestore();
-  spy.mockRestore();
 }, 60000);

@@ -1,7 +1,8 @@
-import React, { createContext, useContext } from 'react';
-import { Animated, StyleSheet, Text as RNText, TextInput as RNTextInput, TextStyle } from 'react-native';
+import React, { createContext, useContext, useId } from 'react';
+import { Animated, Platform, StyleSheet, Text as RNText, TextInput as RNTextInput, TextStyle } from 'react-native';
 import type { TextInputInstance, TextInstance } from 'react-native';
 import { monoFace } from '@/constants/fonts';
+import KeyboardAccessory from '@/components/premium/KeyboardAccessory';
 
 /**
  * Text and TextInput in the app's type, IBM Plex Mono (constants/fonts): use
@@ -42,9 +43,29 @@ export function Text(props: MonoTextProps) {
   return nested ? text : <InText.Provider value>{text}</InText.Provider>;
 }
 
+/**
+ * On iPhone every field's keyboard comes up with a key on its top edge that
+ * puts it away (KeyboardAccessory), unless the field brings its own.
+ */
 export function TextInput(props: MonoTextInputProps) {
   const face = faceFor(props.style, false);
-  return <RNTextInput maxFontSizeMultiplier={MAX_TEXT_SCALE} {...props} style={face ? [props.style, face] : props.style} />;
+  const id = useId();
+  const accessory = Platform.OS === 'ios' && props.inputAccessoryViewID == null ? `keyboard-${id}` : undefined;
+  const input = (
+    <RNTextInput
+      maxFontSizeMultiplier={MAX_TEXT_SCALE}
+      inputAccessoryViewID={accessory}
+      {...props}
+      style={face ? [props.style, face] : props.style}
+    />
+  );
+  if (!accessory) return input;
+  return (
+    <>
+      {input}
+      <KeyboardAccessory nativeID={accessory} />
+    </>
+  );
 }
 
 export const AnimatedText = Animated.createAnimatedComponent(Text);

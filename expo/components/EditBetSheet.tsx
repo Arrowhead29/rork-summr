@@ -29,7 +29,6 @@ import { usePremium } from '@/components/premium/tokens';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
 import useRevealFocused from '@/components/premium/useRevealFocused';
-import KeyboardDownKey from '@/components/premium/KeyboardDownKey';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -148,12 +147,6 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     closeBtn: {
       position: 'absolute',
       right: 8,
-      top: 1,
-    },
-    // Across from the close key, while the keyboard's up.
-    keyboardBtn: {
-      position: 'absolute',
-      left: 8,
       top: 1,
     },
     scrollContent: {
@@ -870,7 +863,6 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 <View style={styles.handleBar} />
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Edit Bet</Text>
-                  <KeyboardDownKey up={keyboardUp} color={Colors.textMuted} style={styles.keyboardBtn} testID="hide-keyboard" />
                   <Key onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close" testID="close-edit-bet">
                     <X size={18} color={Colors.textMuted} />
                   </Key>
