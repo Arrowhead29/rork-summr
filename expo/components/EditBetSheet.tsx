@@ -5,7 +5,7 @@ import { View, StyleSheet, ScrollView, Pressable, Platform, KeyboardAvoidingView
 import type { ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/MonoText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { X, Plus, Trash2, ChevronDown, Calendar, Check, Pencil, ArrowUp, ArrowDown, CopyPlus } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sheetFrame, usePanes } from '@/components/premium/usePanes';
@@ -29,6 +29,7 @@ import { usePremium } from '@/components/premium/tokens';
 import { MissingField, missingFields, stillNeeded } from '@/utils/betForm';
 import useKeyboardUp from '@/components/premium/useKeyboardUp';
 import useRevealFocused from '@/components/premium/useRevealFocused';
+import KeyboardDownKey from '@/components/premium/KeyboardDownKey';
 import {
   teamSuggestions,
   betTypeSuggestions,
@@ -147,6 +148,12 @@ function makeStyles(C: ColorScheme, isDark: boolean) {
     closeBtn: {
       position: 'absolute',
       right: 8,
+      top: 1,
+    },
+    // Across from the close key, while the keyboard's up.
+    keyboardBtn: {
+      position: 'absolute',
+      left: 8,
       top: 1,
     },
     scrollContent: {
@@ -625,6 +632,21 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
     setEditingLegId(newId);
   }, []);
 
+  // Duplicate: a copy of the leg comes in under it, open to change what's
+  // different (another line on the same player, say). Cancel throws it away.
+  // It's a new leg, so it starts pending whatever the one it came from did.
+  const duplicateLeg = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const newId = generateId();
+    setLegs(prev => {
+      const at = prev.findIndex(l => l.id === id);
+      if (at < 0) return prev;
+      const copy: BetLeg = { id: newId, team: prev[at].team, betType: prev[at].betType, saved: false, wasEverSaved: false, savedTeam: '', savedBetType: '' };
+      return [...prev.slice(0, at + 1), copy, ...prev.slice(at + 1)];
+    });
+    setEditingLegId(newId);
+  }, []);
+
   // A leg saved with nothing in it: its two fields are marked, until one's filled in.
   const [emptyLeg, setEmptyLeg] = useState<string | null>(null);
   // Opened again, nothing's marked missing until Save Changes is tried again.
@@ -848,6 +870,7 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                 <View style={styles.handleBar} />
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Edit Bet</Text>
+                  <KeyboardDownKey up={keyboardUp} color={Colors.textMuted} style={styles.keyboardBtn} testID="hide-keyboard" />
                   <Key onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close" testID="close-edit-bet">
                     <X size={18} color={Colors.textMuted} />
                   </Key>
@@ -955,6 +978,9 @@ export default function EditBetSheet({ betId, onClose }: EditBetSheetProps) {
                             <View style={styles.savedLegActions}>
                               <Pressy onPress={() => startEditLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Edit leg" testID={`leg-edit-${leg.id}`}>
                                 <Pencil size={15} color={Colors.gradientOrange} />
+                              </Pressy>
+                              <Pressy onPress={() => duplicateLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Duplicate leg" testID={`leg-duplicate-${leg.id}`}>
+                                <CopyPlus size={15} color={Colors.gradientTeal} />
                               </Pressy>
                               <Pressy onPress={() => removeLeg(leg.id)} style={styles.legActionBtn} accessibilityRole="button" accessibilityLabel="Remove leg" testID={`leg-remove-${leg.id}`}>
                                 <Trash2 size={15} color={Colors.loss} />
